@@ -18,6 +18,9 @@ def source_snapshot(manifest):
 
 def verify_source(source,manifest):
     from aelo_theme_update import digest
+    # macOS /var and /tmp are system aliases. Canonicalize the chosen root
+    # before rejecting links in the source paths beneath it.
+    source=Path(source).resolve()
     for name,expected in prepared_hashes(manifest).items():
         if name.endswith('/aurexa_audio/soft-pop.wav'):continue
         path=source/name
@@ -27,6 +30,7 @@ def verify_source(source,manifest):
 def validate_kit(root=ROOT,manifest=None):
     """Portable, read-only check; never downloads, configures or builds."""
     from aelo_theme_update import digest
+    root=Path(root).resolve()
     manifest=manifest if manifest is not None else json.loads((root/'source-lock.json').read_text(encoding='utf-8'))
     for name in ('build_aurexa.py','aelo_theme_update.py','build_macos.py','package_macos.py',
                  'package_aurexa.py','BUILD_MACOS.command','.github/workflows/build-macos.yml'):

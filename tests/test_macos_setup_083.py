@@ -50,6 +50,27 @@ class CurrentMacSourceTests(unittest.TestCase):
     def test_case_collisions_stop_before_mac_checkout(self):
         self.fixture_kit();self.manifest['prepared_083_themes_sha256']['TEST.cpp']=self.new
         with self.assertRaisesRegex(RuntimeError,'colliding'):build.validate_kit(self.root,self.manifest)
+    def test_system_directory_alias_is_resolved_before_validation(self):
+        self.fixture_kit()
+        # Model /var -> /private/var even on Windows without link privileges.
+        alias=self.root.parent/('system-alias-'+self.root.name)
+        resolve=Path.resolve;is_symlink=Path.is_symlink
+        def resolve_alias(path,*args,**kwargs):
+            if path.is_relative_to(alias):path=self.root/path.relative_to(alias)
+            return resolve(path,*args,**kwargs)
+        def alias_is_symlink(path):return path==alias or is_symlink(path)
+        with patch.object(Path,'resolve',resolve_alias),patch.object(Path,'is_symlink',alias_is_symlink):
+            build.verify_source(alias/'source',self.manifest)
+            build.validate_kit(alias,self.manifest)
+    def test_links_inside_source_are_still_rejected(self):
+        self.fixture_kit();nested=(self.root/'source/nested').resolve();nested.mkdir()
+        (nested/'test.cpp').write_bytes(b'new\n')
+        self.manifest['prepared_083_themes_sha256']={'nested/test.cpp':self.new}
+        is_symlink=Path.is_symlink
+        def internal_link(path):return path==nested or is_symlink(path)
+        with patch.object(Path,'is_symlink',internal_link):
+            with self.assertRaisesRegex(RuntimeError,'Source differs'):build.verify_source(self.root/'source',self.manifest)
+            with self.assertRaisesRegex(RuntimeError,'source payload'):build.validate_kit(self.root,self.manifest)
     def test_current_kit_and_workflow(self):
         root=Path(__file__).resolve().parents[1];build.validate_kit(root)
         workflow=(root/'.github/workflows/build-macos.yml').read_text(encoding='utf-8')
