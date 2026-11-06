@@ -44,7 +44,7 @@ class LLSidepanelInventory : public LLPanel
 {
 public:
     LLSidepanelInventory();
-    virtual ~LLSidepanelInventory();
+    ~LLSidepanelInventory() override;
 
 private:
     void updateInbox();
@@ -56,8 +56,8 @@ public:
     void observeInboxModifications(const LLUUID& inboxID);
 
     void draw() override;
-    /*virtual*/ bool postBuild();
-    /*virtual*/ void onOpen(const LLSD& key);
+    bool postBuild() override;
+    void onOpen(const LLSD& key) override;
 
     LLInventoryPanel* getActivePanel(); // Returns an active inventory panel, if any.
     void selectAllItemsPanel();

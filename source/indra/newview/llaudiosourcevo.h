@@ -37,10 +37,10 @@ class LLAudioSourceVO : public LLAudioSource
 {
 public:
     LLAudioSourceVO(const LLUUID &sound_id, const LLUUID& owner_id, const F32 gain, LLViewerObject *objectp);
-    virtual ~LLAudioSourceVO();
+    ~LLAudioSourceVO() override;
     F32 getOcclusion() const override;
-    /*virtual*/ void update();
-    /*virtual*/ void setGain(const F32 gain);
+    void update() override;
+    void setGain(const F32 gain) override;
 
     void checkCutOffRadius();
 

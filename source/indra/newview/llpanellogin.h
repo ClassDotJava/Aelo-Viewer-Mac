@@ -48,12 +48,12 @@ public:
     LLPanelLogin(const LLRect &rect,
                 void (*callback)(S32 option, void* user_data),
                 void *callback_data);
-    ~LLPanelLogin();
+    ~LLPanelLogin() override;
 
-    void draw();
+    void draw() override;
     void reshape(S32 width, S32 height, bool called_from_parent = true) override;
 
-    virtual void setFocus( bool b );
+    void setFocus( bool b ) override;
 
     static void show(const LLRect &rect,
         void (*callback)(S32 option, void* user_data),
@@ -81,7 +81,7 @@ public:
     static void setAlwaysRefresh(bool refresh);
 
     // inherited from LLViewerMediaObserver
-    /*virtual*/ void handleMediaEvent(LLPluginClassMedia* self, EMediaEvent event);
+    void handleMediaEvent(LLPluginClassMedia* self, EMediaEvent event) override;
     static void updateServer();  // update the combo box, change the login page to the new server, clear the combo
 
     /// to be called from LLStartUp::setStartSLURL

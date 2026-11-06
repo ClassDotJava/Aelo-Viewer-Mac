@@ -72,8 +72,8 @@ public:
     /*switch to one of the camera presets (front, rear, side)*/
     static void switchToPreset(const std::string& name);
 
-    virtual void onOpen(const LLSD& key);
-    virtual void onClose(bool app_quitting);
+    void onOpen(const LLSD& key) override;
+    void onClose(bool app_quitting) override;
     void draw() override;
     void nudgeRoll(F32 degrees);
     bool canRoll() const;
@@ -90,14 +90,14 @@ public:
 private:
 
     LLFloaterCamera(const LLSD& val);
-    ~LLFloaterCamera() {};
+    ~LLFloaterCamera() override {};
 
     /* return instance if it exists - created by LLFloaterReg */
     static LLFloaterCamera* findInstance();
 
-    /*virtual*/ bool postBuild();
+    bool postBuild() override;
 
-    F32 getCurrentTransparency();
+    F32 getCurrentTransparency() override;
 
     void onViewButtonClick(const LLSD& user_data);
 
@@ -163,9 +163,9 @@ public:
         Optional<CommitCallbackParam> mousedown_callback;
         Params();
     };
-    /*virtual*/ bool postBuild();
+    bool postBuild() override;
     /** setting on/off background icon to indicate selected state */
-    /*virtual*/ void setValue(const LLSD& value);
+    void setValue(const LLSD& value) override;
     // sends commit signal
     void onAnyMouseClick();
 protected:
