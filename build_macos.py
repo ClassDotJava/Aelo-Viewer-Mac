@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Build and package Aelo with the native macOS/Xcode toolchain."""
+from __future__ import annotations
+import argparse, hashlib, json, os, re, shutil, sys, venv
+from pathlib import Path
+import build_aurexa as common
+ROOT=Path(__file__).resolve().parent
+BUILD_DIR='build-darwin-universal'
+
+MIN_XCODE=(26,3)
+
+def prepared_hashes(manifest):
+    """Use the delivered overlay rather than the older 0.83 base snapshot."""
+    return manifest['prepared_083_themes_sha256']
+
+def source_snapshot(manifest):
+    return hashlib.sha256(json.dumps(prepared_hashes(manifest),sort_keys=True).encode('utf-8')).hexdigest()
+
+def verify_source(source,manifest):
+    from aelo_theme_update import digest
+    for name,expected in prepared_hashes(manifest).items():
+        if name.endswith('/aurexa_audio/soft-pop.wav'):continue
+        path=source/name
+        if any(p.is_symlink() for p in path.parents) or digest(path)!=expected:
+            raise RuntimeError('Source differs from this kit: '+name+'. Build the updated viewer before packaging.')
+
+def validate_kit(root=ROOT,manifest=None):
+    """Portable, read-only check; never downloads, configures or builds."""
+    from aelo_theme_update import digest
+    manifest=manifest if manifest is not None else json.loads((root/'source-lock.json').read_text(encoding='utf-8'))
+    for name in ('build_aurexa.py','aelo_theme_update.py','build_macos.py','package_macos.py',
+                 'package_aurexa.py','BUILD_MACOS.command','.github/workflows/build-macos.yml'):
+        if not (root/name).is_file() or (root/name).is_symlink():raise RuntimeError('Incomplete Mac kit: '+name)
+    names=prepared_hashes(manifest)
+    if len({name.casefold() for name in names})!=len(names):raise RuntimeError('Source contains colliding filenames on a default Mac filesystem.')
+    for name,expected in names.items():
+        path=root/'source'/name
+        if any(p.is_symlink() for p in path.parents) or digest(path)!=expected:
+            raise RuntimeError('Missing or changed source payload: '+name)
+    # Preserve the exact bytes of the historical patches across Git checkouts.
+    known={v for k,v in manifest.items() if k.endswith('patch_sha256') and isinstance(v,str)}
+    builder=(root/'build_aurexa.py').read_text(encoding='utf-8')
+    patches=set(re.findall(r"['\"]([^'\"\n]+\.patch)['\"]",builder))
+    for name in sorted(patches):
+        path=root/name
+        if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() not in known:
+            raise RuntimeError('Missing or changed build patch: '+name)
+    print('Mac kit validated:',len(names),'source files and',len(patches),'build patches.',flush=True)
+    return names
+
+def select_xcode(environment, requested=None, applications=Path('/Applications')):
+    explicit=requested or environment.get('DEVELOPER_DIR')
+    candidates=[Path(explicit).expanduser()] if explicit else sorted(applications.glob('Xcode*.app'))
+    accepted=[]
+    for candidate in candidates:
+        developer=candidate/'Contents/Developer' if candidate.suffix=='.app' else candidate
+        executable=developer/'usr/bin/xcodebuild'
+        if not executable.is_file():continue
+        env=dict(environment,DEVELOPER_DIR=str(developer))
+        try:version=common.run([executable,'-version'],env=env,capture=True)
+        except RuntimeError:continue
+        match=re.search(r'Xcode\s+(\d+)\.(\d+)',version)
+        if match and tuple(map(int,match.groups()))>=MIN_XCODE:
+            accepted.append((tuple(map(int,match.groups())),str(developer)))
+    if not accepted:raise RuntimeError('No supported full Xcode found. Install Xcode 26.3 or newer, open it once, then pass --xcode /Applications/Xcode.app. Check for an obsolete DEVELOPER_DIR override.')
+    environment['DEVELOPER_DIR']=min(accepted)[1]
+    print('Selected Xcode:',environment['DEVELOPER_DIR'],flush=True)
+    return environment['DEVELOPER_DIR']
+
+def preflight(environment,work):
+    if sys.platform!='darwin':
+        raise RuntimeError('This build requires macOS and full Xcode. From Windows use the included GitHub Actions workflow. See MACOS_START_HERE.txt.')
+    if sys.version_info<(3,11):raise RuntimeError('Install Python 3.11 or newer.')
+    for name in ('git','xcodebuild','xcrun','ditto','codesign','hdiutil','lipo','otool'):
+        if not shutil.which(name,path=environment.get('PATH','')):raise RuntimeError('Missing Mac tool: '+name+'. Install full Xcode and select its Developer directory.')
+    version=common.run(['xcodebuild','-version'],env=environment,capture=True)
+    match=re.search(r'Xcode\s+(\d+)\.(\d+)',version)
+    if not match or tuple(map(int,match.groups()))<(26,3):raise RuntimeError('The pinned viewer uses Xcode 26.3 or newer. Command Line Tools alone are insufficient.')
+    sdk=common.run(['xcrun','--sdk','macosx','--show-sdk-path'],env=environment,capture=True)
+    common.run(['xcrun','--find','clang'],env=environment,capture=True)
+    work.mkdir(parents=True,exist_ok=True)
+    free=shutil.disk_usage(work).free
+    if free<20*1024**3:raise RuntimeError('Less than 20 GB free; choose a larger --work-dir. 40 GB free is recommended.')
+    if free<40*1024**3:print('40 GB free is recommended. Available:',round(free/1024**3,1),'GB.',flush=True)
+    return version+'\n'+sdk
+
+def environment_for_build(environment,variables,envdir,jobs):
+    result=dict(environment)
+    for key in ('AUTOBUILD_VSVER','AUTOBUILD_WIN_CMAKE_GEN','AUTOBUILD_WIN_VSPLATFORM','AUTOBUILD_PLATFORM_OVERRIDE'):
+        result.pop(key,None)
+    result.update(AUTOBUILD_VARIABLES_FILE=str(variables/'variables'),AUTOBUILD_ADDRSIZE='64',
+                  AUTOBUILD_PLATFORM='darwin64',AUTOBUILD_CPU_COUNT=str(jobs),VIRTUAL_ENV=str(envdir))
+    result['PATH']=str(envdir/'bin')+os.pathsep+result.get('PATH','')
+    return result
+
+def configure_flags(python):
+    return ['-DVIEWER_CHANNEL:STRING=Aelo Viewer','-DINSTALL_PROPRIETARY:BOOL=OFF',
+            '-DUSE_KDU:BOOL=OFF','-DUSE_OPENAL:BOOL=ON','-DUSE_DISCORD:BOOL=OFF',
+            '-DBUGSPLAT_DB:STRING=','-DLL_TESTS:BOOL=OFF','-DPACKAGE:BOOL=OFF',
+            '-DUSE_VELOPACK:BOOL=OFF','-DUNATTENDED:BOOL=ON','-DCMAKE_OSX_ARCHITECTURES:STRING=arm64;x86_64',*common.python_cmake_flags(python)]
+
+def build_fingerprint(source,toolchain):
+    digest=hashlib.sha256(('aurexa-macos-v1\n'+toolchain+common.ui_build_fingerprint(source)).encode())
+    for path in sorted((source/'indra/newview').glob('*.h')):
+        digest.update(path.name.encode()+b'\0'+path.read_bytes().replace(b'\r\n',b'\n'))
+    return digest.hexdigest()
+
+def build_native(source,environment,envdir,fingerprint,force=False):
+    build=source/BUILD_DIR;stamp=build/'aurexa-macos-build.json'
+    stamp.parent.mkdir(parents=True,exist_ok=True)
+    clean=common.needs_ui_rebuild(stamp,fingerprint,force)
+    stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint})+'\n',encoding='utf-8')
+    if clean:common.run([envdir/'bin/cmake','--build',build,'--config','Release','--target','clean'],source,environment)
+    common.run([envdir/'bin/autobuild','build','--no-configure','-A','64','-c','ReleaseOS'],source,environment)
+    app=build/'newview/Release/Aelo Viewer.app'
+    from package_macos import validate_bundle
+    report=validate_bundle(app,source,common.run,environment)
+    stamp.write_text(json.dumps({'complete':True,'fingerprint':fingerprint,'bundle':report,
+        'kit_version':common.MANIFEST['aurexa_version'],'source_snapshot':source_snapshot(common.MANIFEST)},indent=2)+'\n',encoding='utf-8')
+    return app
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--work-dir',type=Path,default=ROOT/'build-work-macos')
+    p.add_argument('--jobs',type=int,default=2)
+    p.add_argument('--xcode',type=Path,help='Full Xcode app or Developer directory')
+    p.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
+    modes=p.add_mutually_exclusive_group()
+    for mode in ('prepare-only','configure-only','check-only','validate-kit'):modes.add_argument('--'+mode,action='store_true')
+    p.add_argument('--clean-rebuild',action='store_true')
+    p.add_argument('--sign-identity',help='Developer ID Application identity in your Mac keychain; omit for an ad-hoc test build')
+    p.add_argument('--notary-profile',help='Existing notarytool keychain profile; requires Developer ID signing')
+    args=p.parse_args(argv)
+    if args.jobs<1:p.error('--jobs must be positive')
+    if args.notary_profile and not (args.sign_identity or '').startswith('Developer ID Application:'):
+        p.error('--notary-profile requires a Developer ID Application signing identity')
+    if args.package_only and (args.prepare_only or args.configure_only or args.check_only or args.validate_kit):p.error('--package-only cannot be combined with preparation/check modes')
+    validate_kit()
+    if args.validate_kit:return
+    environment=dict(os.environ);work=args.work_dir.expanduser().resolve()
+    if not args.prepare_only and sys.platform=='darwin':select_xcode(environment,args.xcode)
+    if not shutil.which('git'):raise RuntimeError('Git is missing.')
+    toolchain='' if args.prepare_only else preflight(environment,work)
+    if args.check_only:print('Mac prerequisites passed.\n'+toolchain);return
+    source=work/'viewer';variables=work/'build-variables'
+    if args.package_only:
+        app=source/BUILD_DIR/'newview/Release/Aelo Viewer.app'
+        stamp=source/BUILD_DIR/'aurexa-macos-build.json'
+        try:
+            metadata=json.loads(stamp.read_text(encoding='utf-8'));complete=(metadata.get('complete') is True
+                and metadata.get('kit_version')==common.MANIFEST['aurexa_version']
+                and metadata.get('source_snapshot')==source_snapshot(common.MANIFEST))
+        except (OSError,ValueError):complete=False
+        if not complete:raise RuntimeError('No completed Mac build found for this kit. Run the full build first.')
+        verify_source(source,common.MANIFEST)
+        from package_macos import package_release
+        print('MAC PACKAGE COMPLETE:',package_release(ROOT,source,work,app,common.run,environment,args.sign_identity,args.notary_profile))
+        return
+    common.checkout(common.MANIFEST['viewer_url'],common.MANIFEST['viewer_commit'],source)
+    common.checkout(common.MANIFEST['variables_url'],common.MANIFEST['variables_commit'],variables)
+    common.apply_viewer_patch(source)
+    if args.prepare_only:print('Source prepared:',source);return
+    envdir=work/'python-env';python=envdir/'bin/python3'
+    if not python.exists():venv.EnvBuilder(with_pip=True).create(envdir)
+    common.run([python,'-m','pip','install','autobuild==3.10.2','cmake==4.4.4','llsd==1.2.4'],env=environment)
+    environment=environment_for_build(environment,variables,envdir,args.jobs)
+    common.run([python,'-c','import llsd, runpy, sys; runpy.run_path(sys.argv[1], run_name="aurexa_probe")',
+                source/'indra/newview/viewer_manifest.py'],source,environment)
+    common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python)],source,environment)
+    if args.configure_only:print('Configured Xcode project in',source/BUILD_DIR);return
+    app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild)
+    from package_macos import package_release
+    release=package_release(ROOT,source,work,app,common.run,environment,args.sign_identity,args.notary_profile)
+    print('MAC BUILD COMPLETE:',release)
+    print('Test the DMG on Intel and Apple Silicon Macs before wider distribution.')
+
+if __name__=='__main__':
+    try:main()
+    except (RuntimeError,OSError) as exc:
+        print('\nMAC BUILD STOPPED:',exc,file=sys.stderr)
+        print('Existing installed viewers have not been changed.',file=sys.stderr)
+        sys.exit(1)

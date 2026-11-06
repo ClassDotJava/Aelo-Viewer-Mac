@@ -1,0 +1,20 @@
+AUREXA 0.47 - THEMED OVERHEAD VOICE INDICATOR
+
+The overhead microphone dot and voice waves now use camera-facing geometry,
+not streamed dot/ring images. This removes their missing-texture square path.
+Indicator color follows the current theme and custom accent immediately.
+Pupcore: paw badge. Cutecore/Hello Kitty: heart. Sims: diamond.
+Other themes: clean circular indicator in their chosen accent.
+Dark and pale outlines separate the mark from light/dark scenery.
+Speaking uses full opacity; idle is subdued; excessive volume remains red.
+Native enable/disable, position, depth, voice amplitude and lip sync are retained.
+Reduced motion disables expanding waves while retaining speaking status.
+
+INSTALL: Extract the complete kit over your Aurexa source kit. Keep build-work.
+Close the running viewer. Run BUILD_AUREXA.cmd. After a successful build run
+BUILD_INSTALLER.cmd to distribute it. Installer-only rebuilding cannot compile
+this C++ change. Existing viewer installation is not changed by source extraction.
+
+VALIDATION: C++ syntax, 0.46 upgrade/repeat and source checksums passed.
+Not live-tested in the Windows viewer. This fix targets the dot above avatars;
+a toolbar microphone button or other square is a separate drawing path.

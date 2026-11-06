@@ -1,0 +1,139 @@
+/** Aelo glyph ink. SPDX-License-Identifier: LGPL-2.1-only */
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+
+// No viewer/UI dependencies. Font-atlas alpha is the mask; this only changes
+// foreground RGB, never the glyph coverage, layout, hit testing or message data.
+namespace AurexaTextFX {
+enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha };
+struct Settings {
+    Kind kind=Kind::None;
+    float time=0.f, strength=1.f;
+    bool motion=false, dark=true;
+    float phase=0.f;
+};
+inline Settings& settings(){static thread_local Settings value;return value;}
+inline bool& glyphs(){static thread_local bool value=false;return value;}
+struct Scope {
+    Settings previous;
+    explicit Scope(const Settings& value):previous(settings()){settings()=value;}
+    ~Scope(){settings()=previous;}
+    Scope(const Scope&)=delete;Scope& operator=(const Scope&)=delete;
+};
+struct GlyphScope {
+    bool previous;
+    explicit GlyphScope(bool value):previous(glyphs()){glyphs()=value;}
+    ~GlyphScope(){glyphs()=previous;}
+    GlyphScope(const GlyphScope&)=delete;GlyphScope& operator=(const GlyphScope&)=delete;
+};
+inline bool active(){return glyphs() && settings().kind!=Kind::None;}
+inline float clamp(float v){return std::max(0.f,std::min(1.f,v));}
+inline Kind kind(const std::string& style){
+    if(style=="crimson_court")return Kind::Crimson;
+    if(style=="gothic_eclipse")return Kind::Eclipse;
+    if(style=="lofi_afterhours")return Kind::Lofi;
+    if(style=="sakura_daydream")return Kind::Sakura;
+    if(style=="velvet_senpai")return Kind::Velvet;
+    if(style=="static_hearts")return Kind::Static;
+    if(style=="seaside_reverie")return Kind::Water;
+    if(style=="mecha_pulse")return Kind::Mecha;
+    return Kind::None;
+}
+inline Settings make(const std::string& style,float time,float strength,bool motion,bool dark){
+    return {kind(style),time,clamp(strength),motion,dark};
+}
+inline float wave(float v){return .5f+.5f*std::sin(v);}
+inline float peak(float v){v=clamp(v);v*=v;v*=v;return v*v;}
+inline float glint(float x,float y,float t){
+ const float cx=std::floor(x/13.f),cy=std::floor(y/11.f);
+ const float dx=std::abs(x-cx*13.f-6.5f),dy=std::abs(y-cy*11.f-5.5f);
+ const float cross=std::max(clamp(1.f-dx/.9f)*clamp(1.f-dy/4.f),clamp(1.f-dx/4.f)*clamp(1.f-dy/.9f));
+ return cross*peak(wave(t*2.2f+cx*2.39f+cy*1.73f));
+}
+using RGB=std::array<float,3>;
+inline RGB ink(const Settings& s,float x,float y){
+    // Local glyph coordinates: wrapping/moving a window does not swim the ink.
+    const float t=s.motion?s.time:0.f;
+    RGB base=s.dark?RGB{.89f,.91f,.98f}:RGB{.12f,.18f,.25f};
+    RGB shine=s.dark?RGB{1.f,1.f,1.f}:RGB{.04f,.12f,.20f};
+    float amount=0.f;
+    switch(s.kind){
+    case Kind::Crimson:
+        base=s.dark?RGB{1.f,.44f,.49f}:RGB{.60f,.04f,.12f};
+        shine=s.dark?RGB{1.f,.79f,.70f}:RGB{.40f,.02f,.08f};
+        amount=.95f*peak(wave(x*.14f+y*.4f-t*1.5f));break;
+    case Kind::Eclipse:
+        base=s.dark?RGB{.79f,.74f,1.f}:RGB{.28f,.16f,.43f};
+        amount=clamp(glint(x,y,t)*1.5f+.3f*peak(wave(x*.11f-y*.2f-t*.7f)));break;
+    case Kind::Lofi:
+        base=s.dark?RGB{.96f,.82f,.65f}:RGB{.34f,.20f,.11f};
+        amount=.35f*wave(x*.08f+y*.27f-t*.8f);break;
+    case Kind::Sakura:
+        base=s.dark?RGB{1.f,.69f,.83f}:RGB{.48f,.13f,.31f};
+        shine=s.dark?RGB{1.f,.96f,.88f}:RGB{.27f,.05f,.24f};
+        amount=.65f*peak(wave(x*.24f+y*.58f+t*1.6f));break;
+    case Kind::Velvet:
+        base=s.dark?RGB{1.f,.71f,.94f}:RGB{.45f,.12f,.38f};
+        amount=clamp(glint(x+3.f,y+2.f,t*1.25f)*1.7f+.2f*wave(x*.14f-t));break;
+    case Kind::Static:
+        base=s.dark?RGB{.78f,.95f,.64f}:RGB{.16f,.28f,.10f};
+        amount=.85f*peak(wave(y*.8f-t*2.5f))*wave(std::floor(x/5.f)*1.6f+t);break;
+    case Kind::Water:
+        base=s.dark?RGB{.57f,.86f,1.f}:RGB{.03f,.28f,.37f};
+        shine=s.dark?RGB{.94f,1.f,1.f}:RGB{.02f,.12f,.23f};
+        amount=.85f*peak(wave(y*.65f+std::sin(x*.21f-t)*1.5f-t*1.7f));break;
+    case Kind::Mecha:
+        base=s.dark?RGB{.48f,.94f,.89f}:RGB{.04f,.27f,.30f};
+        amount=.95f*peak(wave(std::floor(x/4.f)*.64f-y*.33f-t*2.4f));break;
+    case Kind::None:break;
+    }
+    amount*=clamp(s.strength);
+    for(int i=0;i<3;++i)base[i]+=(shine[i]-base[i])*amount;
+    return base;
+}
+// Accents are separate from the font atlas and stay within six screen pixels.
+struct AuraVertex { float x,y; RGB rgb; float alpha; };
+constexpr int MaxAuraParticles=24,MaxAuraVertices=MaxAuraParticles*72;
+struct AuraMesh { std::array<AuraVertex,MaxAuraVertices> vertices; int count=0,particles=0; };
+inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,float right,float bottom,float opacity,int index){
+ if(s.kind==Kind::None || !s.motion || s.strength<=0.f || opacity<=0.f || right<=left || top<=bottom || mesh.particles>=MaxAuraParticles)return;
+ if(index%3!=0)return;
+ const float seed=float(index)*2.39996f+s.phase*.071f;
+ const float pulse=wave(s.time*1.8f+seed);
+ const float alpha=clamp(opacity)*clamp(s.strength)*.75f*pulse*pulse;
+ if(alpha<.025f)return;
+ const float radius=1.1f+wave(seed)*1.3f;
+ const float cx=left+(right-left)*(.25f+.5f*wave(seed));
+ const float cy=(index%2==0?top:bottom)+(index%2==0?1.f:-1.f)*(1.f+1.5f*wave(s.time+seed));
+ const RGB rgb=ink(s,s.phase,top-bottom);
+ const auto put=[&](float x,float y,float a){mesh.vertices[mesh.count++]={x,y,rgb,a};};
+ const auto triangle=[&](float x0,float y0,float x1,float y1,float x2,float y2,float a){put(x0,y0,a);put(x1,y1,a*.65f);put(x2,y2,a*.65f);};
+ if(s.kind==Kind::Water){
+  for(int n=0;n<12;++n){const float a=float(n)*.5235987756f,b=float(n+1)*.5235987756f;
+   const float outer=radius*(.7f+.3f*pulse),inner=outer*.62f;
+   triangle(cx+std::cos(a)*outer,cy+std::sin(a)*outer,cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
+   triangle(cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(b)*inner,cy+std::sin(b)*inner,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
+  }
+ }else if(s.kind==Kind::Static || s.kind==Kind::Mecha){
+  const float w=s.kind==Kind::Static?radius:radius*.45f,h=s.kind==Kind::Static?.35f:radius;
+  triangle(cx-w,cy-h,cx+w,cy-h,cx+w,cy+h,alpha);triangle(cx-w,cy-h,cx+w,cy+h,cx-w,cy+h,alpha);
+ }else{
+  const int points=(s.kind==Kind::Sakura||s.kind==Kind::Velvet)?10:(s.kind==Kind::Lofi?6:(s.kind==Kind::Crimson?4:8));
+  const float rotation=s.kind==Kind::Sakura?s.time*.45f+seed:0.f;
+  for(int n=0;n<points;++n){
+   const float a=float(n)*6.283185307f/float(points)+rotation,b=float(n+1)*6.283185307f/float(points)+rotation;
+   const float r0=(s.kind==Kind::Eclipse||s.kind==Kind::Velvet)?(n%2==0?radius:radius*.22f):radius;
+   const float r1=(s.kind==Kind::Eclipse||s.kind==Kind::Velvet)?(n%2==0?radius*.22f:radius):radius;
+   const float squash=s.kind==Kind::Crimson?1.4f:(s.kind==Kind::Sakura?.55f:1.f);
+   triangle(cx,cy,cx+std::cos(a)*r0*.75f,cy+std::sin(a)*r0*squash,cx+std::cos(b)*r1*.75f,cy+std::sin(b)*r1*squash,alpha);
+  }
+ }
+ ++mesh.particles;
+}
+
+constexpr int Columns=6,Rows=4;
+constexpr int MaxQuadsPerGlyph=Columns*Rows*2; // synthetic bold has two fills
+}

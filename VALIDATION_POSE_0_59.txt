@@ -1,0 +1,109 @@
+Actual pose engine passed isolated lifecycle, target isolation, live animation restoration, undo/redo, saved-pose validation, mirror, target switching and skeleton-change tests. Viewer types/math stubbed.
+.
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+
+UI headers match the last successful build; using incremental compilation.
+
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+.
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+.
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+.
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+.
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+.
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+...
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+..
+REPAIR BUILD: recompiling all viewer targets with consistent UI headers.
+Keeping source, downloaded dependencies and Python setup. This build will take longer.
+
+UI headers match the last successful build; using incremental compilation.
+.
+----------------------------------------------------------------------
+Ran 12 tests in 0.042s
+
+OK
+Pose control/XUI bindings, local-only hooks, update order, source hashes and all XML passed.
+
+Preparing worktree (detached HEAD 71fb6fd)
+Updating files:  80% (7590/9388)
+Updating files:  81% (7605/9388)
+Updating files:  82% (7699/9388)
+Updating files:  83% (7793/9388)
+Updating files:  84% (7886/9388)
+Updating files:  85% (7980/9388)
+Updating files:  86% (8074/9388)
+Updating files:  87% (8168/9388)
+Updating files:  88% (8262/9388)
+Updating files:  89% (8356/9388)
+Updating files:  90% (8450/9388)
+Updating files:  91% (8544/9388)
+Updating files:  92% (8637/9388)
+Updating files:  93% (8731/9388)
+Updating files:  94% (8825/9388)
+Updating files:  95% (8919/9388)
+Updating files:  96% (9013/9388)
+Updating files:  97% (9107/9388)
+Updating files:  98% (9201/9388)
+Updating files:  99% (9295/9388)
+Updating files: 100% (9388/9388)
+Updating files: 100% (9388/9388), done.
+HEAD is now at 71fb6fd #6419 Improve spammy logging
+Applying Aurexa 0.33.1 to clean source.
+/tmp/aurexa59/Aurexa_Viewer_Native_Alpha_0_1/aurexa-native.patch:76189: trailing whitespace.
+fonts, including any derivative works, can be bundled, embedded, 
+warning: 1 line adds whitespace errors.
+Aurexa 0.34.1 prepared: diamond glints and matte dock backgrounds.
+Aurexa 0.34.2 diagnostic source prepared.
+Aurexa 0.35 creator source prepared.
+Aurexa 0.36 login background source prepared.
+Aurexa 0.37 Lo-fi Cafe source prepared.
+Aurexa 0.37.1 Creator linker fix source prepared.
+Aurexa 0.38 Guided Creator Workspace source prepared.
+Aurexa 0.39 Theme and Login Polish source prepared.
+Aurexa 0.40 In-game Workspace source prepared.
+Aurexa 0.41 Inventory Workspace source prepared.
+Aurexa 0.42 Login Header source prepared.
+Aurexa 0.43 Windows Theme and Audio source prepared.
+Aurexa 0.44 UI and Inventory Fixes source prepared.
+Aurexa 0.45 Shop and Cute Themes source prepared.
+Aurexa 0.46 Cute Theme Redesign source prepared.
+Aurexa 0.47 Themed Voice Indicator source prepared.
+warning: indra/newview/viewer_manifest.py has type 100755, expected 100644
+warning: indra/newview/viewer_manifest.py has type 100755, expected 100644
+Aurexa 0.48 Resizable Windows and Product Packer source prepared.
+Aurexa 0.49 Chrome Overhaul and Theme Voice Marks source prepared.
+Aurexa 0.50 Vendor Shop source prepared.
+Aurexa 0.51 Profile Card source prepared.
+Aurexa 0.52 Beginner Tour source prepared.
+Aurexa 0.53 Profile Polish source prepared.
+Aurexa 0.54 Selected Gem Lighting source prepared.
+Aurexa 0.54.1 Startup Registration Repair source prepared.
+Aurexa 0.55 Legacy Reflections source prepared.
+Aurexa 0.56 Profile and Specular Repair source prepared.
+Aurexa 0.57 Low-Environment Specular source prepared.
+Aurexa 0.58 Facet Glints source prepared.
+Aurexa 0.58.1 Shader Cache Repair source prepared.
+Aurexa 0.59 Local Pose Studio source prepared.
+Aurexa 0.59 Local Pose Studio source already prepared.

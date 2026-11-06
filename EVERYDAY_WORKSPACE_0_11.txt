@@ -1,0 +1,74 @@
+AUREXA 0.11 / EVERYDAY WORKSPACE
+
+INSTALL
+Close all running Aurexa viewer windows. Merge this complete kit into your existing
+Aurexa_Viewer_Native_Alpha_0_1 folder. Keep build-work and your START_AUREXA.cmd.
+Run BUILD_AUREXA.cmd once and wait for success. Then launch with START_AUREXA.cmd.
+Copying these source files without building does not update the viewer executable.
+Clean source and releases 0.1 through 0.10.1 are supported; conflicting local source
+edits are refused without resetting your work.
+
+AVATAR SPEECH AND NAMES
+Speech uses its own rounded, subtly tinted dark card, soft shadow and small downward
+pointer. The name badge stays below it, separated by clear space. Longer messages
+expand above the badge. Display names keep their larger font; usernames, group titles,
+status and friend colors retain their existing preferences. Native timing, chat range,
+muting, avatar attachment, collision handling and distance fades remain in use.
+Speech is no longer pinned to the screen edge for an off-screen speaker.
+Studio > Name tags & speech adjusts separation (12-36 pixels), name badge opacity
+and speech opacity. Both surfaces have a 0.78 opacity floor to protect readability.
+The gap between the name and speech is not a clickable part of the avatar label.
+
+COLLECTION
+The folder-first collection keeps creator folders and your saved categories.
+- Choose Grid for thumbnails or List for compact rows. Your choice is remembered.
+- Double-click a folder or use Open. Root, Up and the path show where you are.
+- Search, category filters, Name/Recent/Category sorting and direction remain available.
+- Type a name in the sidebar and click Create here to create a real inventory folder.
+- Drag a tile onto another folder to move it. Drop on Up or the Collection sidebar button to move out.
+  Dropping in blank space moves into the folder currently being browsed.
+- Tick several tiles to drag them together. Dragging an unticked tile moves that tile only.
+- Drag clothing or attachments onto Add to outfit (or Wearing now) to wear them.
+  Click Add to outfit to wear the selected item. Manage outfit opens the native outfit tools.
+- Drag onto Favorites to save an item or folder as a local favorite.
+- Valid folder/outfit/favorite targets highlight while you hover with a dragged item.
+- Native inventory drag-and-drop is used, so items can also be dragged between Collection,
+  the original inventory, and supported native viewer targets.
+Moving folders/items changes your real inventory. Local categories, rules and favorites
+remain local metadata. Folder movement goes through the native protected-folder, cycle,
+permission and confirmation checks. The outfit drop area accepts individual clothing
+and attachments, not an entire folder or body-part replacement. New folders cannot be
+created in outfit, Trash or Marketplace bins. Locked outfit changes remain blocked.
+
+NEARBY CHAT
+The new Nearby dock icon opens a compact movable public-chat composer. It remembers
+its position and leaves any existing Conversations draft intact. Incoming messages
+still use your side-popup/notification preferences. History opens the existing chat.
+Enter sends at the selected Say/Whisper/Shout range. Shift+Enter whispers; Ctrl+Enter
+shouts, matching the original chat shortcuts. Native /channel, /whisper, /shout,
+gesture expansion, emoji handling and the normal message length limit are retained.
+Messages only send when you press Enter or Send, never just by leaving the field.
+
+SKY & LIGHTING / WINDLIGHT
+The new sun icon opens personal lighting controls: Sunrise, Daylight, Golden hour and
+Midnight. Use region / parcel lighting clears your local override. My sky presets opens
+your native EEP environments; Fine-tune opens native sky/water adjustment controls.
+These are personal view changes, not changes to everyone else's region lighting.
+
+CONTINUITY
+The approved login, AO toggle/randomization, glass/colored dock icons, custom accent,
+notification flashing, dock hiding/magnification and custom click sounds remain.
+The two new dock commands are added once; later toolbar customization is respected.
+
+VALIDATION LIMIT
+Native source syntax, UI bindings/bounds, overhead geometry, retained behavior tests,
+and clean/older-release/repeat/conflict patch paths are checked in this workspace.
+Windows linking, startup and live Second Life interactions require testing on your PC.
+This is a source update kit, not a prebuilt Windows executable. Glass uses translucent
+native artwork; it does not introduce an expensive real-time blur shader.
+
+FIRST IN-WORLD CHECK
+Use a nonessential item to try moving into a newly created folder and back with Up.
+Try one garment with Add to outfit; check your saved outfit remains available.
+Type a short nearby message with Conversations closed; check another speaker's bubble.
+Try a sky preset and then Use region / parcel lighting to return to the region view.

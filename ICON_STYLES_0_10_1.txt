@@ -1,0 +1,33 @@
+AUREXA 0.10.1 / ICON FINISHES AND MESSAGE ALERTS
+
+Close Aurexa, merge this kit into your existing folder, keep build-work, and run
+BUILD_AUREXA.cmd once. Shared UI headers changed, so the consistency guard will
+recompile the viewer. After building, launch with START_AUREXA.cmd.
+
+Open Studio > Dock & layout:
+- Colored icons: solid app tiles.
+- Glass icons: translucent tiles with sharp white symbols and a soft outline.
+- Match icons to my HUD color: use the preset or custom accent from Studio.
+  Turn this off for the original multicolor artwork, or neutral glass.
+
+Style and color updates apply immediately. No restart is needed after changing
+these preferences. The same settings apply to bottom and side docks, including
+icon-and-label mode. Very light accents are darkened while retaining their hue
+so the white symbols remain distinguishable. Icons stay at 256px source resolution.
+
+New unread conversation messages flash a clear outline around the chat button
+and show a notification dot. Messages in another tab also trigger it. A hidden
+dock reveals itself and stays visible while its alert is active. After the native
+flash sequence, the dot and outline stay steady until the alert is acknowledged
+by interacting with chat. This is an attention indicator, not an unread counter.
+
+Nearby-chat alerts use the existing hidden/obscured chat policy. Muted senders,
+your own messages, Do Not Disturb and No notification preferences are respected.
+Reduced motion uses a steady highlight instead of flashing. Existing conversation
+tab highlighting, chat sounds and side popups remain in place.
+
+Validation: native C++ syntax checks against the pinned dependencies, settings/XUI
+bindings, artwork resolution/alpha, retained login, dock and chat policy checks,
+and clean/upgrade patch verification. Windows linking and live in-world behavior
+cannot be verified in this Linux workspace. This is a source update, not a prebuilt
+Windows executable. Glass is translucent artwork, not a real-time blur shader.

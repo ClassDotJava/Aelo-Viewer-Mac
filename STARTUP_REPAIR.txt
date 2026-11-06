@@ -1,0 +1,40 @@
+AUREXA 0.7.1 BUILD REPAIR
+
+1. Close Aurexa, including any remaining secondlife-bin.exe process.
+2. Copy the contents of this Aurexa_Viewer_Native_Alpha_0_1 folder into your
+   EXISTING folder with the same name. Replace matching files. Keep build-work
+   and START_AUREXA.cmd. Avoid creating another folder inside your existing one.
+3. Double-click REPAIR_AUREXA_BUILD.cmd and wait for BUILD COMPLETE.
+   This rebuilds all viewer targets, so it takes longer than a normal update.
+4. Open START_AUREXA.cmd.
+
+Do not launch the old executable while this repair is running or after a failed
+build. A failed build can leave the development executable missing or incomplete.
+If it fails, send the build error. You can rerun the repair after resolving it.
+
+WHAT THE REPORT SHOWED
+The latest report matches 0.7 source. Windows detected a stack security-cookie
+failure in LLWindowShade::initFromParams while constructing the notification UI.
+This path creates LLButton::Params, whose layout changed in the modern-theme
+updates. Stale objects compiled with an earlier layout are a plausible cause;
+the stack trace alone does not prove that cause. A clean rebuild removes that
+possibility. This is a build repair, not a confirmed runtime fix.
+
+WHAT CHANGED
+The build launcher now checks shared UI-header fingerprints. A missing, changed
+or incomplete build record causes a full clean compilation. Successful builds
+write the record; later builds with unchanged headers remain incremental.
+REPAIR_AUREXA_BUILD.cmd can always request a clean compilation explicitly.
+
+The viewer source remains at 0.7: folder inventory, theme colors, AO, side chat
+popups and avatar bubbles are retained. Source downloads, prebuilt dependencies,
+Python setup and viewer preferences are retained. Other installed viewers are
+not modified. The normal launcher is written only after a successful build.
+
+VALIDATION
+Automated checks cover clean/incremental selection, changed headers, failed and
+interrupted builds, and patch compatibility. Windows compilation and the repaired
+viewer's startup have not been verified here.
+
+If it still crashes after BUILD COMPLETE, rerun TRACE_AUREXA_CRASH.cmd from the
+separate diagnostic download and send the new crash_stack.txt and report.txt.

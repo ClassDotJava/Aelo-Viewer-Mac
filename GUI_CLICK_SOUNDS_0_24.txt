@@ -1,0 +1,36 @@
+AUREXA 0.24 — GUI CLICK SOUNDS EVERYWHERE
+
+WHAT WAS WRONG
+Custom clicks only covered LLButton. Menus, sliders and inventory folders still
+called the stock SL sounds, while lists, fields and other controls were silent.
+Stock window open/close effects could also play on top of the custom click.
+
+WHAT CHANGED
+Shared native UI sound routing now uses your default custom sound or soft pop.
+Consumed GUI mouse clicks get feedback even when the control had no sound code.
+Press, release and commit are deduplicated to one click per mouse gesture.
+This covers the viewer's buttons, menus, fields, lists, inventory, tabs, sliders,
+scrollbars and docks that participate in native UI dispatch.
+Window open/close effects are suppressed while global custom/soft clicks are on.
+Incoming messages, alerts, errors, music and world sounds retain their settings.
+Embedded web pages and scripted in-world objects/HUDs manage their own audio.
+
+INSTALL
+Close Aurexa. Merge this whole kit into your existing project folder and replace
+matching kit files. Keep build-work. Run BUILD_AUREXA.cmd and wait for success.
+Launch the newly built viewer. Copying source files alone does not update the EXE.
+
+CHOOSE ONE SOUND EVERYWHERE
+Open Aurexa Studio > Click sounds.
+Choose All GUI clicks. Choose Aurexa / soft pop (bundled) or your inventory sound.
+Click Apply everywhere. This clears separate dock/group overrides.
+The soft-pop checkbox now also covers default GUI clicks throughout the viewer.
+Interface volume and mute still control playback.
+For classic sounds: choose Default, Apply everywhere, then turn off soft pop.
+For silence: choose Silent and Apply everywhere.
+You can select individual groups afterwards if you want exceptions.
+
+TESTING
+Shared router behavior tests, native C++ syntax, XML and upgrade checks are run.
+Windows/MSVC compilation, startup and actual speaker playback are not verified
+in this environment. All 0.23 themes and previous features remain included.

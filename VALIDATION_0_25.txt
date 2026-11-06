@@ -1,0 +1,12 @@
+Aurexa 0.25 verification
+PASS production manifest: Aurexa branding, icon bytes and upstream identity.
+PASS actual NSIS template compiled with a test-only payload, warnings as errors.
+PASS large autobuild revision encoding in the Windows version resource.
+PASS source export excludes arbitrary untracked files, includes overlays and migrations.
+PASS failed manifest/NSIS packaging does not publish a release.
+PASS changed XML parsing and exact source copies.
+PASS clean source and all included historical migrations, repeat application,
+     conflict rejection, matching final bytes and preserved build files.
+Not performed: Windows/MSVC viewer build, installation/uninstallation execution,
+     live startup, login, audio-device playback or clean-PC dependency testing.
+The NSIS test payload is not a viewer and is not included in this download.

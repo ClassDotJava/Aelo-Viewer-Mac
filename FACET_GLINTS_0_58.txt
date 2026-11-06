@@ -1,0 +1,84 @@
+AUREXA 0.58 — AUTOMATIC COLORED FACET GLINTS
+
+INSTALL
+Keep your 0.57 download as a fallback. Close Aurexa, extract this complete kit
+over your existing kit, and KEEP build-work. Run BUILD_AUREXA.cmd and wait for
+BUILD COMPLETE before launching. This contains C++ changes: building only the
+installer is insufficient. Build the viewer before packaging an installer.
+If the startup repair never compiled successfully, use REPAIR_AUREXA_BUILD.cmd.
+
+STARTING SETTINGS
+Cinematic Graphics > Legacy reflections:
+  Use legacy reflections: ON
+  Response blend: 1
+  Specular recovery: 0 initially (separates old brightness boost from new flashes)
+  Facet glints: ON
+  Glint strength: 1
+  Glint width: 0.040
+  Diagnostic: Normal appearance
+Slowly orbit around the pendant in direct sun or moonlight. No material edits,
+face selection, or normal texture required. Increase strength to 2 if needed;
+smaller width makes sharper, rarer flashes, larger width broadens the flashes.
+Try Check: facet glints only to isolate the added lighting, then return to
+Normal appearance. Existing green/specular diagnostics remain unchanged.
+The green diagnostic includes all recovery-eligible legacy surfaces; the new
+glints additionally require colored, high-gloss specular. White silver chains
+are deliberately excluded from the new term.
+
+WHAT THIS DOES
+Adds a narrow, bounded reflection-vector highlight before tone mapping using
+the existing mesh/normal-map normals and specular-map RGB. Changes in light,
+camera or facet angle change the flashes. It has no random timer, screen-space
+stars, extra texture lookups, forced mip levels or global exposure changes.
+The contribution respects sun/moon shadow visibility and fades unresolved
+facets. It is limited to colored high-gloss legacy specular; white/grey specular,
+rough surfaces, fullbright and PBR objects are excluded from this new effect.
+Other glossy colored legacy materials can still qualify: this is not semantic
+diamond detection. Existing 0.57 recovery can still affect shiny silver.
+
+ROLLBACK WITHIN THIS BUILD
+Turn Facet glints OFF to recover the 0.57 lighting response at the same other
+settings. Turn Use legacy reflections OFF for the standard legacy path.
+Previous profile fixes, startup repair and source-conflict guards are retained.
+
+LIMITATIONS
+This is an optional artistic compatibility effect, not an exact old-renderer
+restoration. It does not recover hidden facet detail, invent rainbow colors,
+or sparkle in the absence of directional light. It does not enhance local
+point lights. Distant/subpixel facets fade rather than produce persistent noise.
+No Windows MSVC compilation or live SL test was possible here. The exact result
+on your chain remains unverified; headless tests validate the shader behavior.
+
+SOURCE COMPARISON
+Official Second Life 6.6.16-release (2e8e96cfbcb383a667d1b938f364f0bbafcad5b4),
+class2/deferred/softenLightF.glsl used reflection/light alignment for the lookup.
+Pinned current source (71fb6fddbdae0e10ecdef183f5e0120f62a50e4e),
+class3/deferred/softenLightF.glsl uses half-vector lookup with additional
+Fresnel/geometric factors, plus a different probe response. This comparison
+motivates reflection-aligned peaks; it does NOT prove a single cause for the
+lost sparkle or recreate the historic lookup/texture-filtering pipeline.
+
+FILES CHANGED
+class1/deferred/aurexaGemF.glsl: new bounded analytic facet lobe.
+class3/deferred/materialF.glsl and softenLightF.glsl: legacy-only call sites.
+llaurexagem.h: bounded uniform controls, disabled for probe snapshots.
+settings.xml, llaurexaworkspace.cpp, floater_aurexa_sparkles.xml: settings,
+default restoration, controls and diagnostic. Guarded 0.57-to-0.58 upgrade.
+
+TESTS
+Forty actual GLSL material/soften variants compile on headless Mesa. Actual
+helper rendering verifies narrow angular peaks, camera movement, color ratios,
+width adjustment, static stability, shadow/fullbright/white/rough/off exclusion,
+footprint fade, diagnostics and bounded HDR contribution. Existing 0.57 tests,
+profile crop and widget registration tests, 12 build guards, four launcher tests,
+source hashes and overlay XML checks passed. Full cumulative upgrade applied
+to a clean pinned source tree; repeated application is a no-op.
+
+IN-WORLD COMPARISON
+1. Fixed sky/exposure/camera: compare glints off vs on, recovery 0.
+2. Slowly orbit: flashes should come and go, not brighten the whole pendant.
+3. Compare widths 0.020, 0.040, 0.080 and strength 1 versus 2.
+4. Check sun/moon lighting and shadows, then several distances.
+5. Check skin, cloth, white silver, PBR and fullbright for unwanted changes.
+6. If no flashes appear, record Normal appearance and Facet glints only while
+   orbiting under direct light. Keep the jewelry's materials unchanged.

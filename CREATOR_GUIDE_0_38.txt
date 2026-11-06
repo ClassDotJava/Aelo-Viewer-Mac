@@ -1,0 +1,30 @@
+AUREXA 0.38 - GUIDED CREATOR WORKSPACE
+
+Keep build-work. Close the viewer, replace the kit files with this complete
+update and run BUILD_AUREXA.cmd. After it succeeds, run BUILD_INSTALLER.cmd
+if you need a new installer. Includes the 0.37.1 linker correction.
+
+Open Me > Creator Workspace.
+Choose a task on the left, follow its three numbered steps, then read Results
+& previews. Buttons now have short explanations and descriptive hover tips.
+
+MAKE & EDIT: Materials, Precision build, Outfits.
+PHOTO & CAMERA: Product photos, Camera bookmarks, Lighting bench.
+ORGANIZE & SELL: Packaging, Permissions, Batch rename, Collections, Product checklist.
+TOOLS & CHECKS: Arrange my tools, Performance, Upload files.
+
+Use selected items means: select items in Collection or folder inventory,
+return here, then press the button. It reads your selection into this workspace;
+it does not move or copy the actual items. The inventory list appears only on
+pages that use it. Double-click a row to find it in Collection.
+
+Rename and alignment still require preview before applying. Uploads still open
+the native preview and cost confirmation. Permissions, camera bookmarks,
+collections, layout saving and existing tool actions are preserved.
+Each tool includes its own instructions. Detailed scope notes appear in the
+initial Results area and in the instruction hover tip.
+
+The layout uses shared theme artwork and colors, including Lo-fi Cafe.
+The 960x700 window fits a 1920x1080 screen at normal UI scale.
+Source syntax, layout bounds and source upgrade checks were run. Windows linking
+and live viewer interaction still need testing after your build.

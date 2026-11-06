@@ -1,0 +1,42 @@
+AUREXA 0.56 - PROFILE AND LEGACY SPECULAR REPAIR
+
+Extract into your source-kit folder; replace files and KEEP build-work.
+Run REPAIR_AUREXA_BUILD.cmd. Launch only after BUILD COMPLETE.
+Rebuild an installer after testing the viewer locally.
+
+PROFILE
+Banner drawing now maps the cover crop into the UIImage clip region; padded
+texture space no longer shows the fallback behind the right side of the banner.
+Read-only profile labels use LLLineEditor's actual read-only flag, so themed
+input backgrounds no longer surround names. Copying name text still works.
+The header/portrait are more compact and the minimum window height is reduced.
+Profile edit, privacy, groups, details, decorations and tabs are retained.
+
+JEWELRY
+Cinematic Graphics > Legacy reflections > Use legacy reflections.
+The prior mode restored an environment mix but that mix still removed the
+material's direct sun/moon specular highlight at high environment intensity.
+This update restores that existing colored contribution after mixing; it does
+not invent colored glitter, modify textures or change global scene exposure.
+Eligibility now also includes moderate gloss and lower environment intensity.
+PBR remains on its own shader path. Fullbright is excluded. Other shiny legacy
+materials can qualify: the renderer does not know which objects are diamonds.
+
+If the chain still does not react, use Check: affected materials turn green.
+If it stays unmarked, its gloss/specular/environment channels do not qualify.
+Check: material specular color reveals the sampled linear specular tint.
+Check: restored directional highlights isolates what was previously lost.
+Diagnostics reset when this window closes and are not saved between sessions.
+Compare using the same camera, sky and exposure; try daylight as well as night.
+In a scene with no direct sun/moon highlight, this restoration can be zero.
+It does not replace the probe environment with an old pre-PBR cubemap, and cannot
+restore color or facet detail missing from the assets/reflections. Exact sparkle
+on the user's chain remains an in-world acceptance test, not a verified result.
+
+VALIDATION
+Clean cumulative patch chain and repeat apply verified, XML and hashes checked.
+Actual GLSL material variants compile; shared helpers linked/rendered on Mesa.
+Numeric tests check preserved colored highlights, exclusions and diagnostics.
+Actual C++ crop helper tested for padded textures, clipped images and wide covers.
+Startup registration regression and launcher/build-guard checks passed.
+No complete Windows MSVC build or live profile/jewelry render was available here.

@@ -1,0 +1,58 @@
+AUREXA 0.54.1 - STARTUP REGISTRATION REPAIR
+
+WHAT WAS WRONG
+The profile-image widget introduced in 0.53 registered under the XUI name
+'aurexa_profile_image' but inherited LLProfileImageCtrl::Params without defining
+its own Params type. The native widget registry uses that type as a unique key.
+The parent is already registered as 'profile_image'. When both use the same key,
+LLUICtrlFactory prints the exact "Duplicate entry for T::Params" message from
+your process output and deliberately dereferences a null pointer. On Windows
+that produces the 0xC0000005 / -1073741819 access violation, before normal logging.
+
+The fix gives LLAurexaProfileImage its own LLInitParam::Block-derived Params type.
+The existing parent fields and rounded profile image rendering are preserved.
+The registry's duplicate-type protection is not removed or suppressed.
+This fixes a concrete source defect matching the diagnostic, although a successful
+launch on your Windows PC is still needed to confirm there are no further failures.
+
+INSTALL / BUILD
+1. Close all Aurexa viewer windows.
+2. Extract this COMPLETE source kit over your existing
+   Aurexa_Viewer_Native_Alpha_0_1 folder and replace the supplied files.
+3. Keep build-work. Do not delete your settings, cache, dependencies or account data.
+4. Run REPAIR_AUREXA_BUILD.cmd. It uses one build project and one compiler worker
+   to reduce the memory pressure that stopped your previous repair build.
+5. Wait for BUILD COMPLETE, then run START_AUREXA.cmd and check the login screen.
+6. After the viewer launches successfully, run BUILD_INSTALLER.cmd if distributing.
+   Building only the installer does not compile this fix.
+
+BUILD MEMORY
+Normal builds now default to --jobs 1. Explicit --jobs N remains available.
+Compiler-level /MP1 and CL_MPCOUNT=1 prevent each project spawning extra compiler
+workers. --jobs controls AUTOBUILD_CPU_COUNT, used by the pinned CMake build's
+--parallel option. These are process-local settings, not permanent Windows changes.
+This reduces peak memory but cannot guarantee success if Windows cannot commit
+memory. If C3859 returns, close other apps and check that Windows has an enabled,
+adequately sized paging file and sufficient free disk space.
+
+LAUNCHER
+The supplied/default and regenerated launchers wait for the viewer to exit.
+A failed launch displays its exit code, shows captured process output, saves that
+output beside the launcher in aurexa-launch-output.txt, and pauses. Missing working
+folder or executable is reported explicitly. Successful exits close normally.
+If another crash happens, send the displayed message and aurexa-launch-output.txt.
+The launcher alone does not repair an executable: the build must finish first.
+
+VALIDATION
+The original duplicate-Params registration was checked against the exact pinned
+upstream registry implementation. A focused registry regression test exercises
+that implementation's type-key collision behavior with minimal test types.
+The corrected native profile source receives a C++20 syntax check against the
+pinned viewer headers. Build-guard tests and launcher-generation tests run locally.
+The source patch is checked on 0.54 and a repeat application is verified as a no-op.
+This is not a Windows runtime test or a completed MSVC build.
+
+PRESERVED
+This is cumulative: 0.54 gem lighting, themes, profile layout, shop, inventory,
+AO, camera, chat and earlier features remain. Only the profile widget's Params
+declaration changes inside viewer source; build and launcher helpers are updated.

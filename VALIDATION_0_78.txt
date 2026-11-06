@@ -1,0 +1,17 @@
+Validation: 0.78
+186 shop tests passed, including purchased/custom deletion, authentication, confirmation,
+bundle component deletion, independently purchased components, records retention,
+blocking old order approval, and persistent deletion across database initialization.
+Admin JavaScript syntax passed node --check.
+C++ profile renderer helper compiled with -Wall -Wextra -Werror and executed with render
+stubs: all 16 animation atlas cells at 16,32,128,256 pixel borders remain inside destination
+and selected UV cell; padded texture and banner crop checks passed.
+Native Windows/MSVC and macOS/Xcode full viewer builds NOT run here.
+The supplied video was inspected; in-world GPU rendering and live account refresh still
+require testing with the newly built viewer and deployed server.
+
+Upgrade checks passed from 0.75, 0.76 and 0.77: repeat application is safe,
+prepared source hashes match, conflicting local source edits are preserved/rejected.
+Profile tooltip compile regression: 2 tests passed.
+Profile registration test could not run: its required full upstream lluictrlfactory.cpp
+is not part of this sparse source overlay. No registration code changed in 0.78.

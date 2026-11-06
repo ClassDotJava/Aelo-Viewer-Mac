@@ -1,0 +1,24 @@
+AUREXA 0.29 VALIDATION - 2026-10-23
+
+PASS native C++20 syntax checks: llbutton.cpp and llaurexaworkspace.cpp.
+PASS 4 UI spacing tests: 12 Aurexa floater header/anchor contracts; fixed-panel
+bounds and sibling separation at 75%, 100%, 125%, 150%; preset-row alignment;
+actual production image/focus/glow branches compiled and executed in a harness.
+PASS responsive Collection layout: 80 states.
+PASS actual environment preset actions and cycling regression harness.
+PASS 4 beginner-guide tests.
+PASS 12 build guard tests.
+PASS 5 installer tests, including Linux NSIS compilation with the actual skin
+payload (5,985 UI files) and fixture binaries, plus changed-asset rejection.
+PASS clean, repeated, historical, custom-audio and conflicting-edit migrations:
+35 cases. Existing build artifacts and custom audio were preserved.
+PASS all generated patch hashes, exact source overlays, XML parsing, Python
+syntax and git diff whitespace validation for this update.
+
+LIMITS
+This environment cannot build or run the Windows viewer. No full Windows build,
+Windows installation, or native rendered visual inspection was performed.
+Installer compilation uses fixture executable payloads, not a distributable
+Windows viewer. Build the kit on Windows to produce the real Setup.exe.
+Geometry scaling checks do not simulate a complete desktop or every upstream
+viewer dialog, translated label, monitor size or font configuration.

@@ -1,0 +1,48 @@
+AUREXA 0.20 — CAMERA ROLL + QUICK WINDLIGHTS
+
+INSTALL
+Close Aurexa. Merge ALL kit contents into your existing Aurexa kit folder.
+Keep build-work and START_AUREXA.cmd. Run BUILD_AUREXA.cmd once.
+The camera layout change triggers a clean compilation for consistency, while
+keeping source and downloaded dependencies. Launch normally after it finishes.
+
+CAMERA CONTROLS
+Open the existing camera toolbar control.
+- Existing orbit circle rotates around your focus; pan and zoom still work.
+- New Roll arrows tilt the horizon: click for 3 degrees, hold for smooth rotation.
+- Drag the angle slider for -180 to +180 degrees.
+- Level clears only the tilt, preserving camera position and zoom.
+- Reset view returns to your normal view and clears tilt.
+- Sky & lighting opens the preset switcher directly.
+Roll is session-only and is not saved in camera presets. It is disabled during
+mouselook, appearance editing and joystick flycam. Entering mouselook resets tilt.
+
+WINDLIGHT / EEP SWITCHING
+Open Sky & lighting from its existing toolbar button, Home, or Camera Controls.
+Each Sky, Water and Day cycle row has a dropdown and previous/next arrows.
+Arrows wrap around the list. Choose by name or step through the available looks.
+
+Lists include:
+- Bundled Windlight XML presets, converted with the viewer's native EEP converter.
+- User XML files under the viewer's user_settings/windlight/skies, water or days.
+- EEP sky, water and day-cycle assets from your inventory and the system Library.
+Entries show their source and inventory folder to distinguish similar names.
+Inventory presets appear as inventory finishes loading. Refresh list retries
+fetching and rescans local XML files. Only the chosen preset is downloaded.
+Firestorm-exclusive presets are not bundled; owned EEP presets appear from your
+inventory. Use My sky presets for the native environment inventory tools.
+
+A sky or water changes that component locally. A day cycle replaces the local
+environment, including sky and water. Use region / parcel lighting clears the
+personal overrides and follows the shared environment again. Other residents'
+lighting is unchanged. Fine-tune sky & water and Cinematic graphics remain linked.
+
+Rapid clicking keeps the latest choice. Failed downloads leave current lighting
+intact. Closing the panel cancels pending changes and keeps applied lighting.
+Existing Aurexa themes, Collection auto-sort, AO, chat/name brightness and TP fixes
+are retained.
+
+VALIDATION LIMITS
+Source syntax, camera math, actual preset callback behavior, build guards, UI
+bounds and upgrade checks passed. This package still needs a Windows build and
+an in-world visual check on your computer.

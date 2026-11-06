@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_toolbar_tools" title="Aelo / Your tools" width="640" height="596" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="42" width="592" height="28" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Everything you need, where you want it.</text>
+  <text name="layout_label" left="24" top="86" width="280" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">ON SCREEN • ALL THEMES</text>
+  <combo_box name="toolbar_layout" control_name="AurexaToolbarLayout" left="24" top="110" width="280" height="30" follows="left|top">
+    <item label="Theme default (Life / Mecha = wheel)" value="theme" />
+    <item label="Radial tools wheel" value="radial" />
+    <item label="Edge docks" value="docks" />
+  </combo_box>
+  <text name="target_label" left="324" top="86" width="292" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">EDIT THIS TOOL LIST</text>
+  <combo_box name="target" left="324" top="110" width="292" height="30" follows="left|top">
+    <item label="Tools wheel • all themes" value="4" />
+    <item label="Bottom dock • this workspace" value="3" />
+    <item label="Left dock • this workspace" value="1" />
+    <item label="Right dock • this workspace" value="2" />
+  </combo_box>
+  <line_editor name="search_tools" label="Search available tools…" left="24" top="160" width="280" height="30" follows="left|top" />
+  <text name="chosen_label" left="324" top="166" width="292" height="20" text_color="AurexaText" follows="left|top" font_shadow="none">YOUR ORDER</text>
+  <scroll_list name="available" left="24" top="202" width="280" height="228" draw_heading="false" multi_select="false" follows="left|top">
+    <column name="name" width="260" />
+  </scroll_list>
+  <scroll_list name="chosen" left="324" top="202" width="292" height="228" draw_heading="false" multi_select="false" follows="left|top">
+    <column name="name" width="272" />
+  </scroll_list>
+  <button name="add_tool" label="Add selected tool →" left="24" top="442" width="280" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="remove_tool" label="Remove" left="324" top="442" width="100" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="move_up" label="Move up" left="434" top="442" width="86" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="move_down" label="Move down" left="530" top="442" width="86" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <text name="tool_details" left="24" top="488" width="592" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|top" font_shadow="none" />
+  <text name="tools_status" left="24" top="542" width="470" height="36" word_wrap="true" text_color="AurexaText" follows="left|top" font_shadow="none" />
+  <button name="done" label="Done" left="514" top="542" width="102" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+</floater>

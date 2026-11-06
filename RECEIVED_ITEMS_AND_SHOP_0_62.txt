@@ -1,0 +1,64 @@
+AUREXA 0.62 - RECEIVED ITEMS AND DECORATION SHOP
+
+INSTALL VIEWER
+Close Aurexa. Merge this update into your existing 0.61 kit and replace the
+included files. KEEP build-work. Run BUILD_AUREXA.cmd. An installer-only build
+will not compile these changes. After a successful viewer build, build the
+installer if you are distributing it. No cache deletion is required.
+
+RECEIVED ITEMS
+Click Received items in the left sidebar. When its system folder is available,
+it opens directly in the main native folder browser. Use the normal folder
+controls and drag items to your own inventory. This does not move purchases
+or create replacement folders. The lower legacy inbox also retries delayed
+setup, enables its inbox filter, clears hidden search on open, and refetches
+contents when opened. Missing root discovery is requested once per panel.
+If Second Life has not supplied the folder, a waiting message replaces the
+misleading empty placeholder. It cannot recover a failed Marketplace delivery.
+If it still appears empty, compare the same account in another viewer and send
+Aurexa's SecondLife.log plus a screenshot. Do not delete your cache to test this.
+
+SHOP: CUSTOMER FLOW
+1. Open Aurexa Shop and choose a decoration. Filter Gothic, Anime inspired,
+   Lofi, Cute originals, or All styles.
+2. Be in the vendor's region with that item's vendor loaded. If needed use
+   Visit vendor. Buy requests a current server price; it does not pay yet.
+3. Review the native Pay L$ confirmation. Cancel sends nothing. Quotes expire
+   after 30 seconds. The vendor owner and current region are rechecked.
+4. Confirm once. The vendor receives the payment and records the purchase.
+5. If already connected, ownership refreshes automatically. Otherwise click
+   the private Connect Aurexa link sent by the vendor, then choose Equip.
+No customer enters a server URL or transaction ID. This release still uses
+an in-world vendor; it does not support arbitrary-region remote payments.
+Only loaded vendor objects with a known matching owner can be paid. If the
+owner is unknown, select the vendor in-world to load object details, then retry.
+A sent request is NOT proof of payment. Do not pay again while waiting. The
+Buy button is locked for that item for this session after sending; the owner
+can review receipts if delivery is delayed. No client-side paid flag grants items.
+
+OWNER: RAILWAY UPDATE REQUIRED
+Deploy the updated Decoration-Shop/server.py and catalog.json to the same
+Railway service. Keep the existing persistent /data volume and SHOP_DB path;
+do not delete the SQLite database. Existing ownership and sessions remain.
+The vendors table is added automatically. Keep OWNER_UUID, ADMIN_TOKEN,
+KIOSK_SECRET and VENDOR_SECRET configured as before. Keep VENDOR_LOCATION
+set to your shop SLURL. Never put these secrets in the viewer or source ZIP.
+Existing 0.50 vendor.lsl scripts continue to work and register themselves on
+their next config check (up to about two minutes). Restarting the script also
+requests config. The server only accepts Production objects owned by OWNER_UUID.
+For each new product, rez a separate owner-controlled vendor and use the
+included vendor.lsl in its root prim. Set SERVER, SECRET and ITEM. Each vendor
+sells ONE fixed item; no debit permission is requested. Do not change ITEM on a
+live vendor while customers are shopping. Stop it first and settle receipts.
+The new IDs are:
+  gothic_eclipse_banner       gothic_eclipse_border
+  sakura_starlight_banner     sakura_starlight_border
+  lofi_afterhours_banner      lofi_afterhours_border
+Default prices: banner L$150, border L$100. Change catalog.json and redeploy
+to set your prices. All six are original animated designs with Reduce motion.
+Wrong-amount or duplicate receipts remain in admin review; refunds are manual.
+
+VALIDATION LIMITS
+Automated backend and extracted C++ logic checks run here. A full Windows
+viewer build, live Second Life inventory delivery and real L$ transactions
+were not run here. Test with an owner-controlled account before customer rollout.

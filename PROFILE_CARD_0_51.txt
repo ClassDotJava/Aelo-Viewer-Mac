@@ -1,0 +1,26 @@
+AUREXA 0.51 - PROFILE CARD
+
+Wide equipped decoration banner, overlapping native profile portrait, name and
+username underneath, then a single-column bio and Groups & communities section.
+Theme colors and surfaces come from the active Aurexa theme.
+Portrait keeps native SL image/aspect-ratio behavior (not a new circular crop).
+
+The ellipsis at upper-right opens the existing Actions menu. Edit Profile focuses
+your editable bio; Decorate opens the shop. Other avatars have a Message button.
+Save/Discard and privacy settings remain available on editable self profiles.
+Details reveals birthdate/age, partner, account information and native badges.
+Online/friend indicators and friend permissions retain their normal SL behavior.
+All six native profile tabs remain accessible along the bottom.
+
+Banner draws behind the portrait/actions; equipped portrait borders draw above
+the native image. No music player, custom status, or invented badge data was added.
+Default/minimum window size 540 x 860; resizable larger and fits a 1080p screen.
+
+INSTALL
+Keep build-work. Extract the complete kit and run BUILD_AUREXA.cmd.
+Then BUILD_INSTALLER.cmd if distributing it. Installer-only does not compile C++.
+
+VALIDATION
+C++20 syntax against pinned native headers, XML parsing/control preservation,
+layout bounds, cumulative source upgrade/no-op, source hashes and ZIP integrity.
+Windows building and in-world rendering still need testing on your machine.

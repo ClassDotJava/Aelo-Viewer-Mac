@@ -1,0 +1,54 @@
+AUREXA 0.22 — AUDIO AND WHITE MATTE (SOURCE UPDATE)
+
+This ZIP contains source and build tools, not a compiled viewer. A Windows
+MSVC build and live viewer checks have NOT been completed for this update.
+
+WHAT CHANGED
+- Original 48-second ambient login music, bundled locally. Low default volume,
+  soft fade-in, continuous looping, and a checkbox and volume slider at login.
+  Master/music mute and minimize preferences apply. It stops when connecting.
+  No web stream, account, upload fee or external music download is required.
+- Original short soft-pop button sound replaces default viewer button clicks.
+  Studio > Click sounds lets you disable it to restore classic clicks, select
+  it explicitly for a group, choose silence, or keep your inventory sounds.
+  Existing custom sounds remain selected. Interface volume/mute still apply.
+  This affects native viewer buttons, not sounds emitted by scripted objects.
+- Studio > Surface style > Dashboard / White Matte. Light matte windows,
+  cards, fields, menus and inventory surfaces with dark text and dock glyphs.
+  Your accent palette, sizes and auto-hide settings remain available.
+- The 0.21.1 camera slider numeric-conversion fix is included.
+
+INSTALL INTO YOUR EXISTING KIT
+1. Close Aurexa.
+2. Merge this complete folder into your existing Aurexa kit; replace files.
+3. KEEP build-work. Do not delete downloaded dependencies.
+4. Run BUILD_AUREXA.cmd. Launch START_AUREXA.cmd only if the build succeeds.
+   Changed shared UI headers require a clean recompilation for consistency.
+
+RLV STATUS — NOT FULLY IMPLEMENTED
+Full RLV was investigated but is not included in this update. The existing
+experimental subset and its emergency clear/disable control remain unchanged.
+Attachment locks, #RLV folder outfits, forced actions, exceptions, IM/camera/
+environment restrictions and full device compatibility are still missing.
+Do not interpret this source update or its toggle as a full RLV release.
+See RLV_INTEGRATION_STATUS.txt for the upstream source reviewed and remaining
+integration and validation work.
+
+TWEAKS
+- AurexaLoginMusic: on/off.
+- AurexaLoginMusicVolume: 0 to 1; default 0.28, multiplied by music/master level.
+- AurexaSoftClicks: on/off; custom sound assignments take precedence.
+- AurexaWhiteMatte: selected through Studio; only applies to Dashboard mode.
+- Source app_settings/aurexa_theme.json > white_matte defines surface tokens.
+  After editing tokens run tools/generate_aurexa_dashboard.py (Pillow needed).
+- Audio WAVs and their rights notice: source/indra/newview/app_settings/aurexa_audio.
+  Generator: source/indra/newview/tools/generate_aurexa_audio.py (numpy needed).
+
+VERIFICATION
+Production audio lifecycle tests cover looping, fade-in, mute, volume, minimize,
+leaving login, missing files, and not downloading bundled sounds from the grid.
+PCM checks cover format, duration, peak headroom and loop-boundary continuity.
+White Matte contrast tests cover normal and sampled semantic text against all
+four opaque surface tokens, plus disabled alpha and asset references.
+Native Linux syntax checks and XML/upgrade checks are recorded in VALIDATION_0_22.txt.
+These checks do not replace a complete Windows build or live audio/visual checks.

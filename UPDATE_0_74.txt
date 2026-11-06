@@ -1,0 +1,78 @@
+AUREXA 0.74 — ILLUSTRATED THEMES
+
+SOURCE UPDATE. Build the viewer before building an installer.
+
+Nine distinct material sets replace the shared flat premium button artwork:
+- Crimson Court: ruby velvet, rose metalwork and a royal diadem dock.
+- Gothic Eclipse: sculpted silver, amethyst and a crescent dock.
+- Lofi Afterhours: walnut, vinyl keys, cream paper buttons and a coffee shelf.
+- Sakura Daydream: blush lacquer, rose-gold blossoms and flowering branches.
+- Velvet Senpai: lilac satin, pearl ribbons and rose-quartz hearts.
+- Static Hearts: torn tape, ink, safety pins and lime stitching.
+- Seaside Reverie: aquamarine sea glass, pearl shells and flowing waves.
+- Mecha Pulse: titanium armor, cyan energy rails and cockpit controls.
+- macOS: pale dimensional glass controls, blue glyphs and a glass dock shelf.
+
+These are native viewer rendering changes: window perimeters, button surfaces,
+dock tiles/backings, matching login card frames and chat-pack bubble perimeters.
+Native labels, glyphs, callbacks and keyboard focus remain above the artwork.
+Light controls use dark ink, including the cream buttons inside dark Lofi.
+Original atlas PNGs are retained; runtime UV clips isolate each component.
+Window corners AND center ornaments keep a fixed size during resizing, instead
+of stretching a complete decorative border. The center stays clear of content.
+The UI image cache retains clip aliases and shares the underlying atlas image.
+
+Gothic, Crimson and Sakura get gently curved single-row bottom docks. Actual
+button rectangles move with the curve, including their hover/click targets.
+Side docks, wrapped rows and wheels retain their existing layout rules.
+Gothic's Theme default now selects edge docks; Mecha and Life still default
+to the wheel. Explicit Edge docks / Radial tools wheel choices still work.
+The backing follows auto-hide movement and current dock bounds.
+
+Looping edge motifs and theme-specific light accents animate around controls.
+AurexaPremiumMotion disables these loops. AurexaReducedMotion stops them too.
+Selection and keyboard focus stay visible when animations are off.
+The included macOS treatment uses illustrated translucency and native alpha;
+it does NOT add a real-time refraction or blurred-world rendering pass.
+
+OWNERSHIP AND SHOP
+Existing premium theme IDs and ownership remain valid. Chat appearance packs
+remain separate items; owning a theme does not grant its matching chat pack.
+The shop update changes theme thumbnails only. No prices, entitlement records,
+checkout behavior, secrets or database schema changes are required.
+
+INSTALL
+1. Close Aurexa and all builders. Back up your existing source kit.
+2. Merge this complete kit into Aurexa_Viewer_Native_Alpha_0_1, replacing files.
+3. KEEP build-work. Run BUILD_AUREXA.cmd once and wait for success.
+4. Launch and choose an owned theme in Aurexa Studio. macOS stays included.
+5. Build the installer AFTER the viewer succeeds if you are distributing it.
+Mac: update the source kit in the build repository and run the existing workflow.
+
+PREVIEWS
+Open Atelier-Previews/index.html for all nine animated component previews.
+They are rendered from the production C++ drawing routines and actual atlas
+clips, with illustrative labels/icons. They are NOT in-world screenshots.
+Existing tool content layouts and saved positions are retained: this release
+does not claim every individual dialog has been independently redesigned.
+
+TUNING
+source/indra/llui/llaurexaatelier.h:
+  draw(): corner size 28 UI pixels (16 for macOS), center ornament 24 pixels.
+  dockRise(): Gothic up to 18 px, Crimson 12 px, Sakura 8 px.
+  controlInk(): label/glyph colors for light and dark artwork.
+source/indra/llui/llaurexapremium.h:
+  surface()/accent(): native panel palette and accents.
+  buttonAccent(): looping motif speed, size and opacity.
+source/indra/llui/lltoolbar.cpp: dock gaps and backing placement.
+source/indra/newview/skins/default/textures/aurexa/atelier74/:
+  nine original PNG atlases and atlas.json with source component bounds.
+tests/generate_atelier_074.py: regenerate component previews and thumbnails.
+
+VALIDATION AND RELEASE CHECK
+See VALIDATION_0_74.txt for completed checks and limitations.
+Full Windows/macOS builds and live GPU rendering require your build machines.
+Before public distribution, inspect every theme at 100%, 125% and 150% UI scale;
+resize dialogs, switch themes repeatedly, reorder dock tools, try auto-hide,
+check keyboard focus, and toggle reduced motion. Check chat, profile, inventory,
+login and both side/bottom toolbars at 1920x1080 and your smallest supported size.

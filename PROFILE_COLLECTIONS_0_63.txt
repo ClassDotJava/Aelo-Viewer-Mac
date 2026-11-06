@@ -1,0 +1,67 @@
+AUREXA 0.63 - ANIMATED PROFILE COLLECTIONS
+
+Eight new collections, each with four independently equipped pieces:
+  Velvet Cathedral - gothic rose windows and silver arches
+  Lunar Moth - moonlit wings, orbit rings and fine silver chains
+  Crimson Reverie - ruby roses, thorns and drifting glimmers
+  Sakura Shrine - twilight torii, mountains and sakura petals
+  Kitsune Twilight - original fox mask, gold accents and spirit lights
+  Wisteria Dream - cascading purple flowers and delicate butterflies
+  Rainy Day Records - rainy city windows and warm coffee steam
+  Midnight Matcha - bamboo, matcha ceramics and lantern-like glimmers
+Gothic Eclipse, Sakura Starlight and Lofi Afterhours also gain card backgrounds
+and full-card frames. Their existing banners and avatar borders remain.
+38 new decorations, 56 total catalog items.
+
+FOUR SLOTS
+Banner: artwork behind the profile header.
+Avatar border: frame around your avatar portrait.
+Card background: an animated wash across the main profile card, behind its
+native information panels. Opacity is deliberately subtle (24%) so it works
+with your selected viewer theme and does not cover text.
+Card frame: animated ornamental border around the main profile card itself.
+Mix collections freely. Equipping one slot leaves the other slots alone.
+Remove card effect / Remove card frame are separate controls in the shop.
+These affect the main Profile/Bio card; other profile tabs retain their layout.
+Only Aurexa viewers with the matching update display these decorations.
+
+INSTALL
+Close Aurexa. Merge the small update into your 0.62 folder, keeping build-work,
+then run BUILD_AUREXA.cmd. If distributing an installer, build it AFTER the
+viewer build succeeds. An installer-only build will not compile this update.
+The full source kit also contains all previous updates and their build chain.
+
+RAILWAY / OWNER
+Deploy the included Decoration-Shop/server.py and catalog.json to your existing
+service. Keep the SQLite database, /data volume and all configured secrets.
+No database wipe or new secret is needed. The server now accepts card/frame
+slots as well as banner/border; the existing table stores them without a schema
+migration. Existing ownership stays intact; new decorations are separate items.
+Defaults: banner L$150, avatar border L$100, card background L$200, card frame
+L$125. Change catalog.json and redeploy to adjust these prices.
+CATALOG_IDS_0_63.csv lists IDs, slots, themes and prices for all items.
+Use one existing vendor.lsl object per product and set ITEM to its ID.
+The 0.62 GUI payment flow is preserved: be near the matching loaded vendor,
+click Buy, review the price and confirm once. Only the authenticated vendor
+receipt grants ownership. New art is never auto-granted by the viewer.
+
+CUSTOMER
+Open Aurexa Shop, select Gothic, Anime inspired or Lofi. Use the decoration
+type filter to show Banners / Avatar borders / Card backgrounds / Full-card
+frames. Select a decoration, purchase or open Owned, then Equip.
+Reduce motion freezes animations on their first frame, including other profiles.
+Show profile decorations disables all four slots locally.
+Owner revocation removes the corresponding equipped item; other slots remain.
+
+PERFORMANCE AND PREVIEW
+12-frame loops at 8 frames/second, with smooth periodic motion rather than
+random flicker. Textures load on demand. Card/frame assets are 256 x 352;
+avatar borders are 256 x 256 and banners 768 x 256. No extra scene shaders.
+PROFILE_COLLECTIONS_0_63.png is a composition made from actual shipped assets
+with illustrative profile text, not a captured Windows viewer screenshot.
+PROFILE_COLLECTIONS_0_63.gif previews the actual banner and portrait animation.
+
+TEST LIMITS
+Automated server/asset/XML and isolated native allowlist checks ran here.
+A full Windows compile, live profile rendering and real payments were not run.
+Test those in-world before rolling out to customers.

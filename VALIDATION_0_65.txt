@@ -1,0 +1,13 @@
+AUREXA 0.65 VALIDATION
+PASS 20 portable Mac build/packaging and preview tests, including Xcode
+discovery, explicit override, unsupported version, repository exclusions,
+old-build refusal, universal architecture and signing/notarization fixtures.
+PASS 12 existing build-guard tests.
+PASS all source XML, shop bindings and preview hierarchy/color checks.
+PASS Python syntax and git diff --check.
+PASS guarded 0.64-to-0.65 patch, repeated no-op and every prepared source hash.
+Archive CRC checks are performed before publication.
+NOT RUN: complete MSVC/Xcode builds, native GPU/in-world visual testing,
+GitHub Actions execution, real signing, notarization or deployment.
+Mac orchestration tests use fake Apple tools, not a real compiler.
+Backend is unchanged; no Railway deployment is required.

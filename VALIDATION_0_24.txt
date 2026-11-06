@@ -1,0 +1,10 @@
+Aurexa 0.24 verification
+PASS production shared GUI click router behavior tests with callback boundaries stubbed.
+PASS production local audio lifecycle and PCM waveform tests.
+PASS native Linux C++ syntax: llui, viewerwindow, theme settings.
+PASS actual immediate/deferred appviewer callbacks compiled and tested in isolation.
+Full appviewer translation unit was blocked by missing external cef/dullahan_version.h.
+PASS changed XML parsing and exact source copies.
+PASS clean source and all included historical migrations, repeat application,
+     conflict rejection, matching final bytes and preserved build files.
+Not performed: Windows/MSVC build/link, live viewer startup or audio-device playback.

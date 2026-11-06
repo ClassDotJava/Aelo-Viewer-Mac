@@ -1,0 +1,15 @@
+AUREXA 0.67.3 - SMART POINTER COMPILE FIX
+
+Corrects three getControl() declarations in llaurexaexperience.cpp.
+LLControlVariablePtr is a smart pointer; auto* cannot deduce it.
+Snapshot, saved-look load and restore now use auto, retaining ownership.
+
+Close the builder/viewer. Extract the repair into your EXISTING Aurexa folder,
+next to build_aurexa.py, replacing included files. Keep build-work.
+Run BUILD_AUREXA.cmd. Build the installer after the viewer build succeeds.
+The repair includes the previous 0.67.2 theme filename correction.
+No shop/backend redeployment is needed.
+
+Verified: focused C++ smart-pointer compile, source/patch checksums,
+upgrade from 0.67.2, repeat application and conflict protection.
+Full native Windows/macOS compilation and in-world testing remain unverified.

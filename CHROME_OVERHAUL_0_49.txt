@@ -1,0 +1,54 @@
+AUREXA 0.49 - CHROME OVERHAUL + KUROMI / CHROME VOICE MARKS
+
+Select Chrome Hearts in Theme settings. The same theme ID and saved preferences
+are preserved. New skin: polished silver bevels, engraved gothic corners,
+black-enamel dock plates, metallic semantic tool icons, bright selected buttons
+with dark ink, gothic headings, chrome controls and native window surfaces.
+Shared skins cover native inventory, chat, preferences, creator/packer, and other
+windows that use Aurexa widget styling. The home title is Silver Atelier.
+The gallery thumbnail now shows the new materials. Native UI callbacks, window
+resizing, packing, shop, login and inventory logic are unchanged.
+Custom HUD colors subtly tint chrome dock glyphs without dulling the metal plate.
+
+OVERHEAD VOICE
+Kuromi: pointed jester hood with skull detail. Chrome: beveled flared cross.
+Both use native camera-facing geometry, not fonts or downloaded icon textures.
+Idle/speaking opacity, voice enable, wave timing, red overdriven-volume warning
+and reduced-motion behavior are retained. Theme switching updates them live.
+Other theme microphone shapes are unchanged. These are above-avatar indicators,
+not a replacement for every microphone button throughout the viewer.
+
+LOGIN
+New original chrome-jewelry artwork on black leather/velvet. No text is baked
+into the background. Your own custom login background still takes precedence.
+Generated with the built-in image-generation tool, bundled unchanged at:
+source/indra/newview/skins/default/textures/aurexa/chrome49/Backdrop.png
+Prompt is included below. The native controls are generated separately in code.
+
+TWEAKS
+source/indra/newview/app_settings/aurexa_theme.json > chrome_hearts:
+surface_rgba, card_rgba, control_rgba, hover_rgba, selected_rgba.
+Regenerate control textures with tools/generate_aurexa_chrome.py (Pillow/numpy).
+The generator preserves the bundled login artwork. A release's source-lock
+checksums must be updated if you distribute edited source; keep your custom work
+in a separate checkout to avoid the supported-build guard rejecting modifications.
+
+BUILD
+Close Aurexa, extract the complete kit over your source kit, keep build-work.
+Run BUILD_AUREXA.cmd, then BUILD_INSTALLER.cmd after it succeeds. These native
+microphone changes require compiling the viewer, not only rebuilding an installer.
+
+VALIDATION
+C++ syntax checks, XML/texture registry checks, asset decode/command coverage,
+0.48 upgrade/repeat and source hash checks are performed for this release.
+Windows runtime rendering and voice tests have not been run here. Test live theme
+switching, mic idle/speaking/loud states, reduced motion, login, selection contrast,
+and the existing resize/packer features before distributing the installer.
+
+PREVIEW
+CHROME_OVERHAUL_0_49_PREVIEW.png is an illustrative composition using the shipped
+assets, not a screenshot of the running viewer. The jewelry backdrop is for login;
+in-world controls float over the actual Second Life scene.
+
+LOGIN ART PROMPT (built-in image generation)
+Use case: product-mockup. Asset type: widescreen 16:9 login background for Aurexa native virtual-world viewer, no interface drawn. High-end photorealistic gothic silver jewelry editorial still life on black leather and dark charcoal velvet. Polished mirror chrome heart pendant with ornate engraved scrollwork and an original flared gothic cross, substantial interlocking silver chain elegantly draped around LEFT EDGE, beautiful physically realistic metal reflections, bevels, tiny engraving, hard studio strip-light highlights. A small separate chrome filigree cross and silver scrollwork at bottom RIGHT edge. Layout: decorated far left third and corners only; center and center-right (x40%-85%,y15%-90%) must remain quiet almost-black negative space for a login form. Metallic white highlights and deep black, neutral silver, no colored lighting, no flat vector art. Tasteful luxury jewelry photography, crisp detailed sculpted silver, premium moody cinematic studio lighting. No words, no letters, no logos, no watermark, no fake GUI.

@@ -1,0 +1,29 @@
+FULL RLV INTEGRATION — STILL OUTSTANDING
+
+Reviewed upstream: https://bitbucket.org/marinekelley/rlv.git
+Pinned revision: ad752ac05ed3e0947a9bd7125bcfa6df8ff83b2e
+Reported protocol version: 2.09.35.00 (RRInterfaceVersion.h).
+License in RRInterface.h: LGPL 2.1; retain notices when importing.
+
+Inspection found 145 files referencing gRRenabled, mRRInterface or RRInterface
+under indra. The four RRInterface source/header files total 7,403 lines.
+The implementation is integrated into LLAgent and many native action paths;
+it cannot be enabled by adding only its parser or changing a version string.
+
+No upstream RLV code has been merged into this build. Aurexa's existing
+experimental RLV subset remains unchanged and continues to report version 0.
+
+Remaining work:
+1. Establish a compatible viewer baseline and import the pinned implementation,
+   preserving licensing and keeping its changes separate from unrelated fork UI.
+2. Replace the experimental dispatcher rather than running two engines.
+3. Wire native actions including the Aurexa Collection and AO routes into the
+   same restriction checks as legacy inventory/appearance/camera controls.
+4. Integrate locks, per-source exceptions, detach/reattach and session cleanup,
+   #RLV inventory folders, forced commands, and query/version responses.
+5. Complete a Windows MSVC build with warnings-as-errors unchanged.
+6. Test actual RLV objects in-world: multiple controllers, locked attachments,
+   folder outfits, exceptions, region crossings, relog, disabled mode and reset.
+
+The current environment has no Windows/MSVC runner or signed-in test viewer.
+No full-RLV compatibility or Windows-build success is claimed for 0.22.

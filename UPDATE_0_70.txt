@@ -1,0 +1,74 @@
+AUREXA 0.70 - LAUNCH AND STUDIO
+
+This is a complete SOURCE update, not a compiled installer.
+
+WHAT CHANGED
+- Native Windows and macOS startup splash: the existing silver A logo on a
+  transparent background, a theme-colored moving orbit, startup status, and
+  a short inward closing animation when startup releases the splash.
+- Reduced motion disables the orbit and animated closing. The startup accent
+  uses the last applied theme; a first launch uses the default lavender.
+- Consistent login card layout across all 22 included/premium styles. Wide
+  displays put the card on the right; smaller displays center/scroll it.
+- Eight new scenic premium login backgrounds. Custom login images remain
+  supported. Clean nine-slice login panels keep corners and borders crisp.
+- Premium toolbar buttons gain small theme-specific animated accents, with
+  existing hover/pressed feedback and motion preferences retained.
+- Aurexa Studio has Included and Purchased theme galleries. Purchased themes
+  are fetched from the connected shop account, including bundle entitlements.
+  Newly detected purchases can open Studio through a notification; they do
+  not force a theme switch. Choose an owned card to apply it. Applying still
+  requires a verified server response. Purchases refresh about every 30s.
+- This does not remove the existing shop account connection requirement.
+
+UPDATE ON WINDOWS
+1. Close Aurexa and all build/installer windows. Back up your current kit.
+2. Extract this complete ZIP and merge its Aurexa_Viewer_Native_Alpha_0_1
+   folder into your existing kit, replacing files. Keep build-work.
+3. Run BUILD_AUREXA.cmd once. Do not run two builds at the same time.
+4. After the viewer build succeeds, run your installer builder to distribute
+   the new version. Rebuilding only the installer cannot compile this update.
+5. If the builder reports conflicting source edits, keep build-work and the
+   error. The update intentionally refuses to reset your changes.
+
+MAC
+Update the repository with this complete source kit and run the existing Mac
+build workflow. This update adds QuartzCore linking for the native splash.
+Do not distribute until the workflow succeeds and you test the built app.
+
+SHOP SERVER
+No backend update is required for these changes if your Railway shop already
+runs the supplied 0.69 server. The existing backend is included unchanged.
+
+CHECKED HERE
+- Four new loader/assets/Studio source-contract tests: passed.
+- Five premium asset regression tests: passed.
+- Twelve build guard tests: passed.
+- Portable C++ login layout and startup-close curve tests: passed with warnings
+  treated as errors.
+- Source XML parsing, 0.69-to-0.70 upgrade, repeat application, full source
+  checksums, and refusal/preservation of conflicting local edits: passed.
+- Broad unittest discovery is NOT green: both unchanged 0.69 and 0.70 produce
+  the same 2 failures and 27 errors. These include old harness invocation
+  assumptions, legacy audio/matte fixtures and existing spacing assertions.
+  This release does not claim to repair those unrelated issues.
+- Native Windows/macOS compilation and in-world runtime testing were NOT
+  available here. The source checks do not replace those acceptance checks.
+
+ACCEPTANCE CHECKS BEFORE DISTRIBUTION
+- Launch on Windows and macOS: original A, moving orbit, legible status,
+  no frozen/leftover splash; test reduced motion and early startup failure.
+- Check login at 1920x1080 and a small window, including custom wallpaper.
+- Check each premium theme's login, dock hover/selected states and motion off.
+- Connect an account, buy/grant a theme or bundle, wait for refresh, open Studio
+  and apply. Check another account does not inherit the first one's purchases.
+- Confirm ordinary included themes and login controls still work.
+
+ASSET NOTES
+Eight scenic backgrounds were generated for this release with imagegen:
+gothic crescent castle/lake; vampire rose palace; rainy lofi record-player room;
+sakura lakeside; romantic anime city terrace; grunge music studio; anime beach
+sunset; futuristic mecha city. They are 1672x941 raster backgrounds. Text,
+buttons, logo and native UI panels remain separate; scenes are not screenshots
+of the running viewer. This update cannot guarantee sharp raster art at every
+possible zoom or display resolution.

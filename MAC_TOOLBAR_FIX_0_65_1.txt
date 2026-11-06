@@ -1,0 +1,46 @@
+AUREXA 0.65.1 — MAC TOOLBAR COMPILATION FIX
+
+Your log reports nine errors in LLToolBarButton in lltoolbar.h:
+Apple Clang -Werror,-Winconsistent-missing-override.
+
+This repair adds override to handleMouseDown, handleHover, reshape,
+setEnabled, onMouseEnter, onMouseLeave, onMouseCaptureLost, onCommit
+and getToolTip. No toolbar behavior or compiler warning policy is changed.
+The source-update patch and verification hashes are updated together.
+
+UPDATE YOUR EXISTING GITHUB REPOSITORY
+1. Extract the small update ZIP.
+2. Open the Aurexa_Viewer_Native_Alpha_0_1 folder inside it.
+3. Copy its CONTENTS into your local Aurexa-Mac-Build-Repository folder.
+   Merge source/ with source/ and replace matching files. Do not put the
+   entire Aurexa_Viewer_Native_Alpha_0_1 folder inside the repository.
+4. Confirm build_aurexa.py and source-lock.json remain at the repo root.
+   source-lock.json should now say aurexa_version 0.65.1.
+5. In GitHub Desktop, commit the changed files and Push origin.
+6. On GitHub, start a NEW run: Actions > Build Aurexa for macOS > Run workflow.
+   Choose the branch containing your new commit. Do not use Re-run jobs on
+   the old failed run: that run uses the old commit.
+
+You do not need to run PREPARE_MAC_REPOSITORY again for an existing repo.
+Keep the complete old kit and all earlier patch files. The small ZIP is
+only an update for a complete 0.65 kit/repository, not a standalone build.
+Alternatively, start fresh with the full 0.65.1 kit.
+
+LOCAL BUILDS
+Copy the same update into your complete kit. Keep build-work-macos.
+Run bash BUILD_MACOS.command to compile, not --package-only.
+Do not edit only build-work-macos/viewer/indra/llui/lltoolbar.h: that bypasses
+source verification and does not fix the version stored in your repository.
+
+WINDOWS
+This annotation repair does not require Windows users to reinstall just
+for the Mac build. If rebuilding with this kit, build viewer then installer.
+No Railway update, credentials change or shop database migration is needed.
+
+VALIDATION
+The repaired declarations were checked against all nine errors and their
+base-method notes in the supplied Apple Clang log. Portable build tests,
+patch application/reapplication, Python syntax and source hashes checked.
+Actual Xcode compilation is not available here. This fixes the errors shown;
+a new build may reveal another error later. Send its first compiler error
+or the build-log artifact if that happens.

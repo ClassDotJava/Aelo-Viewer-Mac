@@ -1,0 +1,50 @@
+AUREXA 0.36 — CHOOSE YOUR LOGIN BACKGROUND
+
+FOR CONSUMERS
+1. Open Aurexa and click Background… at the bottom-left of the login screen.
+2. Click Choose image… and select a PNG or JPG on your computer.
+3. Leave Fit whole image OFF to fill the screen (edges may be cropped).
+   Turn it ON to show the entire image with space around it where necessary.
+4. Adjust Darken image for readability and click Done.
+5. Restore theme background returns to your selected theme's original backdrop.
+   The existing Animate background toggle controls the theme animation.
+
+Once this version is installed, changing backgrounds requires no rebuilding,
+manual folder edits, uploads or Linden-dollar payment. Your original image is
+not edited. Aurexa saves a normalized local PNG in its user settings directory.
+You can move the original file afterward. This choice applies across themes
+and SL accounts using the same local viewer settings; it is not synced online.
+
+PNG/JPG/JPEG inputs: up to 32 MB, maximum side 8192 pixels and 16 megapixels.
+The stored copy is resized to a maximum side of 2048 pixels while preserving
+aspect ratio. JPEG EXIF rotation is not applied; rotate/save a sideways photo
+in your image editor before choosing it. Animated GIFs and video backgrounds
+are not supported by this option. The existing theme animation remains available.
+
+Invalid files leave the previous background unchanged. A missing or unreadable
+saved background falls back to the theme background. Choosing a new image or
+restoring the theme removes the previously managed copy only. An outstanding
+file picker cannot apply its result after this window is closed or reset.
+
+FOR THE VIEWER DEVELOPER
+Extract the complete kit over the existing kit, keeping build-work.
+Run BUILD_AUREXA.cmd first. This update changes C++: building only the installer
+will package the old executable. After the viewer builds successfully, use
+BUILD_INSTALLER.cmd if distributing to consumers.
+
+CHANGED
+llpanellogin.cpp/.h: chooser, bounded image loading, local copy, cached texture,
+fit/fill rendering, dimming, default fallback and picker lifetime checks.
+llaurexaloginbackground.h: reusable size and aspect-ratio policies.
+llviewerfloaterreg.cpp: register the background settings window.
+panel_login.xml and floater_aurexa_login_background.xml: consumer controls.
+settings.xml: AurexaLoginBackgroundFile, AurexaLoginBackgroundFit and
+AurexaLoginBackgroundDim. Earlier features and themes remain in this full kit.
+
+VALIDATION
+Linux native C++ syntax checks: login panel and floater registry passed.
+Standalone policy tests: image limits and fit/fill geometry passed.
+XML, control bounds and new-control overlap checks passed.
+Upgrade checks: clean source, 0.35, repeated run, complete overlay matching,
+custom click-sound preservation and conflicting-source preservation passed.
+Windows compilation/linking and live UI interaction have not been tested here.

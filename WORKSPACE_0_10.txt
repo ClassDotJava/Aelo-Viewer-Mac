@@ -1,0 +1,65 @@
+AUREXA 0.10 / IN-WORLD WORKSPACE
+
+INSTALL
+Close the viewer. Merge this kit into your existing Aurexa_Viewer_Native_Alpha_0_1
+folder, replacing kit files. Keep build-work and your generated START_AUREXA.cmd.
+Run BUILD_AUREXA.cmd once. This update changes shared UI headers, so the launcher
+will rebuild the viewer consistently. After a successful build, use START_AUREXA.cmd.
+Copying source files alone does not update the running executable.
+
+WHAT CHANGED
+The bottom dock groups conversation and travel. Personal tools, including
+Collection and AO, live on the left. Camera, movement and capture tools live on
+the right. Every dock has a glass surface, original 256px artwork, hover zoom,
+pressed feedback and a visible selected outline. Existing drag/reorder behavior,
+tooltips, shortcuts and reduced-motion preference remain available.
+
+The old default dock arrangement migrates once. If you customized yours, it stays
+intact. Choose Studio > Dock & layout > Use Aurexa workspace layout to adopt the
+new arrangement explicitly. This replaces the dock arrangement, not your inventory.
+
+Navigation has its own inset glass surface and more spacing. The folder workspace
+has a dedicated search row and labeled Actions, Sort, New and Collection controls.
+Folder rows are taller, with an eased hover highlight. Existing folder actions,
+drag/drop, search modes, tabs and creator organization remain in the native model.
+
+Collection now retries initialization if opened before inventory is usable.
+Refresh retries the native inventory fetch and schedules an index update. It does
+not clear categories, favorites or tags. This addresses the early-open empty-view
+path found in code; it is not a claim that every possible inventory failure has
+been reproduced. If the problem persists, capture the Collection and its status
+line after logging in, together with the latest viewer log.
+
+AO now opens on the first toolbar click and closes on the next. Closing the window
+does not stop the AO. Shift-click remains quick enable/disable. The toolbar outline
+indicates the window is open; the AO checkbox indicates animation override is on.
+
+CUSTOM CLICK SOUNDS
+Open Studio (sliders icon), then Click sounds.
+1. Pick an action group, such as Collection, AO, chat, travel or appearance.
+2. Select a sound from your inventory, Preview it, then Apply sound.
+3. Choose Silent to mute that group or Default to inherit All other buttons.
+The general group falls back to the original native click sounds when Default is
+selected. Custom clips play once on press, not again on release. Native interface
+volume and mute settings still apply. Refresh list after inventory finishes loading.
+To use a local audio file, first import it with the viewer's existing sound upload
+workflow; upload costs and permissions are the normal Second Life ones. This update
+does not automatically upload files or add a local WAV playback system.
+
+TWEAKS
+Studio > Dock & layout: icon size (40-56), magnification (1.00-1.30), auto-hide,
+hide delay (0.2-3 seconds) and reduced motion.
+Studio: surface style, glass opacity, preset palette and custom accent color.
+Advanced settings: AurexaHoverDuration (0.12-0.18 seconds), AurexaHoverGlow
+(default 0.16), AurexaHoverLift and AurexaReducedMotion.
+Artwork source: source/indra/newview/tools/generate_aurexa_dock.py (requires Pillow
+only when regenerating artwork). Native textures ship in the kit.
+
+VALIDATION / LIMITS
+Modified native C++ was checked with the pinned viewer's dependency headers.
+XUI names/settings, asset sizes, login preservation, folder/sort/AO/dock policies,
+and clean/incremental patch paths were checked. The approved login files remain
+unchanged. No Windows executable or live Second Life session was available here,
+so Windows linking, startup, actual screen layout and live sound/inventory behavior
+still require your rebuilt viewer. This is an alpha source update, not a prebuilt
+or runtime-certified final viewer. Glass uses translucent textures, not live blur.

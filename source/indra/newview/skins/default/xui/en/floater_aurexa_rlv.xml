@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_rlv" title="Aelo • RLV (experimental)" width="540" height="500" can_resize="false" single_instance="true" reuse_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="42" width="492" height="30" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Scripted viewer controls</text>
+  <check_box name="enabled" label="Enable experimental RLV" left="24" top="84" width="492" height="28" label_text.text_color="AurexaText" follows="left|top" />
+  <text name="scope" left="24" top="124" width="492" height="98" word_wrap="true" text_color="AurexaText" follows="left|top" font_shadow="none">Limited support: standing up, flying, location / landmark / invitation teleports, and nearby chat. Commands apply only from objects you own.
+Full RLV / RLVa compatibility, attachment locks, #RLV outfits, camera control and IM restrictions are not implemented.</text>
+  <text name="status" left="24" top="230" width="492" height="50" word_wrap="true" text_color="AurexaText" follows="left|top" font_shadow="none" />
+  <text_editor name="restrictions" left="24" top="290" width="492" height="134" read_only="true" word_wrap="true" follows="left|top" />
+  <button name="release" left="24" top="446" width="492" height="32" label="Turn off &amp; clear all restrictions" tool_tip="Immediately disable this mode and release every restriction" follows="left|top" label_shadow="false" draw_focus_border="true" />
+</floater>

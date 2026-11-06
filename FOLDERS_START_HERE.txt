@@ -1,0 +1,45 @@
+AUREXA 0.6 — CREATOR FOLDERS
+
+UPDATE
+Close Aurexa. Merge every file from this kit into your existing
+Aurexa_Viewer_Native_Alpha_0_1 folder; keep build-work and START_AUREXA.cmd.
+Run BUILD_AUREXA.cmd once. Use START_AUREXA.cmd for normal sessions afterward.
+This is a source/build update, not a prebuilt installer.
+
+BROWSE
+Collection now starts in Folders. Your existing inventory folders appear as cards.
+Click Open on a folder card, or select it and choose Open folder in the details.
+Subfolders and loose items appear together, with folders first. Use Up for the
+parent, Root for My inventory. Hover the path to read the whole folder path.
+Choose All items in the view selector to return to the flat collection.
+Classic inventory... still opens the original inventory window.
+
+CATEGORIZE A WHOLE PRODUCT FOLDER
+Select the creator's product folder. Choose Hair, Shoes, Clothing or another
+category under FOLDER CATEGORY. The folder stays in its original location and
+keeps everything inside it together. It will appear in that category's search.
+Folder categories do not change the individual item categories inside the folder.
+Choose Automatic to clear your folder label (it returns to Unsorted).
+Check multiple folders and use the bottom category + Apply to label them together.
+Folders can have tags and favorites too. Undo last change includes folder edits.
+
+FIND A FOLDER
+Search or select a category to search the current folder AND its subfolders.
+Return to Root first to search your whole inventory. Favorites and Needs sorting
+work across your inventory. Opening any folder result clears the search/category
+filters so its HUDs, notecards and subfolders remain visible.
+Recent orders folders by the newest contained item date; Name and Category sort
+normally. The direction arrow still switches ascending/descending.
+
+PRESERVED BEHAVIOR
+Original creator folders are never moved, renamed or deleted by these controls.
+Categories, tags and favorites are local to this account on this computer.
+Existing item categories and the older Use for folder object rules are retained.
+Those object rules remain separate from the new folder labels.
+Links appear inside folders; All items shows original items once. Unavailable or
+broken links cannot be displayed. Folder counts reflect eligible loaded contents.
+Existing theme choices, AO controls, shortcuts and item actions are retained.
+
+VALIDATION
+C++ syntax/API, folder-policy tests, XML/layout and upgrade checks passed on Linux.
+This update still needs a Windows build and an in-world interaction/visual check.

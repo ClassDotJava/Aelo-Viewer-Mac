@@ -1,0 +1,56 @@
+AUREXA 0.67.1 — COMPLETION / CORRECTIONS
+
+The full kit includes every 0.67 feature and the matching 0.67 shop backend.
+This remains a SOURCE kit, not a compiled viewer or installer.
+
+FIXED
+- Equipping a banner, border, bundle or name decoration no longer turns a
+  locally disabled premium theme or chat appearance back on.
+- The shop verifies the avatar and the requested equipped item before enabling
+  that slot. Use again restores an owned/equipped theme or chat pack you have
+  locally disabled. Changing one slot does not reactivate the other.
+- Custom IM/group message sounds now run when a new message is delivered,
+  rather than when chat history is rendered. Reopening a transcript no longer
+  triggers the pack sound. Self/system/region notices do not trigger it.
+- Experience studio refreshes the controls, saved looks and music choice when
+  reopened. Save/load/delete/restore provide feedback instead of silently doing
+  nothing for a missing name, missing selection or the 32-preset limit.
+- Saved-look names support up to 48 Unicode characters, not only 48 UTF-8 bytes.
+- Bloom's checkbox no longer overlaps its amount slider. Color controls have
+  clearer labels and explanations.
+- Color fringe now responds proportionally to the master look-strength slider.
+
+INSTALL
+Close the viewer. Extract the full kit. Build Aurexa, launch it and check the
+features below, then build the installer from that newly compiled executable.
+Do not just rebuild an installer around an old executable.
+The guarded updater accepts supported 0.67 source and earlier supported kits
+through the existing patch chain. It does not reset conflicting source edits.
+Keep a backup of your working kit and any custom edits.
+
+SHOP
+If your server already runs the 0.67 Collections backend, no redeployment or
+new vendor scripts are needed for 0.67.1. If still on an older backend, follow
+UPDATE_0_67.txt using the included Decoration-Shop folder. Keep your database,
+volume, domain and secrets. All previous products/ownership remain unchanged.
+
+TESTED HERE
+Six new regression tests (including compiled C++ choice/notification policy),
+86 backend tests, four existing experience tests, and 20 Mac build-policy tests.
+Guarded 0.67-to-0.67.1 patch, conflicting-edit rejection, no-op reapplication,
+full source hashes, XML and Python syntax are checked during packaging.
+These are portable tests. A native Windows/macOS compile and in-world runtime
+check have NOT been performed in this Linux environment.
+
+CHECK BEFORE DISTRIBUTING
+1. Equip a premium theme, select a free theme, then equip a banner/bundle.
+   The free theme must stay selected. Use again must reactivate the paid theme.
+2. Turn off a chat pack locally, equip a different decoration, and confirm the
+   chat pack stays off. Reactivate it explicitly through the shop or studio.
+3. Enable chat-pack sounds; receive one IM/group message, then reopen history.
+   The pack sound should play on delivery only, subject to its rate limit.
+4. Change graphics outside the studio and reopen it. Check controls refresh.
+   Save a Unicode-named look; load/delete it; test empty name/selection feedback.
+5. Compare Color fringe at master strength 0, 0.5 and 1; confirm smooth scaling.
+6. Run the broader chat, music, Marketplace, theme and shoe-contact checklist
+   in UPDATE_0_67.txt. Automatic shoe contact is still experimental.

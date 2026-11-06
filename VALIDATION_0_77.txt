@@ -1,0 +1,11 @@
+168 shop tests: independent slots, ownership, two senders, expiry, revoked
+sessions, mismatched avatar, and authentication checks passed.
+Portable C++ font-emitter checks with GL-free stand-ins, Clang C++17,
+AddressSanitizer/UBSan passed: eight moving styles, reduced motion, palette
+contrast, UV bounds, unchanged alpha and shadows. Leak detection disabled
+because the runner blocks its process inspection.
+Existing chat/workspace/build-script regressions, XML and Python syntax checked.
+Guarded upgrades from 0.75 and 0.76, repeat application and conflicting-edit
+preservation checked. Packaged hashes verified. Existing artwork preserved.
+Not performed: full Windows/Mac compilation, GPU appearance, FPS benchmarks or
+live two-avatar SL testing. Follow UPDATE_0_77.txt for those checks.

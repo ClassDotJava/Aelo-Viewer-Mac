@@ -1,0 +1,89 @@
+AUREXA 0.35 — CREATOR WORKSPACE
+
+INSTALL
+Close Aurexa before building. Extract the complete kit over your existing kit,
+keep build-work, and run BUILD_AUREXA.cmd. C++ changed: building only the installer
+will not update the application. Run BUILD_INSTALLER.cmd after a successful viewer
+build if you want to distribute it. Do not delete build-work to bypass a conflict.
+
+OPEN
+Me > Creator Workspace. A Creator Workspace button is also in the standard Home
+sidebar. The compact Life/Sims Home keeps its existing layout; use the Me menu.
+
+WHAT IS NEW
+* Workspace: Building, Outfits and Photography layout presets. Arrange the tools,
+  enter a name and Save layout. Saved layouts record positions and visibility of
+  the supported tools. Restore previous reverses the last layout application.
+  Panels are fitted to the available screen; small screens may still need manual
+  arrangement. This is not a new docking engine.
+* Precision: choose Align centres or Evenly space centres on X/Y/Z. Select 2-100
+  movable, modifiable whole objects in one region, Preview alignment, then Apply.
+  Attachments, permanent objects, face mode and Edit linked parts are excluded.
+  Changed selections or positions invalidate the preview. Spacing uses centres,
+  not object edges; different-size objects can overlap. Native numeric transforms
+  and grid options remain available.
+* Product photos: optional rule-of-thirds guides over the viewport. Turn off
+  Include UI in Snapshot to omit guides and viewer controls from the image.
+  Guide position follows the viewport, so choose matching snapshot framing.
+* Camera: save, recall and delete named camera bookmarks with position, focus,
+  field of view and roll. Recall requires being within 256 metres of its focus.
+  Leave mouselook and stop tracking before recall. Native camera limits still
+  apply. Camera motion/tracking and AO tools are linked from the workspace.
+* Packaging: capture selected inventory references and audit up to 500 direct
+  items. Counts products, instructions/notecards, landmarks and preview textures;
+  lists permissions, mixed next-owner settings and link references. Missing
+  extras are suggestions, not mandatory packaging rules. Incomplete inventory
+  is clearly marked: let it fetch and audit again. Nested folders and object
+  contents are not inspected. Nothing is automatically given, uploaded or sold.
+* Permissions: current-owner and next-owner copy/modify/transfer report, plus
+  a report for selected world objects. Object contents can impose extra limits.
+* Rename: select up to 100 items, Capture inventory, enter a pattern using {name}
+  and {n}, then Preview names. Apply preview rechecks names and eligibility.
+  Folders and links are excluded. Generated names are limited to 63 UTF-8 bytes.
+  The native inventory bridge enforces rename permission. Open the standard
+  folder inventory when asked so that bridge has an active inventory panel.
+  Requests are asynchronous; inspect results before distributing a product.
+* Collections: named local lists of inventory references, including creator
+  folders. Add captured references without moving the original items. Choose
+  a saved collection to load it; select a row to Remove only that reference.
+  Limits: 100 collections, 500 references each. Work in progress / Ready to sell
+  can be collection names; existing Collection tags and category tools remain.
+* Performance: selected objects' currently loaded triangle count, face count,
+  and unique resident base-texture dimensions. Flags textures 2048px or larger.
+  This is not an upload budget, complete PBR texture report or land-impact meter.
+* Product Workbench: capture a product, audit its package, inspect its rezzed
+  geometry, and open Snapshot without searching through unrelated menus.
+
+NATIVE TOOLS INTEGRATED
+Material Studio opens the existing surface editor and live PBR editor, with
+lighting and inspection nearby. Outfit Workshop opens the existing appearance,
+wearing and Collection tools. Product Photo Studio links Snapshot, camera,
+lighting and graphics/exposure. Pose & Camera links AO and the existing motion /
+bone tracking controls. Lighting Bench links environment presets, exposure, PBR
+editing and camera bookmarks. Upload Preflight opens the native image, mesh,
+sound and animation file selection / validation / cost previews. Review the
+quoted cost there before confirming: the workspace does not bypass upload fees.
+
+These integrations reuse existing editors; they are not replacements for all
+of those editor interfaces. This release does not generate backdrop objects,
+add a camera timeline, create a new mesh-file analyzer, or enable unrestricted
+3D previews of arbitrary inventory items. Sky/background appearance can be
+changed through the existing environment controls. Photo files are saved through
+Snapshot, with its existing image size and format options.
+
+SELECTION AND STORAGE
+Capture uses the selection in visible Aurexa Collection first, then the active
+standard inventory panel when Collection has no selected references. Select a
+row and double-click to browse its folder or search its item name in Collection.
+Saved layouts, camera bookmarks and collections are local, per-account settings.
+They are not uploaded to Second Life or synchronized between computers.
+
+VALIDATION
+Passed native Linux C++ syntax checks for workspace, inventory, floater registry
+and viewer window. Passed standalone policy tests for rename token handling,
+name bounds, camera limits and alignment coordinates. Passed XML, bounds and
+non-overlap checks for all 14 Creator Workspace pages and native upload callback
+wiring. Upgrade tests cover 0.34.2, 0.34.1 and a clean pinned upstream tree,
+idempotence, custom click-sound preservation, and conflicting edits/new files.
+Windows MSVC linking, live simulator behavior, and visual testing across every
+theme have not been performed here. This is a source update, not a prebuilt EXE.

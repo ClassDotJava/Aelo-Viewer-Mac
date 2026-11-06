@@ -1,0 +1,66 @@
+AUREXA 0.64 — WEBSITE UPLOADS AND ANIMATED NAME TAGS
+
+ONE-TIME UPDATE
+Back up your existing kit. Merge this update into 0.63 and keep build-work,
+or extract the full kit to a fresh folder. Close Aurexa; run BUILD_AUREXA.cmd.
+After it succeeds, run START_AUREXA.cmd. Build an installer only afterward.
+Everyone who wants to see uploaded artwork and decorated name tags needs 0.64.
+
+Deploy the included Decoration-Shop to your EXISTING Railway service once.
+Keep OWNER_UUID, ADMIN_TOKEN, KIOSK_SECRET, VENDOR_SECRET and SHOP_PUBLIC_URL.
+Keep SHOP_DB on your persistent /data volume. Do not delete or recreate it.
+A new table is added automatically; existing purchases remain intact.
+Uploads are stored in decoration-assets beside SHOP_DB. Back up BOTH the
+SQLite database and this directory. Railway redeploys must preserve /data.
+This update adds Pillow to requirements.txt, installed by the supplied Dockerfile.
+
+AFTER THIS UPDATE: UPLOAD FROM THE WEBSITE
+1. Open your existing shop URL with /admin and enter ADMIN_TOKEN.
+2. Enter a product name, aesthetic, price, description and decoration type.
+3. Choose a PNG or animated GIF and click Upload as draft.
+4. Preview it, edit its details, then Publish / resume sales.
+5. Generate its vendor script or grant it to yourself and test in-world.
+6. Customers click Refresh in Aurexa Shop, then browse, buy and equip as usual.
+No new Railway deployment or viewer build is needed for future PNG/GIF products
+in these five supported slots. Adding new code/features still needs deployment.
+Only authenticated admins upload or publish. Customer payment logic is unchanged.
+
+UPLOAD FORMATS
+PNG (static) or GIF (animated), at most 8 MB, 4096x4096 pixels, 64 source frames
+and 64 million decoded pixels across the animation. Optimized to <=16 frames
+in a single PNG atlas, 1-12 fps. Variable GIF timing is approximated uniformly.
+Best aspect ratios: banner/name tag 4:1, avatar border 1:1, card/frame 1:2.
+Keep borders transparent in the middle; keep name-tag text areas quiet.
+Artwork is fitted inside its slot, not cropped. Metadata/executable content
+is not served; only normalized PNG pixels are published.
+Maximum 500 uploaded products. IDs are generated automatically and exportable.
+Artwork and slot are immutable per product: upload a new product to replace them.
+Prices, names, descriptions and aesthetic can be edited. Pause sales stops new
+checkout but existing owners keep their items and may continue to equip them.
+Pending vendor payments can still be fulfilled, preventing loss of paid delivery.
+
+NAME TAGS
+17 animated name-tag decorations, one per existing collection (73 total items).
+Includes the six cute originals, Gothic Eclipse, Sakura Starlight, Lofi Afterhours,
+and the eight recent collections. Name Tag is a separate fifth equipment slot.
+Select Shop > Name tags, purchase/grant and Equip. Remove name tag removes only
+this slot. Your profile's equipped Avatar border also wraps the overhead photo.
+The photo comes from your SL profile, with a neutral placeholder if unavailable.
+Name text stays on a dark readable backing. Pictures and borders have their own
+space in collision layout; speech bubbles remain separated above the name tag.
+Shop checkboxes: Decorated name tags, Profile picture beside name.
+Show profile decorations disables all decoration slots locally; Reduce motion
+freezes animation. Existing name visibility/distance rules remain. RLV shownames
+restrictions suppress these identity decorations. Effects show in Aurexa only.
+
+PERFORMANCE
+On-demand art; bounded metadata/image/portrait caches; throttled profile requests
+(max four concurrently); native avatar icon cache reused. No scene shaders added.
+Uploaded animations use one atlas instead of one HTTP fetch per frame.
+Name tags render in the existing HUD pixel basis with normal visibility checks.
+
+PREVIEWS AND VALIDATION
+NAMETAG_COLLECTIONS_0_64.png/.gif use shipped assets with illustrative profile
+photos and names. They are NOT screenshots of the Windows viewer.
+See VALIDATION_0_64.txt. Full Windows build, in-world rendering, actual LSL
+compilation and real payments were not tested here. Test before customer rollout.

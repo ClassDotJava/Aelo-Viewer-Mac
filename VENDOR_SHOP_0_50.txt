@@ -1,0 +1,35 @@
+AUREXA 0.50 - THE VENDOR SHOP
+
+Customers: open Shop, browse, visit a vendor, pay normally in-world, equip.
+No server URL field or copied verification codes in the customer shop.
+Touch a vendor and click its private Connect Aurexa link to connect your account.
+The viewer stores the session using its existing protected credential store.
+Session lifetime: 30 days; owner can revoke it. Accounts are bound to avatar and service.
+
+New shop layout: 4-column animated product cards, Featured/Browse/Owned/Favorites,
+search, name/price sorting, pages, selected item details, Equip, and vendor location.
+Eight visible previews update at 8 fps; reduced motion uses frame zero.
+Existing original decorations and theme styles remain. Purchases refresh every
+15 seconds while the shop is open. Favorites and connection survive relaunch.
+
+The vendor is one product per object. The server supplies its price and name.
+Each payment is saved in linkset data before sending; retrying the same receipt
+cannot duplicate fulfillment or restore a revoked item. Wrong/duplicate amounts
+are review exceptions, not auto-refunds. The vendor never requests debit permission.
+Existing owner grants, revocation, audit records and legacy order approval remain.
+
+OWNER ACTIONS REQUIRED
+1. Deploy the updated Decoration-Shop folder to your existing Railway service.
+2. Follow Decoration-Shop/START_VENDOR_HERE.txt to set up vendors and location.
+3. Keep build-work. Extract the complete update over the kit.
+4. Run BUILD_AUREXA.cmd, then BUILD_INSTALLER.cmd to distribute the new viewer.
+   Building only an installer does not compile these C++ changes.
+
+VALIDATION
+Native shop translation unit: C++20 syntax check against pinned upstream headers.
+Backend tests cover old accounts/orders, authenticated vendors, exact amounts,
+duplicate receipts, replay after revocation, avatar-bound one-use links and admin access.
+XML parsing/resource names/layout bounds, source hashes, upgrade/no-op and ZIP integrity.
+Windows linking, live viewer rendering, LSL simulator compilation, actual L$ payments,
+and real multi-avatar login/equip flows still require in-world acceptance testing.
+This is source plus setup scripts, not a precompiled Windows installer.

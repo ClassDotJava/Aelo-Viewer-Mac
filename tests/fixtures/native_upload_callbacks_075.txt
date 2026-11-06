@@ -1,0 +1,11 @@
+Pinned official viewer 71fb6fddbdae0e10ecdef183f5e0120f62a50e4e registrations:
+view_listener_t::addCommit(new LLFileUploadImage(), "File.UploadImage");
+view_listener_t::addCommit(new LLFileUploadSound(), "File.UploadSound");
+view_listener_t::addCommit(new LLFileUploadAnim(), "File.UploadAnim");
+view_listener_t::addCommit(new LLFileUploadModel(), "File.UploadModel");
+view_listener_t::addCommit(new LLFileUploadMaterial(), "File.UploadMaterial");
+view_listener_t::addCommit(new LLFileUploadBulk(), "File.UploadBulk");
+view_listener_t::addCommit(new LLFileUploadBulkFolder(), "File.UploadBulkFolder");
+view_listener_t::addEnable(new LLFileEnableUpload(), "File.EnableUpload");
+view_listener_t::addEnable(new LLFileEnableUploadModel(), "File.EnableUploadModel");
+view_listener_t::addEnable(new LLFileEnableUploadMaterial(), "File.EnableUploadMaterial");

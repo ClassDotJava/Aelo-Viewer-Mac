@@ -1,0 +1,126 @@
+"""Focused policies and real-SDK syntax checks; never builds/links the viewer.
+
+Run unittest normally for policies, or pass --sdk for three syntax-only units.
+"""
+from pathlib import Path
+import ast, ctypes, os, subprocess, sys, tempfile, unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+NV=ROOT/'source/indra/newview'
+UI=ROOT/'source/indra/llui'
+
+
+def visual_studio():
+    where=Path(os.environ.get('ProgramFiles(x86)','C:/Program Files (x86)'))/'Microsoft Visual Studio/Installer/vswhere.exe'
+    found=subprocess.check_output([str(where),'-latest','-version','[17.0,18.0)','-products','*','-requires',
+        'Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath'],text=True).strip()
+    if not found:raise RuntimeError('MSVC tools not found')
+    return Path(found)/'VC/Auxiliary/Build/vcvars64.bat'
+
+
+def compile_run(code):
+    with tempfile.TemporaryDirectory() as folder:
+        p=Path(folder);(p/'test.cpp').write_text(code,encoding='utf-8')
+        command=f'cl /nologo /std:c++17 /EHsc /W4 /WX /utf-8 /I"{NV}" /I"{UI}" "{p/"test.cpp"}" /Fe:"{p/"test.exe"}" /Fo:"{p/"test.obj"}"'
+        batch=p/'compile.cmd';batch.write_text(f'@echo off\ncall "{visual_studio()}" >nul\n{command}\n',encoding='utf-8')
+        result=subprocess.run(['cmd.exe','/d','/c',str(batch)],text=True,capture_output=True)
+        if result.returncode:raise AssertionError(result.stdout+result.stderr)
+        subprocess.run([str(p/'test.exe')],check=True)
+
+
+class ContactUI(unittest.TestCase):
+    def test_dense_sampling_weights_visibility_and_response(self):
+        compile_run(r'''
+#include "llaurexashoecontact.h"
+#include <cassert>
+#include <limits>
+#include <set>
+int main(){using namespace AurexaShoeContact;
+ for(int n:{3,7,4096,240000,262144,1000000}){
+  const int count=std::min(n,2048);std::set<int> picked;bool left=false,right=false;
+  for(int s=0;s<count;++s){const int i=sampleVertex(n,s,count);
+   assert(i>=0&&i<n);assert(i==sampleVertex(n,s,count));picked.insert(i);
+   left|=(i%2==0);right|=(i%2!=0);
+  }
+  assert(int(picked.size())==count);assert(left&&right);
+ }
+ assert(sampleVertex(0,0,1)==-1);assert(sampleVertex(5,5,5)==-1);
+ assert(sampleVertex(5,0,6)==-1);
+ float good[4]={.5f,1.5f,0.f,0.f};assert(validSkinWeights(good,2));
+ float empty[4]={0.f,1.f,0.f,0.f};assert(!validSkinWeights(empty,2));
+ float bad[4]={.5f,2.5f,0.f,0.f};assert(!validSkinWeights(bad,2));
+ good[0]=std::numeric_limits<float>::quiet_NaN();assert(!validSkinWeights(good,2));
+ assert(visibleFace(0.f,true,true,0.f)); // rendered opaque PBR shoe, legacy alpha zero
+ assert(!visibleFace(1.f,true,false,0.f)); // hidden resolved PBR face
+ assert(!visibleFace(0.f,false,false,1.f));assert(visibleFace(1.f,false,false,0.f));
+ float hover=0.f;for(int i=0;i<40;++i)hover=advance(hover,.2f-hover,0.f,.5f,.4f);
+ assert(hover>.19f&&hover<=.2f);
+ assert(advance(0.f,100.f,0.f,.45f,.1f)<=.45f);
+ assert(advance(0.f,-100.f,0.f,.45f,.1f)>=-.3f);
+}
+''')
+
+    def test_theme_swap_and_material_identity(self):
+        module=ast.parse((ROOT/'tests/test_resources_080.py').read_text())
+        pre=next(ast.literal_eval(n.value) for n in module.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='pre' for t in n.targets))
+        header=(UI/'llaurexaglass.h').read_text()
+        logic=header[header.index('inline std::string premiumStyle()'):header.index('inline bool enabled(')]
+        compile_run(pre+'\nnamespace AurexaPremium { bool light(const std::string&){return true;} }\n'+logic+r'''
+int main(){
+ booleans["AurexaDashboardTheme"]=true;assert(outlineDock());
+ assert(themedImage("Surface")=="AurexaDashboardSurface");
+ booleans["AurexaWhiteMatte"]=true;assert(outlineDock());
+ assert(themedImage("Surface")=="AurexaWhiteMatteSurface");
+ booleans["AurexaDashboardTheme"]=false;assert(modern());assert(!outlineDock());
+ assert(themedImage("Surface")=="AurexaModernSurface");
+ assert(themedImage("Control")=="AurexaModernControl");
+ booleans["AurexaDashboardTheme"]=true;strings["AurexaActivePremiumTheme"]="dreem";
+ assert(!outlineDock());assert(!modern());
+ strings["AurexaActivePremiumTheme"]="";strings["AurexaDecorativeTheme"]="kuromi";
+ assert(!outlineDock());
+}
+''')
+
+
+def sdk_syntax(sources=None,log_name='contact-ui-sdk-syntax.log'):
+    """Check types without PCH, objects or linking. Baseline SDK headers emit
+    warnings when parsed outside their normal PCH; production flags stay intact.
+    """
+    log=ROOT/'build-work/viewer/build-vc170-64/newview/secondlife-bin.dir/Release/secondlife-bin.tlog/CL.command.1.tlog'
+    flags=next(s for s in log.read_text(encoding='utf-16').splitlines() if s.startswith('/c '))
+    parse=ctypes.windll.shell32.CommandLineToArgvW
+    parse.argtypes=[ctypes.c_wchar_p,ctypes.POINTER(ctypes.c_int)]
+    parse.restype=ctypes.POINTER(ctypes.c_wchar_p)
+    count=ctypes.c_int();ptr=parse('cl.exe '+flags,ctypes.byref(count))
+    try:args=[ptr[i] for i in range(1,count.value)]
+    finally:
+        free=ctypes.windll.kernel32.LocalFree;free.argtypes=[ctypes.c_void_p];free(ptr)
+    selected=[];i=0
+    while i<len(args):
+        a=args[i]
+        if a in ('/I','/D','/external:I'):
+            selected.extend([a,args[i+1]]);i+=2;continue
+        if a.startswith(('/I','/D','/std:','/Zc:','/wd','/w1','/w2','/w3','/w4','/fp:','/arch:','/permissive')):selected.append(a)
+        i+=1
+    with tempfile.TemporaryDirectory() as folder:
+        p=Path(folder);vc=visual_studio()
+        if sources is None:sources=(NV/'llaurexashoes.cpp',NV/'llhudnametag.cpp',UI/'lltoolbar.cpp')
+        for index,source in enumerate(sources):
+            options=['/nologo','/Zs','/Y-','/EHsc','/W3','/WX-','/utf-8','/external:W0',
+                     '/I'+str(UI),'/I'+str(NV),'/I'+str(ROOT/'build-work/viewer/indra/newview'),*selected,str(source)]
+            response=p/f'syntax-{index}.rsp'
+            response.write_text(subprocess.list2cmdline(options),encoding='utf-8')
+            batch=p/f'syntax-{index}.cmd'
+            batch.write_text(f'@echo off\ncall "{vc}" >nul\ncl @"{response}"\n',encoding='utf-8')
+            result=subprocess.run(['cmd.exe','/d','/c',str(batch)],cwd=ROOT,text=True,capture_output=True)
+            with (ROOT/'build-work'/log_name).open('w' if index==0 else 'a',encoding='utf-8') as log:
+                log.write(result.stdout+result.stderr)
+            for line in result.stdout.splitlines():
+                if ' error ' in line or str(source).lower() in line.lower():print(line,flush=True)
+            if result.returncode:raise RuntimeError(result.stderr or 'Syntax check failed: '+source.name)
+            print('PASS SDK syntax:',source.name,flush=True)
+
+
+if __name__=='__main__':
+    if '--sdk' in sys.argv:sdk_syntax()
+    else:unittest.main()

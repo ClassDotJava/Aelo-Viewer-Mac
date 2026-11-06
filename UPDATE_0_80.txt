@@ -1,0 +1,61 @@
+Aelo Viewer 0.80 — Theme repair, Flycam, Spotify display and official badges
+
+UPDATE
+Merge Aelo_0_80_Update.zip into your existing 0.79 source/build kit.
+Keep build-work. Close the viewer and stop other build processes first.
+Run BUILD_AELO.cmd. Build the installer only AFTER the viewer build succeeds.
+This is source, not a precompiled installer. A shared UI header changed, so the
+builder may do a clean native rebuild. Do not start a second builder.
+
+THEME REPAIR
+Restores stable Aurexa texture IDs accidentally renamed in 0.79. These internal
+IDs must remain unchanged even though visible product text says Aelo. Fixes the
+gray fields/buttons/checks and affected in-world control/window surfaces. Check
+all themes both before login and in-world; no settings/cache wipe is required.
+
+FLYCAM
+Open Me > Flycam, or Camera motion & tracking > Open flycam. Add Flycam from
+the toolbar tool list if desired. Start; keep the panel focused. W/S forward/back,
+A/D sideways, Q/E down/up. Drag the look pad or use arrow keys to turn/look.
+Speed and Glide are adjustable. Your avatar's movement is locked while active.
+Esc, Exit, closing the panel, a region change or Reset View ends flycam.
+Focus loss/hidden panel stops fresh movement input. Camera range is 256m from
+your avatar; this does not teleport you or bypass region loading. Start is blocked
+while posing, appearance editing, teleporting or native joystick flycam is active.
+Existing joystick flycam remains a separate native feature.
+
+SPOTIFY / NOW PLAYING
+Open Me > Spotify / Now playing, or add Now playing to a toolbar. Enable the
+checkbox, then play Spotify on this computer. Displays song, artist and state.
+Opt-in and local only: no Spotify login/client secret, no shop upload or chat post.
+Windows uses desktop media sessions; macOS queries the running Spotify app and
+may ask for Privacy > Automation permission. Web player/phone-only playback is
+not supported by this local reader. Reads run off the UI thread, only while the
+panel draws, at most every three seconds. Disable or close it to stop new reads.
+No audio streaming, playback controls, album artwork or public status sharing.
+
+OFFICIAL ROLE BADGES
+Deploy the included Decoration-Shop to your existing Railway service, retaining
+your database, asset volume and secrets. Open /admin, unlock the owner desk and
+use Official badges: paste avatar UUID, choose MANAGER or ALPHA TESTER, Save.
+OWNER is assigned automatically to the configured OWNER_UUID; it cannot be
+reassigned by ordinary customers or through the badge selector. Remove badge
+clears the display. Allow about one minute for viewer profile caches to refresh.
+Tags appear above the avatar and beside the portrait on the profile in updated
+Aelo viewers using your shop endpoint. They do NOT grant website access, items,
+alpha keys, estate powers or group permissions. Alpha badge assignment is manual:
+license keys identify computers, not necessarily avatar accounts.
+
+DIAMONDS
+No jewelry shaders, sparkle settings or materials were changed in this update.
+We will discuss the desired sparkle behavior separately.
+
+TEST FIRST
+1. Switch all included and purchased themes at login and in-world. No gray blocks.
+2. Start flycam; move/look; click chat and type; Alt-Tab; minimize; Esc; move avatar.
+3. Teleport while flycam is active; confirm it stops and movement is restored.
+4. Opt in to Spotify; play, pause, skip, close Spotify; disable the display.
+5. Assign two test avatars different badges; verify/remove them on another Aelo.
+6. Verify an ordinary shop login cannot assign roles or obtain owner/admin rights.
+Native Windows/macOS builds and live viewer/Spotify behavior require testing on
+those platforms; see VALIDATION_0_80.txt for what was checked here.

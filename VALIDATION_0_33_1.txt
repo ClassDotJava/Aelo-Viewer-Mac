@@ -1,0 +1,10 @@
+Aurexa 0.33.1 validation
+
+Three explicit GLfloat conversions fix MSVC C4244/C2220 in sparkle uniforms.
+Strict production-call conversion test passed; removing the casts correctly fails.
+Full pipeline.cpp Linux native syntax check passed.
+40 source upgrade/preservation/conflict scenarios passed.
+38 patch hashes and 458 exact source overlay files verified; XML parsing passed.
+12 build guard tests passed.
+
+A complete Windows MSVC build and viewer runtime test were not available here.

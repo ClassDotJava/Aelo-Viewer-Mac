@@ -1,0 +1,54 @@
+AUREXA 0.43 - WINDOWS 11 INSPIRED THEME & THEME CLICKS
+
+UPDATE
+Close Aurexa. Merge this complete kit into your project, keeping build-work.
+Run BUILD_AUREXA.cmd, then BUILD_INSTALLER.cmd after the viewer build succeeds.
+Install the resulting Setup. This source kit does not include a precompiled EXE.
+The new inventory, theme cards and 0.42 login-header fix are included.
+
+WINDOWS 11 INSPIRED
+Choose Windows 11 inspired in Aurexa Studio's twelve-card theme picker.
+Pale mica-style surfaces, blue accents, rounded controls, matching window/menu/
+inventory surfaces, focus/hover states, checks/radios and speech pointer.
+Includes an original blue-wave login background and Aurexa A emblem.
+Selected controls follow your accent choice; readable dark ink on light surfaces.
+The centered dock has its own saved layout and size/auto-hide preferences.
+Its first-use default is 48px, without magnification or auto-hide; you can enable
+both in Dock & layout. All existing tool customization remains available.
+Existing custom login wallpaper still takes priority over a theme backdrop.
+Uses baked lightweight textures and the existing ambient login animation;
+no additional blur shader or per-frame image generation.
+This is an inspired Aurexa theme, not the Windows desktop or Microsoft artwork.
+
+TWELVE ORIGINAL CLICK SOUNDS
+The previous eleven-theme sound pack is now bundled inside the viewer, plus
+an original 160ms Windows-inspired tactile tap. No inventory upload is needed.
+Default clicks follow the current theme immediately. This is wired into ordinary
+native controls, toolbars and the handled-UI mouse fallback, not just one dock.
+One click is claimed per mouse gesture; unrelated world clicks are unchanged.
+Both immediate and deferred native UI playback install bundled WAVs locally.
+Distinct local UUIDs avoid swapping a cached sound when changing themes.
+Existing cache records are marked ready even when their local file already exists.
+Login music, message alerts and world sounds are unchanged.
+
+IF YOU ALREADY CHOSE A CUSTOM SOUND
+Custom all-GUI/group overrides and explicit Silent choices are preserved.
+Open Studio > Click sounds > Use theme sounds everywhere to clear those overrides
+and follow the current theme. Interface/master mute and volume still apply.
+The sound selector includes all twelve bundled clips, so you can use any one
+sound across themes or for a chosen control group. Preview uses native UI audio.
+Turn off Match default GUI clicks to my theme to use the old soft-pop/classic mode.
+Your previous custom soft-pop.wav is preserved by the source updater.
+
+OTHER FIX
+Theme preview-card images are excluded from generic button surface replacement,
+so the actual thumbnails remain visible instead of becoming ordinary themed buttons.
+
+VALIDATION
+Changed native C++ syntax; production click-routing/gesture tests; production
+local-audio lifecycle/cache/missing-file tests; immediate/deferred callback tests;
+all twelve PCM formats, duration/headroom/endpoints and original-pack byte checks;
+all native theme roles, card/control layout bounds, toolbar commands; cumulative
+source upgrade/repeat/hash checks; ZIP integrity; installer UI and sound staging.
+These do not replace a Windows build, live visual check or listening on the target
+PC. No live Windows playback or listening test was performed here.

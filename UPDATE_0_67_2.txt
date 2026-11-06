@@ -1,0 +1,15 @@
+AUREXA 0.67.2 BUILD REPAIR
+
+Fixes six premium-theme texture pairs named Card_0.png / card_0.png.
+Those collide on Windows and typical macOS disks. Panel textures now have
+unique PanelCard_0.png filenames; profile decoration frames keep card_0.png.
+
+Close the builder/viewer. Extract this repair into your existing Aurexa kit,
+next to build_aurexa.py, and replace the included files. Keep build-work.
+Run your usual BUILD_AUREXA.cmd again. Build the installer only after the
+viewer finishes building successfully.
+
+The updater recognizes the exact shipped failed 0.67 state, restores the
+colliding assets, then continues to 0.67.1. It refuses unrelated source edits.
+The complete kit also contains this fix for fresh builds. No shop redeploy.
+Native compilation / in-world runtime have not been tested here.

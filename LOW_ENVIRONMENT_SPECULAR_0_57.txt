@@ -1,0 +1,51 @@
+AUREXA 0.57 — LOW-ENVIRONMENT LEGACY SPECULAR
+
+INSTALL
+Close the viewer. Extract this complete kit over the existing Aurexa kit and keep
+build-work. Run BUILD_AUREXA.cmd and wait for BUILD COMPLETE before launching.
+If the startup repair has never built successfully, use REPAIR_AUREXA_BUILD.cmd.
+Building only the installer does not compile this C++ change. Build the viewer
+first, then build an installer if distributing it.
+
+TRY IT
+Cinematic Graphics > Legacy reflections:
+1. Enable Use legacy reflections; set Response blend to 1.
+2. Set Specular recovery to 1 (range 0–3; 0 disables the additional gain).
+3. Briefly choose Check: affected materials turn green, then Normal appearance.
+4. Orbit slowly under the same sky, exposure, distance and graphics settings.
+Compare on/off. Do not change the jewelry's textures or add a normal map.
+
+WHAT CHANGED
+High-gloss colored legacy specular no longer needs environment intensity to
+qualify for recovery or diagnostic marking. Environment 1 in the legacy editor
+is converted to 1/255 for rendering; the previous 0.02 threshold excluded it.
+The separate environment-reflection mix still respects environment intensity.
+The optional gain adds bounded copies of the existing sun/moon specular term;
+it does not invent colored flecks or change global exposure. Mesh normals work
+without a normal texture. Existing profile and startup fixes are retained.
+
+LIMITATIONS
+This is a targeted compatibility adjustment, not the old renderer. Other very
+glossy legacy surfaces may qualify; the viewer cannot identify diamonds by
+meaning. PBR and fullbright rendering are excluded. If the existing directional
+highlight is zero, multiplying it cannot create light. Local light highlights
+are unchanged. Exact sparkle on your jewelry is not yet verified in-world.
+
+VALIDATION
+Clean cumulative patch application to the pinned upstream commit and repeat
+no-op application passed. Forty actual material/soften fragment GLSL variants
+compiled on headless Mesa. Actual helper rendering passed environment 0 and
+1/255 eligibility/recovery, off/fullbright/black/rough exclusions, gain bounds,
+and a mesh-normal fallback test with no normal texture. Profile geometry and
+widget registration regression checks, 12 build-guard checks, four launcher
+checks, source hashes and overlay XML parsing passed.
+No Windows MSVC build or live Second Life run was possible here.
+
+IN-WORLD COMPARISON
+First verify green eligibility on the jewelry. Then inspect material specular
+color and recovered directional highlights separately. Return to Normal.
+Compare fixed camera stills and slow orbit recordings at recovery 0, 1 and 2,
+under daylight and moody lighting. Keep exposure fixed. Check nearby skin,
+cloth, shiny metal, PBR objects and fullbright objects for unwanted changes.
+If the chain still does not mark green, send that diagnostic screenshot plus
+the viewer log; do not compensate by changing your material maps.

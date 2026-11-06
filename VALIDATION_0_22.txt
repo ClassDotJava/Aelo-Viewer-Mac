@@ -1,0 +1,26 @@
+AUREXA 0.22 VERIFICATION SCOPE
+
+Completed locally:
+- Linux C++20 syntax checks: llaurexaaudio.cpp, llappviewer.cpp,
+  llaurexatheme.cpp, llbutton.cpp, lltoolbar.cpp, llfolderviewitem.cpp.
+  App-viewer syntax check used official Dullahan/VLC version-header templates
+  with placeholder version metadata; these validation headers are not shipped.
+- Production audio lifecycle compiled/executed with boundary stubs and
+  -Werror=float-conversion. No audio device was used.
+- WAV duration, format, peak and loop-boundary checks.
+- Production White Matte ink against actual surface tokens: minimum 4.5:1
+  for normal and sampled semantic text; disabled alpha preserved.
+- Login XUI hierarchy, settings references, assets and unchanged credential
+  handlers. Camera roll regression: 35 fixtures, 300 frames each.
+- Existing experimental RLV dispatcher regression tests.
+- Complete source upgrade/reapply/conflict tests for included release baselines
+  through 0.21.1, with build-output preservation, and ZIP integrity checks.
+
+Not completed:
+- Windows Visual Studio compilation/linking or an executable release.
+- Live login, actual audio-device playback, UI screenshots in the native viewer,
+  live inventory/chat/AO checks, or in-world RLV compatibility tests.
+- Full RLV integration (see RLV_INTEGRATION_STATUS.txt).
+
+This is a source update for development. Passing the listed checks does not
+establish Windows build success or live viewer acceptance.

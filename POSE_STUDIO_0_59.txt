@@ -1,0 +1,94 @@
+AUREXA 0.59 — POSE STUDIO / LOCAL ALPHA
+
+STATUS
+This is the first native LOCAL posing implementation, not the complete proposed
+shared-session feature. It has not been compiled with Windows MSVC or tested
+inside Second Life. Keep your working 0.58.1 kit. Do not distribute this alpha
+as a validated release before a successful build and in-world checks.
+The diamond lighting has not been changed in this update.
+
+BUILD AND OPEN
+Close Aurexa. Extract the complete kit into your working kit and KEEP build-work.
+Run BUILD_AUREXA.cmd and wait for BUILD COMPLETE, then launch that viewer.
+Building only an installer will not compile Pose Studio.
+Open Me > Pose Studio. The editor initially opens toward the right of the screen.
+
+FIRST POSE
+1. Choose My avatar or a nearby avatar and click Start Pose.
+2. Select Body, Hands, Face, Wings, Tail, or All bones. Search narrows the list.
+3. Click a joint dot on the avatar or on the live skeleton preview, or select
+   its name in the list. Both views and the inspector use the same selection.
+4. Choose Rotate or Move. Drag a colored handle up/right to increase that
+   LOCAL axis value, down/left to decrease it. Red = X, green = Y, blue = Z.
+   These are screen-space value handles, not a full geometric 3D transform
+   gizmo or inverse-kinematics solver. The preview is a skeleton diagram from
+   the current camera direction, not a separate rendered avatar model.
+5. Use sliders or their editable numbers for precise local rotations in degrees
+   or position offsets in metres. Position offsets are limited to +/-2 metres.
+6. Undo/Redo retains up to 100 editing checkpoints. Reset bone restores that
+   bone's captured starting pose; Reset pose restores the whole captured pose.
+7. Mirror copies the selected Left/Right partner across local Y. Check results
+   on asymmetric custom skeletons; it is not full-body automatic retargeting.
+8. Turn On-avatar handles off for a cleaner photo while keeping the pose.
+9. End Pose, or close the window, to restore normal animation.
+
+SAVED POSES
+Enter a new name and Save new. The local library stores up to 128 named poses.
+Existing names are protected from accidental overwrite. Load pose applies the
+selected saved pose to the active target. Remove saved removes that entry.
+Export XML writes an Aurexa pose file; Import XML applies one to the active
+session, after which you can save it under a new name. Imports are capped at
+1 MB, validate quaternion/offset bounds, and ignore unmatched bone names.
+Files are not SL .anim/BVH assets and are not uploaded to inventory. Rotation
+values are local joint rotations; translation offsets are relative to the
+captured pose of the new target. Different rigs can need manual adjustment.
+
+VISIBILITY AND THEMES
+All posing is LOCAL ONLY, including poses applied to other nearby avatars.
+Nobody else receives the edits, including people using Aurexa. There is no
+remote control, network pose message, animation upload, or shared session in
+this version. You can edit one avatar at a time; starting another ends the
+previous local session. The target must be loaded/rendered in your viewer.
+The floater, buttons and inputs inherit Aurexa's existing selected theme;
+custom skeleton rendering uses theme text/accent colors and outlined handles.
+Axis colors remain stable for orientation. Bespoke per-theme Pose Studio
+layouts and animated transitions have not been designed or verified yet.
+
+IMPLEMENTATION
+llaurexapose.cpp/.h: target lifecycle, joint overrides, restoration, validated
+saved poses, undo/redo, move/rotate and mirroring.
+llfloateraurexapose.cpp/.h: target/bone lists, skeleton preview, world overlay,
+local-axis editing, named library and file import/export.
+llvoavatar.cpp: restore underlying transforms before normal animation; apply
+pose after animation/lip-sync updates; mark skin/impostor data for refresh.
+New XUI floater, Me-menu entry, native floater registration and CMake entries.
+AurexaSavedPoses holds named poses in saved preferences. Saving flushes the
+preferences file; exporting offers an independent backup.
+
+TESTED HERE
+Actual pose-session C++ compiled and executed against stub viewer types/LLSD
+and stub math. Tests cover target isolation, restoration of underlying live
+animation, target switching, undo/redo, reset/load, mirrored offset, rejected
+invalid/nonfinite data, and skeleton change handling. These are isolated logic
+tests, not a viewer build or a real quaternion/rigging validation.
+Full cumulative source patch application to a clean pinned upstream tree and
+repeat no-op passed. The 12 build-guard tests, source hashes, all overlay XML,
+control names and avatar-update hook order passed. Native UI, GPU rigging,
+Windows compilation and real-theme visual rendering remain unverified.
+
+IN-WORLD CHECKLIST
+- Start with yourself; select an upper-arm bone, rotate slightly, Undo, End Pose.
+- Confirm normal walking/AO animation resumes and closing the editor removes
+  both the override and world handles.
+- Check both selection views, body/hand/face groups, typed values and dragging.
+- Save, reload, export/import, then restart and check the named library.
+- Try another loaded avatar; confirm only your screen changes and ending
+  restores their visible motion. Switch targets and let a target leave view.
+- Change themes and resize the viewer; check text, controls and handle contrast.
+- If a problem occurs, End Pose or close the editor; keep the build/viewer log.
+
+REMAINING FROM THE FULL DESIGN
+Consent-based shared Aurexa sessions, invitation/accept/revoke controls,
+validated synchronization and reconnect handling; full 3D axis/ring gizmos,
+optional IK, richer pose thumbnails, and a bespoke polish pass for each theme.
+No shared-session toggle is shown until that functionality actually exists.

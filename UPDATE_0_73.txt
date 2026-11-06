@@ -1,0 +1,86 @@
+AUREXA 0.73 — PREMIUM IDENTITIES
+
+Eight premium collections now use distinct native control shapes and motion,
+not a single recolored border. This is a SOURCE update; build it before use.
+
+THE DESIGNS
+Crimson Court: faceted velvet controls, double gilded rails, candlelight sweep.
+Gothic Eclipse: cathedral shoulders, shield dock tiles, lunar edge motion.
+Lofi Afterhours: notebook panels, vinyl-style dial docks, animated VU bars.
+Sakura Daydream: alternating petal corners, open spacing, falling petals.
+Velvet Senpai: soft capsules, ribbon-like rails, drifting heart accents.
+Static Hearts: slanted zine panels, cut-mark rails, travelling static accents.
+Seaside Reverie: sea-glass curves, wider dock spacing, moving wavelets.
+Mecha Pulse: asymmetric armor panels, circuit rails, travelling signal blocks.
+
+WHERE IT APPLIES
+Native window/panel surfaces, native button backgrounds, selected/pressed
+states, dock tiles, theme-colored control surfaces, chat-pack bubbles and
+login card surfaces. Existing login illustrations, loader layout, fonts,
+custom backgrounds and collection sounds remain available. Chat packs remain
+separate products: equipping a premium theme does not grant a chat pack.
+
+Controls still use their existing callbacks, keyboard focus, labels and hit
+areas. Existing window content layouts, inventory actions and saved window
+positions are retained. This is a presentation redesign, not a replacement
+implementation of every tool or dialog.
+
+Docks > Toolbar layout > Theme default now uses the tools wheel for Gothic
+Eclipse and Mecha Pulse (and the existing Life theme). Other themes retain
+edge docks. Choose Edge docks to keep docks with any theme, or Radial tools
+wheel to use the wheel with any theme. Existing dock and wheel command lists
+are retained separately; no commands are deleted. Individual wheel/dock
+icons use the collection's new shapes. Window and dock size controls remain.
+
+Animation stays on the edges so it does not move labels or obscure icons.
+AurexaPremiumMotion disables looping premium control/window effects;
+AurexaReducedMotion also stops them. Selected and keyboard-focus indicators
+remain visible when motion is off. Chat uses the existing chat-effects toggle.
+
+INSTALL
+1. Close Aurexa and every builder. Back up the existing source kit.
+2. Merge this kit into Aurexa_Viewer_Native_Alpha_0_1, replacing files.
+3. KEEP build-work. Run BUILD_AUREXA.cmd once and allow it to finish.
+   Shared UI header changes can trigger a consistency rebuild.
+4. After a successful build, launch and select an owned theme in Aurexa Studio.
+5. Build the installer afterwards if distributing. Mac: update the source in
+   the existing build repository and run its workflow.
+
+The matching Decoration-Shop ZIP updates theme preview images. Deploy it if
+you want the new thumbnails on your existing website. Keep the /data volume,
+configuration and secrets. No item IDs, prices, ownership, grants, checkout
+logic or database schema changed in this update. Existing owners do not
+need to buy the same theme again.
+
+PREVIEWS
+Premium-Previews/index.html contains animated component previews. Open it
+locally after extracting the ZIP. PNGs and GIFs are also included individually.
+They are rendered from the production C++ geometry using a recording harness;
+example labels and toolbar glyphs are illustrative. These are NOT screenshots
+of a running viewer and do not demonstrate live window positioning or the
+radial layout. Studio/shop thumbnails show samples, not stretched screenshots.
+
+TUNING / SOURCE
+source/indra/llui/llaurexapremium.h:
+- accent() and surface(): shared colors; ink(): readable message text.
+- silhouette(): native control/window corner shapes and dock silhouettes.
+- buttonAccent(): per-theme motion speed, travel and opacity.
+- panel()/frame(): window rails and frame motion.
+source/indra/llui/lltoolbar.cpp: extra_gap controls premium dock spacing.
+source/indra/llui/llaurexaradial.h: Theme default wheel choices.
+tests/generate_premium_073.py regenerates assets/previews from the native code
+using g++, Pillow and CairoSVG. It does not require a running viewer.
+
+VALIDATION
+Focused compiled C++ tests cover continuous animation and reduced motion,
+distinct geometry after removing color information, toolbar editing, radial
+paging, bounds and insertion. Image tests check alpha, nine-slice bounds,
+thumbnail proportions and AA-level base chat contrast. XML/Python checks and
+the existing 131 backend tests pass. Guarded upgrade tests verify the 0.72 to
+0.73 patch, repeat application and refusal to overwrite local source edits.
+
+Full Windows/macOS compilation, live GPU rendering, accessibility at every
+user opacity/scale setting and in-world interaction have NOT been verified.
+Before distributing: test each theme at 100%, 125% and 150% UI scale; hover,
+press and keyboard-focus controls; switch light/dark themes; toggle motion;
+open inventory, profile, chat and native dialogs; test wheel/dock mode changes.

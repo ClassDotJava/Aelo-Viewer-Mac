@@ -1,0 +1,45 @@
+AUREXA 0.70.1 - POSE ATTACHMENTS AND WINDOWS LOADER
+
+Includes the complete 0.70 source update and assets.
+
+FIXES
+- Accessories were updated from the normal animation before the local pose
+  was applied. Posed avatars now update attachment drawables after final bone
+  transforms, appearance animation and lip sync. Normal avatars retain their
+  existing update order.
+- Posed attachment updates bypass the small/offscreen attachment skip and
+  movement damping, so accessories follow the pose directly. Skeleton changes
+  still run the normal attachment update when the pose is stopped.
+- Windows splash: use the viewer's native std::wstring conversion for the
+  logo filename and status text, fixing GDI+ constructor/assignment errors.
+- Windows splash: pass a writable POINT to UpdateLayeredWindow as required
+  by the Windows SDK (fixes the const POINT* compile error).
+
+INSTALL
+Close Aurexa and every running builder. Back up your kit, then merge this
+complete folder into it, replacing files and keeping build-work. Run
+BUILD_AUREXA.cmd once. Build the installer AFTER the viewer succeeds.
+No Railway shop update is needed for this repair.
+
+POSE BEHAVIOR
+This follows the attachment's existing bones/attachment point. It does not
+rerig accessories: a hat attached to the pelvis still follows the pelvis;
+a rigged necklace follows its skin weights. Separate rezzed objects are not
+attachments and will not move automatically. Local poses remain local.
+
+VALIDATION
+Passed: actual pose-engine lifecycle tests using viewer stubs; compiled
+actual avatar update-order fixture covering posed/normal avatars, detailed
+and non-detailed updates, skeleton-stop fallback and one attachment update
+per frame; source checks for visibility/damping and Windows type corrections.
+Passed: guarded 0.70 upgrade, repeat application, full source/patch hashes,
+local-edit preservation and ZIP integrity checks.
+Full Windows/Mac viewer compilation and in-world testing were not available.
+Existing broad-suite issues documented in UPDATE_0_70.txt remain.
+
+IN-WORLD CHECKS
+Wear an unrigged accessory on hand/head and a rigged accessory. Pose the hand,
+head and pelvis; orbit/zoom the camera; undo/redo, load a saved pose and end
+posing. Check accessories follow and restore without drifting. Repeat with
+another rendered avatar locally and with a linked accessory. Confirm HUDs
+stay fixed, ordinary animations work after ending pose, and startup succeeds.

@@ -1,0 +1,51 @@
+AUREXA 0.40 - IN-GAME WORKSPACE OVERHAUL
+
+UPDATE
+Close Aurexa. Merge the full kit into your existing project, keeping build-work.
+Run BUILD_AUREXA.cmd first. The shared UI header changes may require a clean
+native rebuild. After success, run BUILD_INSTALLER.cmd and install the new Setup.
+Includes all earlier features, the 0.39 login screens and 0.37.1 linker fix.
+
+WHAT CHANGED IN-GAME
+- All eleven themes now cover native UI widgets. Modern no longer falls back
+  to an incomplete legacy presentation; Glass retains its opacity slider.
+- Higher-resolution window, field, hover, selection and focus artwork, with
+  distinct palettes and edge treatments. Lo-fi paper styling is retained.
+- Shared window header rails, clearer typography, themed vertical/bottom tabs,
+  conversation toolbar controls, native dialogs, menus and settings surfaces.
+- Home is now a task-based hub for every theme: Dress & organize, Explore &
+  create, Talk & connect; Creator Workspace, Theme and Preferences below.
+- AO is a two-column studio: set/movement controls on the left, animations and
+  cycling on the right. Instructions, drag/drop, randomize and toggling remain.
+- Nearby chat has a larger composer with separated range, Send and History.
+  Keyboard sending, whispering and shouting shortcuts are unchanged.
+- Collection separates search, sorting and folder navigation into clear rows.
+  Larger item rows/cards, star favorites, roomier category targets and preserved
+  creator folders, selection, wear, drag/drop, sort and 3D-preview behavior.
+- Native folder inventory, conversations and preferences share the new surfaces.
+  New conversation windows start larger; saved window geometry is retained.
+- More compact dock gaps and larger matte/Modern glyphs. Existing toolbar
+  choices, drag/reorder, wheel, auto-hide and magnification settings remain.
+- Top navigation has consistent targets, and status text uses theme colors.
+- Avatar bubbles and nameplates match the surfaces, including Modern.
+
+USE
+Open Home to find everyday actions. Choose any style in Aurexa Studio. Dock
+customization remains in Studio > Dock controls. The guided Creator Workspace
+retains its task groups and instructions. The separate sound pack is not
+installed automatically. Your custom login wallpaper continues to take priority.
+
+SCOPE
+Shared native widgets are themed throughout the viewer; the major daily tools
+listed above also have revised layouts. Specialized native editor workflows,
+world content, attached scripted HUDs and external web pages are not rewritten.
+Inventory data, permissions, purchases, upload confirmation, AO data and chat
+sending logic are unchanged. Rendering and camera features are preserved.
+
+CHECKS
+C++ syntax checks for changed translation units; 80 native Collection layout
+states; AO/nearby hit-target bounds and separation; control/callback retention;
+all theme textures; full-source upgrade and repeat checks; actual installer UI
+copy validation. No prebuilt EXE is included. Windows linking, live rendering,
+input/drag/drop behavior and accessibility still need a live viewer check.
+Please test the new installer on your PC before distributing it.

@@ -1,0 +1,69 @@
+AUREXA 0.76 — ANIMATED LETTER INK
+
+INSTALL
+Close Aurexa and wait for any active build to finish. Back up the existing kit.
+Extract Aurexa_0_76_Update.zip over your 0.75 kit (merge the enclosed
+Aurexa_Viewer_Native_Alpha_0_1 folder). Keep build-work.
+Run BUILD_AUREXA.cmd once. This changes native C++ rendering: building only the
+installer, or copying source beside an old executable, will not enable it.
+After a successful viewer build, BUILD_INSTALLER.cmd makes the distributable.
+The full 0.76 source kit includes the same update and all earlier source files.
+Mac builds use the same patch chain via BUILD_MACOS.command.
+
+USE
+Decoration Shop > select a Chat Pack > Preview message > Equip.
+Existing chat-pack ownership, prices and IDs are unchanged. Premium theme
+ownership alone does not equip a chat pack. Effects are local to this viewer.
+Your sent messages in Conversations/Nearby and the chat hub, plus your own
+above-head speech, use the pack's ink. Other people's messages, names, links,
+selected text, emojis, buttons and menus keep their normal rendering.
+Aurexa Experience's chat controls: Themed text effects on/off; Text highlight
+strength 0–1. Reduce motion keeps a static themed ink. Off restores normal text.
+Existing chat font-size choices still control size; vampire ink adds bold
+without enlarging bubbles or changing line height and message layout.
+
+EIGHT LETTER EFFECTS
+Crimson Court: readable vampire red, bold letters, ruby/gold sheen.
+Gothic Eclipse: moonlight lavender and small silver glints.
+Lofi Afterhours: warm honey with a slow amber shimmer.
+Sakura Daydream: rose ink with drifting petal-colored highlights.
+Velvet Senpai: pearly pink sparkles.
+Static Hearts: acid-green scan bands.
+Seaside Reverie: ocean-blue moving water ripples.
+Mecha Pulse: cyan circuit-light sweep.
+Highlights are masked by font-atlas glyph alpha; they do not paint a rectangle
+behind the text. The base ink and glyph opacity stay stable. Motion continues
+while visible rather than ending after the old six-second tint pulse.
+
+SHOP SERVER
+No server update is required for the native effects to work with existing chat
+packs. The included catalog.json refreshes their descriptions only. Use your
+normal shop deployment process if you want those descriptions on the server;
+custom catalog overrides may retain their existing descriptions. No new IDs,
+prices, ownership rules or checkout changes are introduced.
+
+TUNING / IMPLEMENTATION
+source/indra/llrender/llaurexatextfx.h: eight ink palettes, motion frequencies,
+strength and the 6 x 4 foreground tessellation budget.
+llfontgl.cpp: glyph-only foreground drawing; emoji and shadow paths preserved.
+lltextbase.cpp: scope limited to message bodies; animated font cache bypass.
+llaurexashop.cpp: owned/equipped chat-pack state and preview scope.
+llchathistory.cpp, llaurexaconversation.cpp, llhudnametag.cpp: chat integration.
+The animation does not create textures each frame, use extra blur passes, or
+change text content. It adds CPU/vertex work to visible affected letters;
+GPU/in-world performance still needs measurement on the target machine.
+
+VERIFY IN THE VIEWER
+1. Build successfully, equip Seaside Reverie Chat Pack, enable text effects.
+2. Send a sentence. Look for moving ripples INSIDE blue letters, not a box.
+3. Try Gothic Eclipse / Velvet for small glints and Crimson for bold red.
+4. Test native Conversations, the chat hub and your above-head speech.
+5. Send a URL, emoji and multiline message; select/copy text. Confirm normal
+   link/selection/emoji behavior, wrapping and click targets.
+6. Toggle Reduce motion, then turn effects off; verify static/normal text.
+7. Change themes, scroll history and resize at 100%, 125%, 150% UI scaling.
+8. Compare frame time with effects off/on in the same scene, including a busy
+   visible chat history. Check other avatars and unrelated UI are unaffected.
+
+Portable checks pass; this package has NOT been compiled with MSVC/Xcode or
+validated in a live Second Life session here. See VALIDATION_0_76.txt.

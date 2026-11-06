@@ -1,0 +1,19 @@
+Aurexa 0.62 validation
+PASS: 35 backend tests (including inherited regressions): authentication,
+receipt replay/revocation, quotes not granting items, stale/offline/reconfigured
+vendors, all six new items purchasing/equipping/revoking.
+PASS: actual first-open and inbox-retry C++ method bodies compiled against UI
+stubs with g++ -Wall -Wextra -Werror: delayed readiness, delayed folder,
+throttling, stop after setup, open/filter path.
+PASS: existing Python/C++ live-preview protocol tests and 12 build-guard tests.
+PASS: existing isolated pose lifecycle, controls and text type tests.
+PASS: source XML parses, shop getChild bindings resolve, top-level controls do
+not overlap. Catalog has 18 items with registered animation frames. All six
+new animations vary, and border centers remain transparent.
+PASS: actual guarded 0.61-to-0.62 git patch applied to the pinned source overlay;
+second apply is a no-op. Every prepared_062 hash and changed file matches.
+PASS: git diff --check and Python syntax compilation.
+Artwork contact sheet visually reviewed from the shipped PNGs.
+NOT RUN: full Visual Studio/Windows viewer compilation, native GPU rendering,
+real-account Marketplace delivery, live Railway deployment or L$ payments.
+No real payments were sent. Test in-world before customer rollout.

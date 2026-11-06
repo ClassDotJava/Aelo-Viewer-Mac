@@ -1,0 +1,55 @@
+AUREXA 0.16 — THEMES, SIZING AND TELEPORT OFFERS
+
+INSTALL
+Close the viewer. Merge ALL contents into your existing Aurexa kit, retaining
+build-work and START_AUREXA.cmd. Run BUILD_AUREXA.cmd once for this update.
+Wait for BUILD COMPLETE, then launch normally with START_AUREXA.cmd.
+This is a source/build kit, not a prebuilt Windows executable.
+
+TELEPORT OFFER FIX
+A notification may have both a Conversations copy and a floating popup. The old
+handler returned after updating the Conversations copy and left the popup behind.
+The new handler updates all live copies and removes that offer's popup. Accept,
+decline and maturity checks continue through the existing native callbacks.
+
+THEMES
+Me > Aurexa Studio > Surface style:
+- Hello Kitty / candy & bows: berry and pink surfaces, candy borders, bow dock
+  tiles and a white cat motif. Candy pink is the initial selected/accent color.
+- Y2K / chrome & neon: midnight violet, cyan edges, orbital stars and glossy tiles.
+  Cyber cyan is the initial selected/accent color.
+- Dashboard, Modern and Glass remain available.
+Themes cover shared native panels, windows, buttons, menus, fields, lists,
+Collection and legacy inventory surfaces. Original dialog structure stays intact.
+World rendering, creator-owned in-world HUD objects and embedded web pages do
+not use the native theme renderer. The approved login remains independent.
+Choose a palette/custom color after selecting a theme to personalize its accent.
+
+DOCKS AND SIZES
+Me > Aurexa Studio > Dock & layout:
+- Interface / button scale: 0.75-1.50 (1.00 = 100%). Uses the native UI scale;
+  labels and panels also scale so buttons remain aligned. It also affects login.
+- Dock button size: 32-72 logical UI pixels, before interface scaling.
+- Icon artwork scale: 0.65-1.00 inside the buttons. Click targets stay full size.
+- Reset sizes: interface 1.00, dock 48, artwork 1.00.
+- Automatically hide the docks: applies to ALL themes, including Dashboard.
+- Hide after: 0.2-3.0 seconds. Move to the bottom/side edge to reveal the dock.
+- Maximum magnification: 1.00-1.30. Right-click dock > icons only for hover zoom.
+- Reduce interface motion: no magnification; show/hide becomes immediate.
+Active click/drag, keyboard focus, an open dock menu or unread flashing can keep
+a dock visible. This prevents controls disappearing during an interaction.
+Existing saved auto-hide/magnification choices are respected.
+
+ARTWORK TOKENS (FOR SOURCE EDITS)
+source/indra/newview/app_settings/aurexa_theme.json has kitty and y2k colors,
+radius_px, border_rgba and shine_rgba. Regenerate sprites with
+source/indra/newview/tools/generate_aurexa_playful.py before rebuilding a modified
+source checkout. Editing the JSON alone does not regenerate PNGs at runtime.
+
+VALIDATION / LIMITS
+Linux C++ syntax, the actual offer-handler regression, expanded dock movement/
+geometry checks, XUI bounds, asset registration and text contrast were checked.
+Patch checks cover clean source, supported older versions, repeat upgrades and
+conflicting edits. A Windows build and a live SL session remain to be tested.
+After building, try accepting and declining offers with Conversations both open
+and closed, switch each theme, and check bottom/side docks at your preferred scale.

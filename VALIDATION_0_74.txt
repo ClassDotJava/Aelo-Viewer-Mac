@@ -1,0 +1,22 @@
+Aurexa 0.74 validation
+
+PASS: Production atlas renderer compiled with C++17, -Wall -Wextra -Werror
+      against a recording UI harness (not a full viewer build).
+PASS: UV bounds, 9 distinct alpha atlases, 306 unique texture aliases,
+      fixed corner dimensions across window sizes, symmetric curved docks.
+PASS: Continuous native motion, reduced motion, signed offline lease checks.
+PASS: Premium surface geometry, illustrated alpha silhouettes and base chat contrast.
+PASS: Existing production toolbar add/move/reorder/drop tests.
+PASS: Radial mode choice, paging, bounds, clearance and insertion checks.
+PASS: All 131 existing decoration-shop backend tests.
+PASS: Source XML parsing, root Python syntax, all prepared source hashes.
+PASS: Real 0.73-to-0.74 git patch application, repeated application and refusal
+      to overwrite a local edit, using the complete pinned source overlay.
+PASS: Inspected rendered previews of all nine themes; fixed stretched central
+      ornaments and contrasting labels before packaging.
+
+Not performed: full Windows/macOS compilation, signing, installer launch,
+actual GPU rendering, in-world interaction or every UI scale/opacity combination.
+The included source and previews are ready for a build/test pass, not a claim
+that these platform checks have passed. Keep the current installed viewer
+until the new build and a local smoke test succeed.

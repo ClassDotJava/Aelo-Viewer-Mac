@@ -1,0 +1,10 @@
+Aurexa 0.26 verification
+PASS actual native manifest recursively stages every shipped skin texture.
+PASS every Aurexa texture-map file exists and nested login/dock files are in NSIS commands.
+PASS NSIS compilation of the actual skin payload with warnings treated as errors.
+PASS missing login artwork blocks installer packaging.
+PASS source export, failed packaging, branding, large build IDs and custom logo checks.
+PASS changed XML and exact source copies; all historical migrations/repeat/conflict checks.
+Custom-click preservation and existing build guard have separate regression checks.
+Not performed: Windows/MSVC build, actual Windows install/uninstall or live login rendering.
+The temporary NSIS validation executables are not included in this source download.

@@ -1,0 +1,36 @@
+Aelo Viewer 0.79 — Rebrand + radiating text decorations
+
+INSTALL
+Merge Aelo_0_79_Update.zip into your existing Aurexa source/build kit (0.78 required).
+The folder name is kept for compatibility. Keep build-work and your settings.
+Close the viewer and finish/stop other builds first. Run BUILD_AELO.cmd.
+BUILD_AUREXA.cmd remains a compatible alias. Build the installer only after the viewer succeeds.
+Update the Railway shop using Aelo_Decoration_Shop_0_79.zip; keep database/volume/variables.
+No new account verification, product grants or purchases are required for existing owners.
+
+WHAT CHANGED
+Visible viewer titles, login text, studio/tools, shop, starter scripts, installer shortcuts,
+Windows packaged executable and Mac application now use Aelo. Existing A logo is retained.
+Windows packaged executable: AeloViewer.exe. Mac app: Aelo Viewer.app.
+Internal settings keys, storage identities, URLs, purchase IDs, registry and resource filenames
+remain compatible. Existing scripts and old documentation may still say Aurexa.
+No remote domain rename, production deployment or automatic app update was performed.
+
+TEXT DECORATIONS
+Eight separate text effects retain their letter colors, with small moving accents up to six
+screen pixels outside the glyphs. They do not replace or change the equipped chat pack.
+Vampire: ruby ember diamonds; Moonlight: four-point glints; Lofi: amber motes;
+Sakura: rotating pink petals; Anime: five-point stars; Grunge: green fragments;
+Water: blue ripple rings; Mecha: cyan bars.
+Existing Show text decorations and Text strength controls apply.
+Reduced motion disables radiating accents and freezes letter effects.
+Ordinary messages, links, selection and colored emoji retain normal rendering.
+Per-person ownership/presence checks remain unchanged. Other viewers receive ordinary text.
+The message's fade opacity and ancestor scroll clipping also apply to accents.
+A fixed cap limits each font draw to 24 small accents; no blur textures or particle objects.
+
+TRY IT
+Update the shop, rebuild the viewer, refresh the decoration shop, equip a text effect,
+and send a new nearby message. Try it with a second Aelo user using a different effect.
+Check the conversation, side popup and above-head speech, then switch on reduced motion.
+Move/resize/scroll the chat to check clipping. Switch chat packs to confirm they remain independent.

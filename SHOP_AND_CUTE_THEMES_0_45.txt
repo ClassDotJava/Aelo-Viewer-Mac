@@ -1,0 +1,20 @@
+AUREXA 0.45 — DECORATION SHOP + PINK PUPCORE + CUTECORE
+
+Close the viewer. Extract this full cumulative kit over your current kit, keeping
+build-work. Run BUILD_AUREXA.cmd; after success run BUILD_INSTALLER.cmd to distribute.
+An installer-only build does not compile these C++ changes.
+
+Two complete themes are in Aurexa Studio. They have their own dock arrangements,
+login backgrounds, native widget artwork, matching original click sounds, and cards.
+
+Decoration Shop is available in Toolbar Tools and the two new themes' bottom docks.
+Twelve original animated items form six matching banner-and-border pairs. Motion
+can be disabled. Profile banners and borders appear to Aurexa users on the same service.
+
+IMPORTANT: The shop is not deployed. Checkout stays disabled until configured.
+Read Decoration-Shop/SETUP.txt. Direct payments go to your chosen avatar, with manual
+owner verification before access is granted. Owner removal unequips and revokes an
+item; it does not refund L$. No automatic claim of payment is trusted.
+
+Source and package checks do not replace Windows/runtime/real L$ testing. Do a small
+private test purchase and revocation with a second avatar before opening sales.

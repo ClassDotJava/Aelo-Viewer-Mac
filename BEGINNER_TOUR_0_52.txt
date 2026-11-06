@@ -1,0 +1,73 @@
+AUREXA 0.52 - BEGINNER TOUR
+
+INSTALL
+Close Aurexa. Extract this complete source kit into your existing kit folder.
+Keep build-work. Run BUILD_AUREXA.cmd, then BUILD_INSTALLER.cmd to distribute.
+Building only the installer will NOT compile these changes.
+
+FIRST RUN
+A one-time welcome offers Start after login, I know Second Life, or Maybe later.
+The requested tour starts after login, avatar loading and the loading screen.
+Closing the welcome does not repeatedly reopen it. Existing installations also
+see this new prompt once. Settings/progress are local to this viewer profile,
+not an online account sync. No mascot or voice-over is included.
+
+HELP > AUREXA BEGINNER GUIDE
+16 steps: workspace, movement/camera, nearby chat, finding items, unpacking,
+Add vs Wear, removing one item, saving outfits, optional avatar setup, safe base,
+compatibility, head/body setup, skins and BoM, alphas, styling, AO/next steps.
+The section selector jumps to Basics, Dressing or Avatar Setup. Back/Next,
+Pause tour, and the window close control are available. Progress is saved.
+Guide me starts avatar setup. I already have an avatar skips that section.
+Open tool opens an existing native panel only after login. It does not send
+chat, buy, teleport, wear/remove items, or infer that you completed a task.
+
+VISUALS
+Native theme surfaces/text/buttons; no hardcoded black background. A short
+progress reveal and gentle pulse guide attention. A small connector points to
+the opened tool when it can be placed beside the card. On cramped desktops,
+the guide stays on-screen and may need manual repositioning. The tour never
+moves your other windows. Reduced Motion disables the reveal and pulse.
+Window close/pause retains progress. Extra hover explanations remain opt-in.
+Stale Collection-era inventory hints have been replaced with current shortcuts.
+
+STORE DIRECTORY
+Browse stores opens a separate native window with Heads, Bodies, Skins, Hair,
+Clothing and Accessories filters, product-fit reminders and external HTTPS links.
+Return to my lesson resumes the same step. Directory pages are optional starting
+points, not endorsements or guarantees. Prices, offers, compatibility and access
+can change. No automatic purchases, payments or teleports. Check maturity ratings.
+
+Owner-editable file (LLSD XML):
+source/indra/newview/app_settings/aurexa_starter_stores.xml
+Installed location: app_settings/aurexa_starter_stores.xml
+Optional user-settings file of the same name overrides the built-in list.
+Edit category, name, url and details. HTTPS links only; up to 100 entries.
+Reopen Browse stores to reload. No C++ rebuild for edits to the installed list;
+update the source copy as well to include your list in future builds/installers.
+
+Directory sources checked 2026-10-26:
+https://lelutkasl.com/faq/welcome/
+https://sl-maitreya.blogspot.com/p/maitreya-mesh-body-lara-v50-quick-start.html
+https://secondlife.com/destination/not-found
+https://secondlife.com/destination/truth
+https://secondlife.com/destination/jojos-fashion
+https://secondlife.com/destination/pearly-mainstore
+https://secondlife.com/destinations/fashion/jewelry
+https://www.secondlife.com/destinations/freebies/newbie
+Pearly is listed Adult. The jewelry directory provides alternatives.
+No universal auto-detection of body/skin compatibility is implemented.
+
+CUSTOMIZE
+Lessons: indra/newview/llaurexaguidepolicy.h
+Layout: skins/default/xui/en/floater_aurexa_help.xml and floater_aurexa_stores.xml
+Animation: llaurexahelp.cpp (0.18s reveal, pulse ends after 4s)
+Palette: shared AurexaAccent, AurexaText and native theme surface tokens.
+Debug settings: AurexaWelcomeSeen (false reoffers welcome next login screen),
+AurexaTourStep, AurexaTourPending, AurexaTourComplete, AurexaReducedMotion.
+
+VALIDATION
+Native C++20 syntax, navigation/binding tests, all source XML parsing, layout
+bounds, clean pinned-source cumulative patch/no-op, source hashes and ZIP check.
+Windows compilation/linking and in-world UI behavior still require testing.
+This is a complete SOURCE update, not a precompiled installer.

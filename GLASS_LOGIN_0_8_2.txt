@@ -1,0 +1,43 @@
+AUREXA 0.8.2 — GLASS LOGIN
+
+The native viewer login now follows your reference:
+- A soft charcoal, muted teal and warm-gray background.
+- One centered pale translucent card with a fine border.
+- A navy member icon and MEMBER LOGIN heading.
+- Large light username/password fields and a rounded slate LOGIN button.
+- Clear keyboard focus, hover and pressed states.
+
+Use your Second Life USERNAME, not your email address.
+Saved usernames, remembered passwords and Enter-to-login retain their native behavior.
+Choose Location & grid options below the form to change the starting location.
+The grid selector follows the viewer's existing Show grid selection preference.
+Second Life news opens the existing login web page; Back to login returns to the form.
+Account creation and password help still use the original viewer callbacks.
+Small windows can scroll the form. Translated login labels have been moved into the
+new layout. The new English options/news labels currently fall back to English.
+
+The login design is active by default in both Modern and Glass modes. Your in-world
+appearance choices, Collection, AO and chat features are retained. This uses original
+small textures and a pre-softened backdrop, not a live screen-blur shader.
+
+INSTALL
+Close Aurexa, merge all files from this ZIP's Aurexa_Viewer_Native_Alpha_0_1 folder
+into your existing folder, and replace old kit files. Keep build-work and
+START_AUREXA.cmd. Run BUILD_AUREXA.cmd once. After BUILD COMPLETE, use
+START_AUREXA.cmd normally. Copying the ZIP files alone does not update the executable.
+
+STYLE ADJUSTMENTS FOR DEVELOPERS
+- Layout/text colors: source/indra/newview/skins/default/xui/en/panel_login.xml
+- Glass surface/field/button images: source/indra/newview/skins/default/textures/aurexa/login/
+- Image stretching/borders: source/indra/newview/skins/default/textures/textures.xml
+- Card sizing: updateLoginLayout() in source/indra/newview/llpanellogin.cpp
+- Field ink: text_color/text_tentative_color in the XUI; LoginField* assets opt out
+  of the in-world dark-glass ink conversion.
+The main card is 560 x 580 logical pixels, fields are 464 x 58 and the LOGIN button
+is 280 x 62. Location options expand the card to 686, or 762 with grid selection.
+
+VALIDATION LIMITS
+Source/API and package checks are documented in DEVELOPMENT.md.
+This ZIP is source plus the Windows build launcher, not a precompiled viewer.
+Windows compilation, startup, live rendering and real-account login still need
+verification in the running viewer. No credentials were used during development.

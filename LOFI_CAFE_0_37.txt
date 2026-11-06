@@ -1,0 +1,52 @@
+AUREXA 0.37 — LO-FI CAFE
+
+A complete cumulative native source/build kit, including all 0.36 features.
+This ZIP is not a prebuilt Windows executable or installer.
+
+UPDATE
+1. Close Aurexa. Extract the complete ZIP and merge its kit files into your
+   existing Aurexa_Viewer_Native_Alpha_0_1 directory. Keep build-work.
+2. Run BUILD_AUREXA.cmd and wait for a successful build.
+3. To distribute, run BUILD_INSTALLER.cmd after the build. Install/share the
+   newly generated Setup, not an older file. Source edits alone do not update
+   an installed viewer. Recipients do not need development tools.
+4. Open Aurexa Studio > Surface style > Lo-fi Cafe / paper & cocoa.
+   The theme button in Home or on the dock opens Aurexa Studio.
+
+THE DESIGN
+Warm cream stationery, cocoa text, folded-corner controls and tab-shaped docks.
+A dedicated three-column Cafe journal Home with wardrobe, world and social
+shortcuts. A separate dock layout and dock-size profile preserve the other
+workspace arrangements. Existing add/remove tools, radial layout, auto-hide,
+hover zoom, reduced motion and keyboard controls remain available.
+Original illustrated cafe login wallpaper and a coffee emblem. The login card
+sits on the left on wide screens; smaller windows keep the scrollable form.
+Your chosen custom login image always takes priority over the theme wallpaper.
+Choose Background > Reset to return to the theme's own image.
+Serif headings with readable existing body fonts. The bundled DejaVu font and
+its license are included in source and installer payloads.
+Paper surfaces cover native floaters, menus, fields, buttons, legacy inventory
+and the newer Collection. Avatar chat/nameplates use matching warm cards and
+cocoa text. Inventory actions, sorting, wear, drag/drop and data are unchanged.
+Existing theme music choices and sound settings are unchanged; no music added.
+
+CUSTOMIZE
+Palette: Coffee / warm caramel is selected initially. Existing custom accent
+picker is still available. Dock size, tool choice and motion use existing
+Aurexa Studio > Dock controls. Switching away restores other Home layouts and
+heading fonts. The theme does not reset account inventory or custom wallpaper.
+
+DEVELOPER VALUES
+llaurexatheme.cpp: Coffee accent (.79, .65, .47), text (.27, .17, .12),
+muted text (.36, .26, .19), focus (.43, .28, .18).
+llaurexalayout.h: lofiHome coordinates and theme dock offsets.
+textures/aurexa/lofi: 128 px surface/tab artwork; 1600x1000 login background.
+textures.xml: surface nine-slice insets 24/104; preserve these when replacing art.
+No new blur passes, timers or per-frame image decoding are added.
+
+VALIDATION
+Linux C++ syntax checks, pure C++ layout/fit checks with -Wconversion -Werror,
+XML/texture/font/command checks, default palette contrast, Home overlap checks,
+complete-source upgrade/idempotence/conflict checks and installer UI payload
+verification. Windows MSVC build, GPU rendering and live Second Life behavior
+cannot be tested here. Test the new Setup on your PC before sharing widely.

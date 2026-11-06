@@ -1,0 +1,16 @@
+0.76 validation
+- Actual LLFontGL foreground-emitter methods compiled with GL-free stand-ins
+  using Clang C++17, -Wall -Wextra -Werror, AddressSanitizer and UBSan.
+  Leak detection disabled because the runner blocks its /proc inspection.
+- All eight effects move; reduced-motion colors remain static.
+- Sampled RGB values stay within range; tested chat palettes >=4.5:1 contrast
+  against each corresponding own-message background across the animation.
+- Glyph texture coordinates remain inside the original atlas region. Foreground
+  alpha stays unchanged. Shadow RGB stays black. Nested scopes restore state.
+- Link, selection, color-emoji and dynamic font-cache guards checked.
+- XML, Python syntax, selected existing chat/build regressions and guarded
+  0.75 -> 0.76 patch application/repeat/conflict preservation checked.
+- Package contents and hashes verified against the edited source.
+LIMITS: not a full native viewer build. GL-free tests do not prove actual GPU
+appearance or frame rate. Windows/Mac compile, world rendering, overhead speech
+and DPI checks must be done using the steps in UPDATE_0_76.txt.

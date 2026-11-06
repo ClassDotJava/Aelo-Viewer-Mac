@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_login_background" title="Aelo • Login background" width="520" height="370" can_resize="false" single_instance="true" reuse_instance="true" positioning="centered" layout="topleft">
+ <text name="intro" left="20" top="40" width="480" height="48" word_wrap="true" text_color="AurexaText">Make the login screen yours. Choose a PNG or JPG from your computer. Your theme and login controls stay the same.</text>
+ <button name="choose" label="Choose image…" left="20" top="102" width="230" height="32" />
+ <button name="restore" label="Restore theme background" left="270" top="102" width="230" height="32" />
+ <check_box name="fit" label="Fit whole image (off = fill screen and crop edges)" control_name="AurexaLoginBackgroundFit" left="20" top="150" width="480" height="26" />
+ <slider name="dim" label="Darken image" label_width="140" control_name="AurexaLoginBackgroundDim" min_val="0" max_val="0.8" increment="0.05" decimal_digits="2" show_text="true" left="20" top="190" width="480" height="28" />
+ <text name="status" left="20" top="236" width="480" height="66" word_wrap="true" text_color="AurexaText">Applies across all themes on this computer. Custom images are still backgrounds; restore the theme background to use its animation.</text>
+ <button name="done" label="Done" left="350" top="320" width="150" height="32" />
+</floater>

@@ -1,0 +1,26 @@
+AUREXA 0.34.2 — DIAGNOSTIC BUILD
+This investigates the unresolved sparkle problem. It is not a claimed visual fix.
+
+Close Aurexa, extract over the existing build kit and replace files.
+KEEP build-work. Run BUILD_AUREXA.cmd. Build the installer afterwards only if needed.
+
+Open Highlight sparkles. Its title must show 0.34.2.
+In Troubleshooting view select 1. Test pattern. The world should show cyan/pink stripes.
+Then select 2. Detected highlights. Detected highlights appear cyan against black.
+Send a screenshot of each with the selected mode visible.
+Keep Reflective materials only OFF for the mask check.
+If the mask is black, also try 3. Scene input and 4. Depth input.
+Solid red in modes 2–4 means extraction is unavailable.
+Click Done to restore normal rendering. Diagnostics also reset on restart.
+
+The log records Diagnostic build 0.34.2, mode, shader readiness and sparkle settings
+when the mode or enable flag changes. Send the new SecondLife.log if views fail.
+
+No stripes indicates a build/shader/pass issue. Stripes but missing scene input
+indicates an input/extraction issue. Normal scene but empty mask indicates highlight
+selection. A visible mask but no normal effect indicates compositing or postprocessing.
+These are diagnostic branches, not proof of a particular cause by themselves.
+
+Actual GLSL rendering, native Linux syntax, source upgrade, repeat-run, custom audio
+and conflicting-edit checks were performed. No Windows build/live SL test here.
+All previous features are retained; no graphics settings are forcibly changed.

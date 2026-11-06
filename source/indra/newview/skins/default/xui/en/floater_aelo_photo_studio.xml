@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_photo_studio" title="Aelo · Photo Studio" width="620" height="860" min_width="620" min_height="860" can_resize="true" save_rect="true" layout="topleft">
+ <text name="heading" left="24" top="40" width="570" height="28" font="SansSerifLarge">Frame it. Save it. Come back to it.</text>
+ <text name="intro" left="24" top="76" width="570" height="40" word_wrap="true">Save viewpoints in order to create a scene. Cameras stay local: your avatar does not move. Viewpoints work in their original region, within 256 m.</text>
+ <button name="flycam" left="24" top="124" width="136" height="30" label="Flycam / controller" />
+ <button name="lighting" left="168" top="124" width="136" height="30" label="Lighting" />
+ <button name="graphics" left="312" top="124" width="136" height="30" label="Cinematic graphics" />
+ <button name="snapshot" left="456" top="124" width="136" height="30" label="Snapshot options" />
+ <text name="scene_label" left="24" top="176" width="260" height="20">SCENE</text>
+ <line_editor name="scene_name" left="24" top="202" width="276" height="28" max_length_bytes="96" label="Name a new scene" />
+ <combo_box name="scenes" left="312" top="202" width="280" height="28" label="Choose a saved scene" />
+ <line_editor name="frame_name" left="24" top="242" width="276" height="28" max_length_bytes="96" label="Viewpoint name (e.g. pendant close-up)" />
+ <combo_box name="frames" left="312" top="242" width="280" height="28" label="Choose a viewpoint" />
+ <spinner name="seconds" left="24" top="284" width="180" height="24" label="Travel seconds" label_width="115" initial_value="4" min_val=".1" max_val="120" increment=".1" />
+ <spinner name="hold" left="220" top="284" width="170" height="24" label="Hold seconds" label_width="105" initial_value="0" min_val="0" max_val="120" increment=".1" />
+ <check_box name="easing" left="408" top="284" width="180" height="24" label="Ease into this view" initial_value="true" />
+ <button name="save" left="24" top="322" width="180" height="30" label="+ Save current viewpoint" />
+ <button name="recall" left="216" top="322" width="180" height="30" label="Recall selected" />
+ <button name="remove" left="408" top="322" width="184" height="30" label="Remove viewpoint" />
+ <check_box name="restore_look" left="24" top="363" width="380" height="24" label="Recall saved sky and cinematic settings too" initial_value="false" />
+ <button name="play" left="24" top="400" width="128" height="30" label="Play / Resume" />
+ <button name="pause" left="164" top="400" width="100" height="30" label="Pause" />
+ <button name="stop" left="276" top="400" width="100" height="30" label="Stop" />
+ <check_box name="loop" left="390" top="400" width="100" height="28" label="Loop" />
+ <button name="import" left="24" top="442" width="128" height="28" label="Import scene…" />
+ <button name="export" left="164" top="442" width="128" height="28" label="Export scene…" />
+ <check_box name="guides" left="312" top="442" width="280" height="28" label="Composition guides" control_name="AurexaCreatorPhotoGuides" />
+ <text name="capture_label" left="24" top="491" width="360" height="22">CAPTURE · square PNG, no UI or HUD attachments</text>
+ <spinner name="resolution" left="24" top="521" width="180" height="24" label="Pixels" label_width="80" initial_value="2048" min_val="256" max_val="4096" increment="256" decimal_digits="0" />
+ <spinner name="countdown" left="220" top="521" width="170" height="24" label="Delay seconds" label_width="105" initial_value="3" min_val="0" max_val="30" increment="1" decimal_digits="0" />
+ <button name="capture" left="408" top="518" width="184" height="30" label="Capture PNG…" />
+ <check_box name="cutout" left="24" top="562" width="320" height="24" label="Experimental depth cutout (transparent PNG)" />
+ <spinner name="cutout_distance" left="365" top="562" width="227" height="24" label="Keep within (m)" label_width="135" initial_value="8" min_val=".5" max_val="128" increment=".5" />
+ <text name="cutout_note" left="24" top="594" width="570" height="44" word_wrap="true">Depth cutout removes distant surfaces, not a selected subject. Transparent hair, glass, particles and moving subjects may have rough or mismatched edges. Use a still pose and plain background.</text>
+ <text name="status" left="24" top="750" width="570" height="48" word_wrap="true">Start with Flycam, frame your subject, then save a viewpoint. Scenes are saved per account.</text>
+ <button name="exit" left="380" top="814" width="212" height="30" label="Return camera to avatar" />
+ <spinner name="lens_mm" left="24" top="650" width="180" height="24" label="Lens (mm)" label_width="95" initial_value="35" min_val="12" max_val="200" increment="1" decimal_digits="0" />
+ <spinner name="roll" left="220" top="650" width="170" height="24" label="Roll degrees" label_width="105" initial_value="0" min_val="-180" max_val="180" increment="1" />
+ <spinner name="focus_distance" left="408" top="650" width="184" height="24" label="Focus (m)" label_width="95" initial_value="4" min_val=".1" max_val="256" increment=".1" />
+ <button name="apply_lens" left="24" top="690" width="180" height="28" label="Apply lens / focus" />
+ <check_box name="track_selected" left="220" top="690" width="370" height="28" label="Aim path at selected world object (while loaded)" />
+ <check_box name="hide_tags" left="400" top="487" width="192" height="26" label="Hide names / speech" control_name="AeloPhotoHideTags" />
+</floater>

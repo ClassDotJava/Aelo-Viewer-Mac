@@ -1,0 +1,49 @@
+AUREXA 0.74.3 - THEME TEXTURE REPAIR AND STATIC MACOS GLASS
+
+INSTALL INTO YOUR SOURCE KIT
+1. Close the viewer and let any running builder stop. Run only one builder.
+2. Extract this ZIP and copy its contents into your existing
+   Aurexa_Viewer_Native_Alpha_0_1 folder, replacing matching files.
+   Keep build-work and your existing settings.
+3. Run BUILD_AUREXA.cmd. Header changes trigger a guarded rebuild.
+   On Mac, run BUILD_MACOS.command / your existing Mac build workflow.
+4. Test the resulting viewer before rebuilding the installer. An installer-only
+   build does not compile this C++ fix.
+
+WHAT CHANGED
+- Atlas UVs now retain the UI loader's power-of-two texture padding correction.
+  Previously the code replaced that correction with original-PNG coordinates,
+  sampling empty padding or neighboring artwork. This affected all illustrated
+  premium themes, their buttons, dock backgrounds and chat borders.
+- Atlas pieces use explicit UV drawing, without modifying shared UI images or
+  repeatedly invalidating the image display-list cache.
+- macOS uses separate code-drawn rounded glass surfaces, blue selected states,
+  restrained shadows, light edges and a dock backing aligned with its controls.
+  It no longer uses the premium atlas or continuously moving button/frame accents.
+  Hover feedback, focus indicators, dock magnification and auto-hide remain.
+- Purchased theme animations and reduced-motion behavior are preserved.
+- Existing purchases, shop configuration, saved toolbars and other themes remain.
+
+VALIDATION
+- Focused C++ header/API-recorder tests compiled with warnings as errors.
+- Checked all eight atlases against padded and offset texture content rectangles,
+  including a provider update after initial loading and unchanged shared UV state.
+- Checked macOS output stays identical at different animation times while native
+  controls still expose selected and hover states.
+- Premium geometry, reduced motion, texture registration and guarded source upgrade
+  checks passed. Archive source hashes are verified.
+- This is source, not a precompiled Windows/Mac release. A complete native build
+  and live viewer visual verification still need to run on your machine.
+- Glass is a translucent UI surface; this update does not add scene backdrop blur.
+
+IN-VIEWER CHECK
+1. Select Static Hearts, then each other premium theme. Open chat, inventory and
+   Studio; check complete tiles and borders (no stray strips or missing fills).
+2. Resize windows and test 100%, 125% and 150% UI scale; check icons and hit targets.
+3. Switch to macOS: leave it idle, then hover/click controls. No premium looping
+   decorations should appear; hover/dock movement should still work.
+4. Toggle reduced motion and try bottom, side and radial docks; check auto-hide.
+5. Restart the viewer on macOS, then on a premium theme, to check saved selections.
+
+The Legacy body HUD 'Too Many Listens' message is an in-world script issue and
+is separate from this viewer theme repair.

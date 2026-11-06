@@ -1,0 +1,55 @@
+AUREXA 0.41 - INVENTORY WORKSPACE & VISUAL THEMES
+
+INSTALL
+Close Aurexa. Merge this complete source/build kit into your existing project.
+KEEP build-work. Run BUILD_AUREXA.cmd first. After success, run
+BUILD_INSTALLER.cmd and install the new Setup. This is not a prebuilt EXE.
+All previous native theme/login, camera, AO and creator changes are included.
+
+THEME CARDS
+Studio now shows eleven clickable miniature UI previews instead of the style
+dropdown. The active theme has a colored border and a Selected label. Cards
+support keyboard focus/activation. They are basic illustrative examples, not
+live screenshots; your accent choice can alter the final colors. All existing
+palette/custom color, opacity, motion, dock, sound and chat settings remain.
+
+NEW INVENTORY
+Collection's card-based frontend and duplicate indexing engine have been
+replaced. Inventory now has a large folder-first workspace, quick locations
+on the left and a built-in usage guide. Both normal Inventory and Aurexa/Home
+entry points use this interface. Existing creator folders remain unchanged.
+- All folders returns to the tree and clears filters.
+- Clothing, Objects, Textures, Animations, Places and Trash open the actual
+  system folders. These are locations, not automatic item classifications.
+- Recent, Wearing and Favorites use the native tabs (where enabled in settings).
+- Search supports the native name/creator/description/UUID options.
+- New creates folders/items. Sort offers native ordering and view options.
+- Folder view switches between the tree and one folder at a time. Native
+  list/thumbnail views remain available; thumbnails are not live mesh renders.
+- Right-click retains native Add/Wear/Attach, rename, copy/paste, share,
+  properties, delete/restore and item-specific actions, subject to permissions.
+- Native multi-selection, keyboard shortcuts, drag/drop, previews and Marketplace
+  Received items are retained. Outfits & wearing opens appearance tools.
+- Creator Workspace can still capture selected inventory references.
+- Existing items/folders are not moved, renamed, deleted or auto-worn by upgrading.
+
+PERFORMANCE
+The removed Collection implementation no longer scans a second all-items index,
+loads its categorization metadata, or rebuilds a card pool. Native rows build
+incrementally, hidden tabs initialize on demand, and active-panel discovery no
+longer creates an extra hidden inventory window. Network fetch/asset download
+speed is unchanged. Large inventories still need time to fetch and build rows;
+no measured speedup is claimed without a live Windows inventory benchmark.
+
+MIGRATION
+Old Collection-only category labels, star favorites and auto-sort metadata are
+left untouched on disk, but are not displayed or converted in this replacement.
+Use native folders, Favorites and search instead. Creator Workspace's separate
+named collections are preserved. No old local metadata is deleted.
+
+VALIDATION / LIMITS
+Changed C++ units passed Linux syntax checks. Responsive window bounds, theme
+cards/resources and native control retention were checked. Full source upgrade,
+repeat application, source hashes, ZIP integrity and installer UI copy were
+checked. Windows linking, live rendering, keyboard/drag behavior and large
+inventory timings still require testing in the built viewer before distribution.

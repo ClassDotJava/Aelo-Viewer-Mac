@@ -1,0 +1,83 @@
+name: Build Aurexa for macOS
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Compiler jobs (use 1 if memory runs out)
+        type: choice
+        options: ['2', '1']
+        default: '2'
+      runner:
+        description: Mac runner (Intel has more memory; both build a universal app)
+        type: choice
+        options: ['macos-15-intel', 'macos-15']
+        default: 'macos-15-intel'
+      mode:
+        description: Build the DMG or check configuration first
+        type: choice
+        options: ['build', 'configure-only']
+        default: 'build'
+permissions:
+  contents: read
+concurrency:
+  group: aurexa-macos-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  macos:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env:
+      AUTOBUILD_BUILD_ID: ${{ github.run_id }}
+      AUTOBUILD_GITHUB_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Validate complete source kit
+        shell: bash
+        run: python -u build_macos.py --validate-kit 2>&1 | tee aurexa-macos-preflight.log
+      - name: Check Mac toolchain and free space
+        shell: bash
+        run: |
+          python -u build_macos.py --check-only 2>&1 | tee -a aurexa-macos-preflight.log
+          df -h .
+      - name: Test Mac build orchestration
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p test_macos_build.py -v
+          python -m unittest discover -s tests -p test_shop_mac_065.py -v
+          python -m unittest discover -s tests -p test_macos_setup_083.py -v
+      - name: Build universal app and test DMG
+        shell: bash
+        env:
+          AUREXA_BUILD_JOBS: ${{ inputs.jobs }}
+          AUREXA_BUILD_MODE: ${{ inputs.mode }}
+        run: |
+          args=(--jobs "$AUREXA_BUILD_JOBS")
+          if [[ "$AUREXA_BUILD_MODE" == configure-only ]]; then args+=(--configure-only); fi
+          bash BUILD_MACOS.command "${args[@]}"
+      - name: Upload Mac test build and matching source
+        if: inputs.mode == 'build'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aurexa-macOS-test-build
+          path: dist/**
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aurexa-macOS-build-log
+          path: |
+            aurexa-macos-build.log
+            aurexa-macos-preflight.log
+            build-work-macos/viewer/build-darwin-universal/CMakeFiles/CMakeConfigureLog.yaml
+            build-work-macos/viewer/build-darwin-universal/aurexa-macos-build.json
+          if-no-files-found: warn
+          retention-days: 7

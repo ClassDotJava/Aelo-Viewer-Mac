@@ -1,0 +1,49 @@
+AUREXA 0.17 — HELLO KITTY / Y2K REDESIGN
+
+INSTALL
+Close Aurexa. Merge ALL ZIP contents into your existing kit. Keep build-work
+and START_AUREXA.cmd. Run BUILD_AUREXA.cmd once, wait for BUILD COMPLETE, then
+use START_AUREXA.cmd normally. This is a source/build update, not a prebuilt EXE.
+
+CHOOSE A STYLE
+Me > Aurexa Studio > Surface style > Hello Kitty or Y2K.
+If one is already selected, its new look loads after the updated viewer starts.
+
+HELLO KITTY
+Light pink and white panels, dark plum text, cat-head shaped action buttons with
+ears, bows, whiskers and a tiny fixed-size yellow nose. Hover uses pale pink;
+selected controls use a deeper pink. Checkbox toggles use bows. Dock icons use
+full white cat faces with recognizable tool badges so different actions remain
+identifiable. Existing tooltip labels still explain each action.
+
+Y2K
+Dark cut-corner panels, silver reflective button edges, dark control centers,
+cyan and magenta details, metallic circular dock icons and capsule switches.
+It has a different material and silhouette from the Hello Kitty theme.
+
+CONTROLS
+Dock hiding, edge reveal, magnification, interface scaling and dock/icon sizing
+remain in Studio > Dock & layout. Keyboard focus, selected states, tooltips,
+click sounds and native click targets remain available. Custom accents affect
+focus/category colors; face and chrome artwork retains its authored colors.
+Shared native windows and inventory inherit the theme. Web pages, creator-owned
+world HUDs and the approved login artwork remain separate. Specialized layouts
+and native rectangular click targets are retained behind decorative silhouettes.
+
+PREVIEW
+THEME_ARTWORK_PREVIEW.png shows actual delivered textures at representative UI
+sizes, including normal/hover/selected controls and functional dock badges.
+It is an asset proof, not a screenshot of a running Second Life viewer.
+
+SOURCE
+Shared routing: source/indra/llui/llaurexaglass.h, llbutton.cpp, lltoolbar.cpp.
+Light ink/selection: llaurexatheme.cpp and llfolderviewitem.cpp.
+Artwork: source/indra/newview/tools/generate_aurexa_playful.py; textures/aurexa.
+Native generators use Pillow and registered nine-slice assets. No extra blur
+passes, animated backgrounds, new external downloads or renderer changes.
+
+VALIDATION
+C++ syntax and theme asset checks passed. The package is checked against clean
+and supported older source trees. Windows compilation and a live SL session are
+still needed. Verify both themes, highlighted inventory rows and toolbar actions
+at your preferred scale after building.

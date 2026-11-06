@@ -1,0 +1,30 @@
+Aurexa 0.31 Mac build-kit validation
+
+Environment: Linux. No Mac SDK/Xcode runner or Windows compiler was available.
+
+Passed:
+- 15 portable Mac build/package tests with synthetic Mach-O/CLI fixtures:
+  OS preflight rejection, environment isolation, universal-architecture checks,
+  missing components/themes, minimum-OS fallback, external links, signing order,
+  failed-build stamps, incremental rebuild, DMG staging/checksums, notarization
+  acceptance/rejection and publication guards.
+- 12 existing Windows build consistency/guard tests.
+- 5 existing Windows installer/payload tests; exact 6,013 UI assets verified.
+  NSIS compilation was skipped because this environment has no NSIS compiler.
+  No Windows executable or installer was built in this validation.
+- Real native XIB XML: original action/outlet IDs and custom classes retained.
+- ICNS decoding, plist parsing, actual manifest branding helper and CMake
+  branding fragment evaluated for Aurexa and the original viewer channel.
+- Manual-only GitHub workflow YAML parsed and required paths checked.
+- All 35 supported clean/upgrade patch routes applied, then repeated without
+  changes; exact source overlay compared. Custom click WAV preserved and a
+  conflicting source edit rejected without modifying existing build output.
+- Python syntax checks, launcher shell syntax and git whitespace check.
+
+Not performed:
+- A real universal Xcode compilation or native application launch.
+- Actual Apple codesign/hdiutil/notarytool execution (unit tests use fixtures).
+- Intel/Apple Silicon hardware, login, rendering, voice, media or UI smoke tests.
+
+The supplied workflow must complete on a Mac runner, then the acceptance list in
+MACOS_START_HERE.txt must pass before advertising supported macOS releases.

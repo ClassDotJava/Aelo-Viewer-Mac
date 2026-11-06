@@ -1,0 +1,36 @@
+AUREXA 0.67.4 - COMPILE REVIEW AND CUMULATIVE REPAIR
+
+Fixes the reported llpanelprofile.cpp C2664 tooltip error by constructing
+LLStringExplicit explicitly. Both own-profile and other-profile tooltips keep
+their existing text. Includes the earlier three smart-pointer declaration
+fixes and Windows/macOS case-insensitive theme texture filename repair.
+
+INSTALL
+Stop the existing build and close the viewer. Extract this repair into the
+existing Aurexa_Viewer_Native_Alpha_0_1 folder beside build_aurexa.py.
+Replace the included files. KEEP build-work and your downloaded dependencies.
+Run BUILD_AUREXA.cmd again. Only build the installer after the viewer succeeds.
+No shop/backend redeployment is needed.
+
+If a compiler still holds cmake_pch.pch or vc143.pdb after stopping, restart
+Windows before running ONE builder. Do not run overlapping builds.
+
+VALIDATION
+- Exact production profile tooltip compiled against the pinned LLStringExplicit
+  fixture with -Wall -Wextra -Werror. Both tooltip values checked at runtime.
+  Removing the conversion reproduces the original compilation failure.
+- Scanned supplied native sources for literal-only conditional text/tooltip
+  arguments and raw auto-pointer getControl declarations.
+- 53 existing Python regression tests passed, plus 2 new tooltip tests.
+- 19 standalone C++ policy/layout tests compiled with warnings as errors and ran.
+  Fixed misleading indentation in the Collection test itself; behavior unchanged.
+- Existing pose-text and shader uniform narrowing compile tests passed, including
+  negative controls that reject their original broken expressions.
+- Reviewed added native floater declarations for the previously reported missing
+  override pattern. The live-preview clear() override remains present.
+- Guarded update, repeat application, checksums and conflicting-edit rejection.
+
+This is a SOURCE repair. A complete native Windows/macOS viewer build and
+in-world testing were NOT performed here. These checks cannot guarantee that
+there are no additional integration or platform-specific compiler errors.
+If another occurs, send the complete build output, including the FIRST error.

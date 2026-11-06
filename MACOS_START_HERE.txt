@@ -1,0 +1,21 @@
+AELO / AUREXA 0.83 - MAC BUILD
+
+Read MAC_BUILD_0_83.md for current instructions.
+From Windows: run PREPARE_MAC_REPOSITORY.cmd and publish the generated folder
+through GitHub Desktop. Put its contents at the repository root, including .github.
+
+GitHub: Actions > Build Aurexa for macOS > Run workflow.
+Use runner macos-15-intel, jobs 2, mode build.
+The output is universal: Apple Silicon (arm64) AND Intel (x86_64).
+Download Aurexa-macOS-test-build after success and extract the DMG.
+
+On Mac: full Xcode 26.3+ and Python 3.12 recommended.
+  bash BUILD_MACOS.command --check-only
+  bash BUILD_MACOS.command --jobs 2
+
+Includes current themes, shape import, chat, shoe contact, Nearby zoom and
+environment switching changes. GitHub produces an ad-hoc signed test build.
+Public releases use Developer ID signing and Apple notarization.
+
+Setup and fresh source preparation were checked on Windows here.
+A native Mac compile and testing on both Mac architectures are still needed.

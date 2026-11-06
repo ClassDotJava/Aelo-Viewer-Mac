@@ -1,0 +1,28 @@
+AUREXA 0.30 VALIDATION - 2026-10-23
+
+PASS native C++20 syntax checks for llbutton.cpp, lltoolbar.cpp,
+lllineeditor.cpp, llfolderviewitem.cpp, llaurexatheme.cpp, lltoolbarview.cpp,
+llpanellogin.cpp and llaurexaworkspace.cpp, using actual repository headers.
+PASS 5 workspace tests: complete unique command coverage in both layouts;
+production layout offsets and compact Home bounds/separation; production
+layout-switch control flow, custom layouts restored and failed-save handling;
+production preference snapshot/restore; all 26 new textures registered;
+production text ink contrast at least 4.5:1 on sampled new surfaces, including
+translucent fill composited over black.
+PASS 4 existing UI spacing tests, including native drawing branch harness.
+PASS existing White Matte contrast regression test.
+PASS dock motion/visibility/reduced-motion/target separation harness.
+PASS 80 responsive Collection layout states.
+PASS 12 build guard tests.
+PASS 5 installer tests: actual NSIS compilation with the current UI payload
+and fixture executables; exact asset checks including both theme toolbar XMLs.
+PASS 36 clean/repeated/historical/custom-audio/conflicting-edit migration cases.
+PASS patch checksums, exact source overlay copies, XML and Python syntax,
+and git diff whitespace validation for this update.
+
+LIMITATIONS
+Tests run on Linux. The Windows viewer executable was not built or run here.
+Installer tests use fixture EXEs and are not distributable viewer builds.
+No native Windows GUI screenshot, installation, login or visual acceptance
+check was possible here. Check both themes on Windows at your preferred UI
+scale after running BUILD_INSTALLER.cmd and installing the resulting Setup.

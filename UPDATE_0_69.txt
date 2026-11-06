@@ -1,0 +1,66 @@
+AUREXA 0.69 — PREMIUM REFINEMENT & CHAT EFFECTS
+
+INSTALL
+Close the viewer and every builder first. Back up your project folder, then
+extract this complete kit over Aurexa_Viewer_Native_Alpha_0_1, replacing kit files.
+Keep build-work. Run BUILD_AUREXA.cmd once. For macOS use the updated repository
+preparation script and your build workflow. Build the installer AFTER the viewer
+build succeeds. An installer-only rebuild cannot apply these C++ changes.
+
+THEME REPAIR
+All eight premium themes have rebuilt control surfaces with correct nine-slice
+attributes. The old underscore attributes could stretch entire rounded borders.
+Window corners and thin borders now retain their intended size. This is not a
+blur filter. Text remains native text, and effect artwork uses transparent assets.
+Theme-specific corner artwork, side illustrations, hover/selected edge sweeps,
+and small button motifs replace the oversized texture outlines.
+Existing theme and chat-pack ownership is preserved. No repurchase is required.
+
+CHAT PACKS IN THE DECORATION SHOP
+Select a Chat appearance pack, then click Preview message. It plays a sample
+without buying or equipping anything. The sample uses the same bubble, ornament
+and text-color renderer as live chat. Select another item to dismiss the sample.
+Buy/equip through the existing shop controls. Already owned packs use these
+updated effects automatically when equipped and enabled.
+
+Crimson Court: rose-petal drift, gilded edges and warm text shimmer.
+Gothic Eclipse: crescent motion, celestial ornament and silver-violet shimmer.
+Lofi Afterhours: floating notes, warm text glow and a slow amber sweep.
+Sakura Daydream: falling blossoms, floral ornament and rosy text shimmer.
+Velvet Senpai: floating hearts, ribbon-like ornament and blush shimmer.
+Static Hearts: electric fragments, stepped movement and an acid-green sweep.
+Seaside Reverie: rising bubbles, water-colored shimmer and wave-like drift.
+Mecha Pulse: circuit fragments, stepped scanning movement and a cyan scan.
+
+The larger illustrations stay in a reserved message gutter rather than covering
+letters. Your own new messages animate briefly, then settle. Other messages keep
+quieter decoration. Object/system messages do not get your animated text effect.
+These are local Nearby/Conversations presentation effects, not animations sent
+to other viewers or new overhead-avatar effects.
+
+READABILITY
+Pack text now bypasses the HUD's general recoloring. That rule was turning dark
+text pale when a light chat pack was used with a dark viewer theme.
+
+CONTROLS
+Experience > Animate my chat text: chat motion on/off.
+Experience > Chat effect strength: intensity from 0 to 1.
+Experience > Animate premium buttons: button accent motion on/off.
+Reduce interface motion overrides both animated presentations.
+
+RAILWAY
+Deploy the accompanying Decoration-Shop folder for the updated chat descriptions.
+Keep the existing database/volume and all environment variables and secrets.
+No new kiosk or vendor script is required. Existing grants, gifts, purchase
+receipts, and ownership behavior are unchanged. The shop update alone does not
+update viewer graphics; the viewer must also be rebuilt.
+
+VALIDATION AND LIMITS
+60 portable source/asset tests and 105 shop backend tests passed. The guarded
+0.68 upgrade, already-current no-op, and conflicting-edit preservation passed.
+All XML parses; source hashes and case-safe paths were checked. Nine-slice assets
+were rendered at control sizes for visual review; see PREMIUM_ASSET_CHECK.png.
+The older case-collision recovery payload is preserved separately for upgrades.
+This environment cannot run a complete Windows/macOS viewer build or an in-world
+UI test. Test the built viewer before distributing it. The approved concept is
+art direction, not a claim that a generated image is an actual viewer screenshot.

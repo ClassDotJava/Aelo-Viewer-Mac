@@ -1,0 +1,12 @@
+Aurexa 0.34 validation
+
+Three changed C++ files passed Linux native syntax checking.
+Four actual shader uniform float calls passed strict narrowing checks; removing casts fails.
+Actual GLSL compile/link/render tests passed on Mesa for both starburst and diamond modes.
+Diamond tests: compact footprint, colored tips, dense-glint headroom limits, alpha and disabled identity.
+6 upgrade scenarios passed: clean, 0.32, 0.33, 0.33.1, custom click sound, conflicting source preservation.
+Successful routes were applied twice to check safe repeat runs.
+12 build guard tests passed. Source overlay hashes, XML and matte asset opacity verified.
+Sparkle panel rectangles checked for bounds and overlap.
+
+No full Windows MSVC build or live Second Life test was available.

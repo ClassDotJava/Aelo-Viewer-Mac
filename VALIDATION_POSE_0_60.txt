@@ -1,0 +1,11 @@
+Aurexa 0.59.1 Pose Text Build Repair source already prepared.
+Aurexa 0.60 Pose Studio Controls source prepared.
+Aurexa 0.60 Pose Studio Controls source already prepared.
+Actual pose engine passed isolated lifecycle, target isolation, live animation restoration, undo/redo, saved-pose validation, mirror, target switching and skeleton-change tests. Viewer types/math stubbed.
+PASS: queued/new movement blocked, flight state retained, release restores input, RLV retained; ring direction/seam/fine mode/translation/target-change cancellation.
+PASS: original const-char* conversion fails; all four repaired-source text calls compile, and Move/Rotate/empty-selection labels pass.
+PASS: 0.59.1 upgrade, repeated no-op and all prepared-source hashes.
+PASS: XML parse, literal control bindings, all control bounds and no overlapping rectangles.
+No full Windows build or native in-world UI run was available.
+
+Build guard suite: 12 tests passed.

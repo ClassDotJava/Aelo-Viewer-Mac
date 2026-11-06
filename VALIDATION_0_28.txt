@@ -1,0 +1,34 @@
+AUREXA 0.28 VALIDATION - 2026-10-23
+
+PASS: Complete staged UI was compared byte-for-byte against source: 5,985
+artwork/layout/font files in the Linux test checkout. The native Windows build
+also includes its downloaded package fonts in this verification.
+PASS: Same-length corruption of dock glyphs, login art, login layouts, the
+beginner-guide layout and the Gothic font was rejected before packaging.
+PASS: 5 installer tests, including real NSIS 3.09 compilation with the full skin
+payload and with fixture executables. Archive CRC and post-extraction file
+checks were included. Test executables were temporary fixtures, not viewers.
+PASS: 6 PowerShell 7.4.6 repair tests on Linux fixtures: missing/damaged artwork,
+repeat repair, damaged repair download, unsupported texture map, linked/blocked
+paths and rollback after injected copy failure. Custom sound/settings preserved.
+PASS: Repair map compatibility verified against released 0.25, 0.26, 0.27 trees.
+PASS: 4 beginner-guide policy/binding tests and 12 build-guard tests.
+PASS: 34 migration cases: clean source and all 31 prior release trees, repeat
+application, custom-click preservation, refusal of unrelated source conflicts.
+Existing build output was preserved in all migration fixtures.
+PASS: XML, Python syntax, patch hashes, source overlay identity and ZIP CRCs.
+
+NO FULL WINDOWS C++ BUILD, INSTALLATION OR NATIVE VISUAL TEST WAS PERFORMED.
+The repair uses Windows PowerShell 5.1-compatible syntax; Windows 5.1 itself
+was not available. Linux PowerShell tests use an explicit installation path;
+Windows registry discovery and the folder chooser need a Windows check.
+The reported screenshot is consistent with missing nested artwork; no access
+to the friend's installation/log was available to prove every symptom's cause.
+
+WINDOWS CHECKLIST
+- Build with BUILD_INSTALLER.cmd and install the newly generated Setup.
+- Confirm the release page says source kit 0.28 and no install verification fails.
+- Check login and dock icons in every theme, including Kitty and Y2K.
+- Open Help > Aurexa Beginner Guide, enable tips and try a complete lesson pass.
+- Close viewer; test the optional artwork repair, then relaunch and check icons.
+- Confirm existing settings, custom click sound, chat and avatar actions work.
