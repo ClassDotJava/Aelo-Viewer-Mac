@@ -77,7 +77,7 @@ public:
     void draw() override;
 private:
     void capture();
-    void refresh();
+    void refresh() override;
     void applyLook();
     void applyQuality();
     void restore();

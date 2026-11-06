@@ -10,7 +10,7 @@ public:
  void draw() override;
  void onClose(bool quitting) override;
 private:
- void refresh();
+ void refresh() override;
  void saveFrame();
  void recall();
  void play();

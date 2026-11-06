@@ -14,7 +14,7 @@ public:
 private:
     bool mPremiumGallery=false;
     void selectTheme(const std::string& mode);
-    void refresh();
+    void refresh() override;
 };
 class LLFloaterAurexaDock final : public LLFloater
 {
@@ -32,7 +32,7 @@ public:
     void onOpen(const LLSD& key) override;
     void draw() override;
 private:
-    void refresh();
+    void refresh() override;
     void updateActions();
     void change(int action);
     int targetLocation() const;

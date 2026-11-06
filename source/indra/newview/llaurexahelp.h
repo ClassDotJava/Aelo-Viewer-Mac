@@ -13,7 +13,7 @@ public:
     void draw() override;
     static void updateOnboarding();
 private:
-    void refresh();
+    void refresh() override;
     void openTool();
     S32 mStep = 0;
     bool mWelcome = false;

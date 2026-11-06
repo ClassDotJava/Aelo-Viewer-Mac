@@ -127141,7 +127141,13 @@
     "indra/newview/llpanellogin.h": "71b72db79d5b080c80f89373f20ad21c16e88c9d5e849e15f4fdeb285bef0cd6",
     "indra/newview/llfloatercamera.h": "0e3d8e27d9c21ce4191363e185d0b2e71b3831f9cf6a60586db65fa8ec6d4fb2",
     "indra/newview/llsidepanelinventory.h": "76bd1a02347f38187720e063a1c4d71fd1038d434946858ea5bce54da7659c63",
-    "indra/newview/llaudiosourcevo.h": "f9954579026890e11757f2b4af211c745426cebdf3bfa836ad620866b7f0bedf"
+    "indra/newview/llaudiosourcevo.h": "f9954579026890e11757f2b4af211c745426cebdf3bfa836ad620866b7f0bedf",
+    "indra/newview/llaurexatheme.h": "b0cac68190a81f7129cb6d647d5e1fcfe6c3a7fb11635b023bf621dfd9f136f4",
+    "indra/newview/llaurexahelp.h": "bab0a6f8957a4bfb3d3d49f44a3c323a484849554dc11701281236fbe217aeff",
+    "indra/newview/llaelophotostudio.h": "5b429404ae9c2c71af48c369ab7c7516dd19fa85f157d67e3d41f20a4042bc26",
+    "indra/newview/llaurexaexperience.h": "39dc7a04845e0675012c614138ca2799374794e6b0a27417ed5731e13c3dc083",
+    "indra/newview/llaurexaworkspace.h": "0dc090bab2cd3217138bdbc61d7a77de7f2645f3938e6c9e028c7b994c139e69",
+    "indra/newview/llaurexaao.h": "90566a2a4567a2dd5afa2b88ed594d5c747ed28885d1b53b2ab2bb9641c67821"
   },
   "prepared_083_themes_sha256": {
     ".gitattributes": "cd4008b8124c6615e73f501e52b32cc01cf5b19b3e760608752037e6326bf7c5",
@@ -127193,7 +127199,7 @@
     "indra/newview/lltoolbarview.cpp": "f1baa93c1a397c67c7be733777a9ff358d025892862826f43e58fafc2ed02a01",
     "indra/newview/llpanelnearbymedia.cpp": "ec495277dd20fa3ce1e45036785ed679b39bf9247c16cf4da7a7847a27fa9d01",
     "indra/newview/llpanellogin.h": "0d2e68f816c6fc600b8cb3beba781d0d8c0559827e0eceaa331b710f4cc4f56c",
-    "indra/newview/llaurexahelp.h": "bab0a6f8957a4bfb3d3d49f44a3c323a484849554dc11701281236fbe217aeff",
+    "indra/newview/llaurexahelp.h": "252603b865d3a9e1ba48a4ff332c281ae22196094d05653457b4f6405400c4e6",
     "indra/newview/lldrawpoolalpha.cpp": "94a009f33c59c2724528bbb5151c608cb78725167feb67f9c1f6cd12ea09d819",
     "indra/newview/lltoolbarview.h": "506c5a2d545c4cedc328fe48f11eef6f57770113f1575ed53a209749263a9acc",
     "indra/newview/llchathistory.cpp": "1849f7e431ae5c63f102cd75b87a84d1895730b65a0aad862f7de7ebaf62ad64",
@@ -127203,7 +127209,7 @@
     "indra/newview/llaurexapose.h": "9b11f4f278723b283870304818f291886b1189264741e3c5ad9a930f9ab605f4",
     "indra/newview/llfloateraurexapose.cpp": "f90ef6af722ca2ebcde454cb4466602333abf4679d6567a2ce0797caea6ddde8",
     "indra/newview/llviewerobject.cpp": "e15549dff5346b65cbf0b2da75a5db8c2462e1587290182d0d69ef9439fee7f7",
-    "indra/newview/llaurexaexperience.h": "39dc7a04845e0675012c614138ca2799374794e6b0a27417ed5731e13c3dc083",
+    "indra/newview/llaurexaexperience.h": "5936a520ad22c75c27fba1a9eace2b6370808850630878e3e04941453c760b97",
     "indra/newview/llmaniptranslate.cpp": "c74fd3d02d71df8c310fe2ed817efa60d0be58ff0d1b75a64d2c78c12f9859bd",
     "indra/newview/llaurexacameramotion.h": "d9dc5d1d5dc48e1ec52dcac5e7c69d1ff5c13e62fa6a704038ebb43f9e5bec4c",
     "indra/newview/llaurexaexperiencepolicy.h": "8918ac51acca70111c03add3452ccc00493f4575a489f1c98839ff3a808af576",
@@ -127230,7 +127236,7 @@
     "indra/newview/llchatitemscontainerctrl.cpp": "7680ad97df21a1719dd1a765c67f6dfd69cbb65b18950df3c56b29136470944b",
     "indra/newview/llhudnametag.h": "86e6131032c24272ae863aa004b7e4f02f337991c37433944d9fcaa9ccbe1ca9",
     "indra/newview/llstartup.cpp": "09091f58e864c88c80274260129bd20c5a341fbf75a82cecb04b4cf1714c67e1",
-    "indra/newview/llaurexaworkspace.h": "0dc090bab2cd3217138bdbc61d7a77de7f2645f3938e6c9e028c7b994c139e69",
+    "indra/newview/llaurexaworkspace.h": "d0619789d3ad555937e32057c6d77c1e2fafe2bfc5076672dd709b72a3cc8842",
     "indra/newview/llaurexaobjectpreview.h": "033e4bcfe82833d149b5a1522919bc045c29e5c567745839e13d0fc5fd0cc6f7",
     "indra/newview/llfloaterimnearbychat.cpp": "76f698e68d3bf18ebf4d0c4b5550ae979d930f9507fc41c19ff89d1580c463ee",
     "indra/newview/llaurexaao.cpp": "1a23b0665f4b727ef4b0632f620f1206175808d0fe2f55dfec7aa6b8a243b07c",
@@ -127239,14 +127245,14 @@
     "indra/newview/llaurexaalpha.h": "ba792041a4466a70822602141965c8432a8f24879a6832d420e199a9cdf1b699",
     "indra/newview/llfloaterimnearbychathandler.cpp": "47ca9433c3994f9a75ece0c143ef4490edd22622e132955d8d3d4a10aca12d45",
     "indra/newview/llaurexagem.h": "80bceede43badb8aa886721d04465c8fa8077763c1ba2597cc960fbbf72e78dd",
-    "indra/newview/llaurexatheme.h": "b0cac68190a81f7129cb6d647d5e1fcfe6c3a7fb11635b023bf621dfd9f136f4",
+    "indra/newview/llaurexatheme.h": "51b1ecb72cc564978713ffe965d23aae9affc6b907ab8f85001302db781ca8a9",
     "indra/newview/llaurexachatfont.h": "01bee4929ab76072bbe9aec4b3fcb51622f6f6e8b609d3ecf2e99f834b1805cb",
     "indra/newview/llstatusbar.cpp": "6d64a55bc9e78e4b5fca7fe86013963b3f46702c8e6896d9a311ae2c3d8ff43e",
     "indra/newview/llaurexarlv.cpp": "f1bd0b1cd968fb689f2337e0a71e3d6d9922a8ca301921c905a028cb399dcb8c",
     "indra/newview/llaurexaliveprotocol.h": "7ac667a2eaf1475ca86d3f754d228532e17dfd08ff12323dd6b06a9278f03627",
     "indra/newview/llaurexapose.cpp": "e9bfd85b81a049c297f9eb757ff32b7243b6a61a981dd6e2c9abcf3ddda86fa7",
     "indra/newview/llaurexashop.h": "3aca6a9ae2c8bfe88776128ebfc823426b81a6aaf2442f7d27afaabe4b09bcbe",
-    "indra/newview/llaurexaao.h": "90566a2a4567a2dd5afa2b88ed594d5c747ed28885d1b53b2ab2bb9641c67821",
+    "indra/newview/llaurexaao.h": "59528575ff7b0c3aac08e7d99817be9b7e94ed59c83ca74c691d16ba43f6ce2d",
     "indra/newview/llvoavatar.cpp": "7ccad68b790f4bc596b62ce3faf90221c73764949ce5dce423e91c175435bb8e",
     "indra/newview/llaurexaconversation.h": "1dab63807696ec3f48ea9e7d4b8942d350b8119f729de1d6f9e6aa77c0df989d",
     "indra/newview/Info-SecondLife.plist": "9eaf3ac4ba0b1ab8f69987da356c99c1bb3a52ae259774a3c3a12ca0c4ec0160",
@@ -130111,7 +130117,7 @@
     "indra/newview/skins/default/xui/en/floater_aelo_flycam.xml": "96c9c913fa772bc36c79a4918d62b675b853b2e1e180088921ef04b76f621e93",
     "indra/newview/skins/default/xui/en/floater_aelo_now_playing.xml": "c4bc4a7a047b6c5bbd8f9f4e487a0bd9044beca7aacce9230b031a65b8010233",
     "indra/newview/llaelophotostudio.cpp": "5c7875be47a0030e6578d3e8f0eaa98d4b08aa48f8f5e133407c14f8add24871",
-    "indra/newview/llaelophotostudio.h": "5b429404ae9c2c71af48c369ab7c7516dd19fa85f157d67e3d41f20a4042bc26",
+    "indra/newview/llaelophotostudio.h": "57a2a2de58a6019bfe503b2fa2c4e4ac1cdfeb80b394add7fda24dd7882816ea",
     "indra/newview/llviewerjoystick.cpp": "9047bd32e4c3f5276153ca0d30df6ff4315bee353bc8b72ba119450ceefdd178",
     "indra/newview/skins/default/xui/en/floater_aelo_photo_studio.xml": "e22383c525839512d64f7fb4f66f1b4691cafade470c60c9676d33c715309176",
     "indra/llaudio/llaudioengine.h": "3253331bb03ced093dda4b686980f9ecf47d909a440c156a5521335cfdbc4e0f",
@@ -130406,6 +130412,24 @@
     ],
     "indra/newview/llaudiosourcevo.h": [
       "f9954579026890e11757f2b4af211c745426cebdf3bfa836ad620866b7f0bedf"
+    ],
+    "indra/newview/llaurexatheme.h": [
+      "b0cac68190a81f7129cb6d647d5e1fcfe6c3a7fb11635b023bf621dfd9f136f4"
+    ],
+    "indra/newview/llaurexahelp.h": [
+      "bab0a6f8957a4bfb3d3d49f44a3c323a484849554dc11701281236fbe217aeff"
+    ],
+    "indra/newview/llaelophotostudio.h": [
+      "5b429404ae9c2c71af48c369ab7c7516dd19fa85f157d67e3d41f20a4042bc26"
+    ],
+    "indra/newview/llaurexaexperience.h": [
+      "39dc7a04845e0675012c614138ca2799374794e6b0a27417ed5731e13c3dc083"
+    ],
+    "indra/newview/llaurexaworkspace.h": [
+      "0dc090bab2cd3217138bdbc61d7a77de7f2645f3938e6c9e028c7b994c139e69"
+    ],
+    "indra/newview/llaurexaao.h": [
+      "90566a2a4567a2dd5afa2b88ed594d5c747ed28885d1b53b2ab2bb9641c67821"
     ]
   }
 }

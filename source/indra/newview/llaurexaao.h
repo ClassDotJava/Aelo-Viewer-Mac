@@ -66,7 +66,7 @@ public:
     bool handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType cargo_type,
                           void* cargo_data, EAcceptance* accept, std::string& tooltip) override;
 private:
-    void refresh();
+    void refresh() override;
     std::string selectedState() const;
     U32 mRevision = ~0U;
     bool mBuilt = false;
