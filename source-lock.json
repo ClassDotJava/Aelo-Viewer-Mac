@@ -127147,7 +127147,8 @@
     "indra/newview/llaelophotostudio.h": "5b429404ae9c2c71af48c369ab7c7516dd19fa85f157d67e3d41f20a4042bc26",
     "indra/newview/llaurexaexperience.h": "39dc7a04845e0675012c614138ca2799374794e6b0a27417ed5731e13c3dc083",
     "indra/newview/llaurexaworkspace.h": "0dc090bab2cd3217138bdbc61d7a77de7f2645f3938e6c9e028c7b994c139e69",
-    "indra/newview/llaurexaao.h": "90566a2a4567a2dd5afa2b88ed594d5c747ed28885d1b53b2ab2bb9641c67821"
+    "indra/newview/llaurexaao.h": "90566a2a4567a2dd5afa2b88ed594d5c747ed28885d1b53b2ab2bb9641c67821",
+    "indra/newview/llfloaterimnearbychathandler.cpp": "47ca9433c3994f9a75ece0c143ef4490edd22622e132955d8d3d4a10aca12d45"
   },
   "prepared_083_themes_sha256": {
     ".gitattributes": "cd4008b8124c6615e73f501e52b32cc01cf5b19b3e760608752037e6326bf7c5",
@@ -127243,7 +127244,7 @@
     "indra/newview/llaurexafolders.h": "8d502f6ae198a39e01c528d1222b8446f7c792ceeb9f2102a1bec8a1b0bd1c5b",
     "indra/newview/llviewerfloaterreg.cpp": "6dc06f03d659920c97ad93e635702b1301930990379c2a6610725bfd29e29fdc",
     "indra/newview/llaurexaalpha.h": "ba792041a4466a70822602141965c8432a8f24879a6832d420e199a9cdf1b699",
-    "indra/newview/llfloaterimnearbychathandler.cpp": "47ca9433c3994f9a75ece0c143ef4490edd22622e132955d8d3d4a10aca12d45",
+    "indra/newview/llfloaterimnearbychathandler.cpp": "d040b2d205a55a17a02a517a18ac898c10dab133ef683b6d1570007dec88ca01",
     "indra/newview/llaurexagem.h": "80bceede43badb8aa886721d04465c8fa8077763c1ba2597cc960fbbf72e78dd",
     "indra/newview/llaurexatheme.h": "51b1ecb72cc564978713ffe965d23aae9affc6b907ab8f85001302db781ca8a9",
     "indra/newview/llaurexachatfont.h": "01bee4929ab76072bbe9aec4b3fcb51622f6f6e8b609d3ecf2e99f834b1805cb",
@@ -130430,6 +130431,9 @@
     ],
     "indra/newview/llaurexaao.h": [
       "90566a2a4567a2dd5afa2b88ed594d5c747ed28885d1b53b2ab2bb9641c67821"
+    ],
+    "indra/newview/llfloaterimnearbychathandler.cpp": [
+      "47ca9433c3994f9a75ece0c143ef4490edd22622e132955d8d3d4a10aca12d45"
     ]
   }
 }

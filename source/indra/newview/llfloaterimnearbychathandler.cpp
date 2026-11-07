@@ -179,7 +179,7 @@ public:
     {
     }
 
-    /*virtual*/ void onClose(bool app_quitting);
+    void onClose(bool app_quitting) override;
     // Only nearby chat skips the extra rectangular wrapper shadow.
     void draw() override { LLFloater::draw(); }
 
