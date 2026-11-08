@@ -1558,6 +1558,8 @@ void LLTextBase::draw()
         text_rect.translate(mDocumentView->getRect().mLeft, mDocumentView->getRect().mBottom);
     }
 
+    if (mClip || mScroller) text_rect.intersectWith(getLocalRect());
+
     if (mBGVisible)
     {
         F32 alpha = getCurrentTransparency();
@@ -1592,6 +1594,9 @@ void LLTextBase::draw()
     if(getName().find("aurexa_pack_text")==0 && AurexaTextFX::settings().kind!=AurexaTextFX::Kind::None){
         effect_clip.mLeft-=6;effect_clip.mRight+=6;effect_clip.mTop+=6;effect_clip.mBottom-=6;
     }
+    // A long unwrapped line can have a document rectangle wider than its
+    // control. Clip to the allocated widget as well as the visible lines.
+    if (should_clip) effect_clip.intersectWith(getLocalRect());
     { LLLocalClipRect clip(effect_clip, should_clip);
 
         // draw document view

@@ -36,6 +36,7 @@ public:
     void onClose(bool app_quitting) override;
     void draw() override;
     void changed(U32 mask) override { mPresetDirty = true; }
+    void cancelPendingPresets() { mPresetRequests.cancel(); mPresetDirty = true; }
 private:
     struct Preset {
         std::string key, label, filename, directory;

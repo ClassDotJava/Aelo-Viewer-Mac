@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <floater legacy_header_height="18" positioning="centered" default_tab_group="1" height="530" layout="topleft" name="Preferences" help_topic="preferences" save_rect="true" single_instance="true" title="Viewer preferences" width="658">
   <button follows="right|bottom" height="23" label="OK" label_selected="OK" layout="topleft" right="-105" name="OK" top="492" width="90" label_shadow="false" draw_focus_border="true">
     <button.commit_callback function="Pref.OK" />
@@ -28,5 +28,7 @@
     <panel class="panel_preference" filename="panel_preferences_uploads.xml" label="Uploads" layout="topleft" help_topic="preferences_uploads_tab" name="uploads" />
     <panel class="panel_preference_controls" filename="panel_preferences_controls.xml" label="Controls" layout="topleft" help_topic="preferences_controls_tab" name="controls" />
     <panel class="panel_preference" filename="panel_preferences_aurexa_region.xml" label="People &amp; Region" layout="topleft" name="aurexa_region" />
+    <panel class="panel_preference" filename="panel_preferences_aurexa_roleplay.xml" label="Roleplay" layout="topleft" name="aurexa_roleplay" />
+    <panel class="panel_preference" filename="panel_preferences_aurexa_shop_account.xml" label="Shop account" layout="topleft" name="aurexa_shop_account" />
   </tab_container>
 </floater>

@@ -2,6 +2,8 @@
 #include "llviewerprecompiledheaders.h"
 #include "lliconctrl.h"
 #include "llaurexaworkspace.h"
+#include "llaelobulkmesh.h"
+#include "lltabcontainer.h"
 #include "llaurexaconversation.h"
 #include "llcheckboxctrl.h"
 #include "llaurexashop.h"
@@ -680,8 +682,8 @@ const CreatorPage creatorPages[] = {
  {"Material Studio", "Select an editable object or faces in the world. Surface controls edit textures, tint, repeats and transparency. PBR editor opens the native permission-aware material editor.", {"Surface controls", "PBR editor", "Lighting presets", "Inspect selection"}},
  {"Precision Build", "Select objects in the world. Use numeric transforms or preview centre alignment / even spacing below. Batch alignment supports editable, movable whole objects in one region; attachments and individual linked parts are excluded.", {"Transform controls", "Grid options", "Preview alignment", "Apply alignment"}},
  {"Outfit Workshop", "Use Wearing to inspect attachments and clothing layers, add or remove items, and save outfits. Right-click items for Add or Wear; drag them between folders to organize.", {"Outfits & wearing", "Open inventory", "Animation override", "Capture inventory"}},
- {"Product Photo Studio", "Set a camera bookmark, choose lighting, then open Snapshot to select resolution and save a photo. Camera bookmarks are location-specific. This does not create a backdrop object.", {"Snapshot", "Lighting presets", "Camera controls", "Graphics & exposure"}},
- {"Pose & Camera Studio", "Name a bookmark below. Save records camera position, focus and field of view. Recall works within 256 metres of its focus; motion and bone/object tracking remain in Camera motion.", {"Save camera", "Recall camera", "Delete camera", "Motion & tracking"}},
+ {"Camera & Photo Studio", "Camera Mode brings framing, posing, focus, grids, lighting, effects and PNG exports into one studio. Camera scenes stay local to their original region.", {"Snapshot", "Lighting presets", "Camera controls", "Graphics & exposure"}},
+ {"Camera Bookmarks", "Name a bookmark below. Save records camera position, focus and field of view. Recall works within 256 metres of its focus; motion and bone/object tracking remain in Camera motion.", {"Save camera", "Recall camera", "Delete camera", "Motion & tracking"}},
  {"Packaging Assistant", "Select a product folder or items in Aelo Inventory, then Capture inventory. Audit checks direct folder contents only. Missing instructions, landmark and image are suggestions, not mandatory requirements.", {"Capture inventory", "Audit package", "Open selected", "Open packer"}},
  {"Permission Inspector", "Capture inventory to inspect current and next-owner permissions. An object's internal contents may further restrict it. These checks never change permissions or certify a product for sale.", {"Capture inventory", "Audit permissions", "Inspect world", "Open selected"}},
  {"Batch Rename", "Capture up to 100 inventory items. Pattern supports {name} and {n}, for example Aelo Ring - {n}. Preview locks the target IDs and old names; Apply rechecks eligibility and skips anything changed meanwhile.", {"Capture inventory", "Preview names", "Apply preview", "Open inventory"}},
@@ -723,7 +725,7 @@ const std::array<const char*,4> creatorActionHelp[] = {
  {{"Read your product inventory selection.", "Review direct contents and missing extras.", "Inspect the selected rezzed product.", "Open photo resolution and save options."}},
  {{"Compare your product under different skies.", "Adjust exposure and the graphics look.", "Edit materials on permitted object faces.", "Save and recall nearby camera views."}}
 };
-const char* creatorWindows[] = {"aurexa_inventory", "appearance", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics"};
+const char* creatorWindows[] = {"aurexa_inventory", "appearance", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics", "aelo_photo_studio", "aelo_bulk_mesh"};
 std::string permissionText(U32 mask) {
  return std::string(mask & PERM_COPY ? "Copy " : "No-copy ") + (mask & PERM_MODIFY ? "Modify " : "No-modify ") + (mask & PERM_TRANSFER ? "Transfer" : "No-transfer");
 }
@@ -738,6 +740,9 @@ std::string creatorName(LLFloater* f) {
 
 bool LLFloaterAurexaCreator::postBuild()
 {
+ getChild<LLTabContainer>("creator_tabs")->setCommitCallback([this](LLUICtrl*,const LLSD&){if(getChild<LLTabContainer>("creator_tabs")->getCurrentPanelIndex()==1)AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));});
+ getChild<LLButton>("upload_bulk_mesh")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloBulkMesh::open();});
+
  getChild<LLButton>("all_tools")->setClickedCallback([this](LLUICtrl*,const LLSD&){gallery();});
  getChild<LLLineEditor>("tool_search")->setKeystrokeCallback([this](LLLineEditor*,void*){gallery();},nullptr);
  getChild<LLComboBox>("tool_category")->setValue(LLSD("all"));getChild<LLComboBox>("tool_category")->setCommitCallback([this](LLUICtrl*,const LLSD&){gallery();});
@@ -758,8 +763,9 @@ void LLFloaterAurexaCreator::onOpen(const LLSD& key)
 {
  LLFloater::onOpen(key);
  if(mAccount!=gAgent.getID()) {mItems.clear();mRename.clear();mLayoutBefore=LLSD();mAccount=gAgent.getID();listItems(mItems);}
+ if(gViewerWindow)reshape(llmin(980,llmax(600,gViewerWindow->getWindowWidthScaled()-24)),llmin(780,llmax(420,gViewerWindow->getWindowHeightScaled()-48)));
  if(gFloaterView) gFloaterView->adjustToFitScreen(this,false);
- gallery();
+ gallery();if(key.asString()=="mesh"){getChild<LLTabContainer>("creator_tabs")->selectTab(1);AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));}
 }
 void LLFloaterAurexaCreator::report(const std::string& text) { getChild<LLTextEditor>("report")->setText(text); }
 void LLFloaterAurexaCreator::gallery(){
@@ -774,6 +780,8 @@ void LLFloaterAurexaCreator::gallery(){
 }
 void LLFloaterAurexaCreator::page(S32 index)
 {
+ if(index==4){setVisible(false);LLFloaterReg::showInstance("aelo_photo_studio",LLSD("camera"));return;}
+
  getChild<LLView>("creator_gallery")->setVisible(false);getChild<LLView>("creator_detail")->setVisible(true);
  mPage=llclamp(index,0,13); const auto& p=creatorPages[mPage];
  getChild<LLTextBox>("heading")->setText(std::string(p.title));
@@ -793,7 +801,7 @@ void LLFloaterAurexaCreator::page(S32 index)
  getChild<LLButton>("action_3")->setEnabled(mPage!=2 || mAlignment.isArray());
  getChild<LLView>("alignment")->setVisible(mPage==2);
  getChild<LLView>("photo_guides")->setVisible(mPage==4);
- for(const char* n:{"upload_image","upload_model","upload_sound","upload_animation"})getChild<LLView>(n)->setVisible(mPage==11);
+ for(const char* n:{"upload_image","upload_model","upload_bulk_mesh","upload_sound","upload_animation"})getChild<LLView>(n)->setVisible(mPage==11);
  const bool named=mPage==0||mPage==5||mPage==9;
  for(const char* n:{"project_name","name_label","saved_names"})getChild<LLView>(n)->setVisible(named);
  getChild<LLView>("pattern")->setVisible(mPage==8);getChild<LLView>("pattern_label")->setVisible(mPage==8);
@@ -950,7 +958,7 @@ void LLFloaterAurexaCreator::layout(S32 operation)
  LLSD positions=layouts[name];
  if(positions.isUndefined()) {
     std::vector<std::string> windows;
-    if(name=="Building")windows={"build","aurexa_inventory"};else if(name=="Outfits")windows={"appearance","aurexa_inventory"};else if(name=="Photography")windows={"camera","aurexa_environment","snapshot"};else{report("No layout saved with that name.");return;}
+    if(name=="Building")windows={"build","aurexa_inventory"};else if(name=="Outfits")windows={"appearance","aurexa_inventory"};else if(name=="Photography")windows={"aelo_photo_studio"};else{report("No layout saved with that name.");return;}
     const S32 width=gFloaterView?gFloaterView->getRect().getWidth():1280;
     const S32 height=gFloaterView?gFloaterView->getRect().getHeight():720;
     for(size_t i=0;i<windows.size();++i){auto* f=LLFloaterReg::getInstance(windows[i]);if(!f)continue;positions[windows[i]]["left"]=i==1?llmax(16,width-f->getRect().getWidth()-16):16;positions[windows[i]]["bottom"]=name=="Photography"&&i==0?80:llmax(80,height-f->getRect().getHeight()-32);positions[windows[i]]["visible"]=true;}
@@ -969,7 +977,7 @@ void LLFloaterAurexaCreator::action(S32 n)
  case 1:if(n==0)creatorBuild("Texture");else if(n==1)material();else if(n==2)show("aurexa_environment");else inspectWorld();break;
  case 2:if(n==0)creatorBuild("Object");else if(n==1)show("build_options");else alignObjects(n==3);break;
  case 3:if(n==0)show("appearance");else if(n==1)show("aurexa_inventory");else if(n==2)show("aurexa_ao");else captureInventory();break;
- case 4:show(n==0?"snapshot":n==1?"aurexa_environment":n==2?"camera":"aurexa_graphics");break;
+ case 4:LLFloaterReg::showInstance("aelo_photo_studio",LLSD(n==0?"camera":n==1?"lighting":n==2?"effects":"output"));break;
  case 5:if(n<3)camera(n);else show("aurexa_camera_motion");break;
  case 6:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)openItem();else show("aurexa_packer");break;
  case 7:if(n==0)captureInventory();else if(n==1)inspectInventory(false);else if(n==2)inspectWorld();else openItem();break;

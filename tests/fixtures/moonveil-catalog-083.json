@@ -1,0 +1,128 @@
+[
+  {
+    "id": "moonveil_banner",
+    "name": "Moonveil Banner",
+    "kind": "banner",
+    "price": 150,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic"
+  },
+  {
+    "id": "moonveil_border",
+    "name": "Moonveil Border",
+    "kind": "border",
+    "price": 100,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic"
+  },
+  {
+    "id": "moonveil_card",
+    "name": "Moonveil Card Background",
+    "kind": "card",
+    "price": 200,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic"
+  },
+  {
+    "id": "moonveil_frame",
+    "name": "Moonveil Card Frame",
+    "kind": "frame",
+    "price": 125,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic"
+  },
+  {
+    "id": "moonveil_nametag",
+    "name": "Moonveil Name Tag",
+    "kind": "nametag",
+    "price": 125,
+    "theme": "gothic",
+    "collection": "moonveil",
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Text and interface remain clear; no native backing under shop name tags."
+  },
+  {
+    "id": "moonveil_font_effect",
+    "name": "Moonveil Font Effect",
+    "kind": "font_effect",
+    "price": 100,
+    "component": true,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic"
+  },
+  {
+    "id": "moonveil_bundle",
+    "name": "Moonveil Decoration Bundle",
+    "kind": "bundle",
+    "price": 550,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic",
+    "components": {
+      "banner": "moonveil_banner",
+      "border": "moonveil_border",
+      "card": "moonveil_card",
+      "frame": "moonveil_frame",
+      "nametag": "moonveil_nametag",
+      "font_effect": "moonveil_font_effect"
+    }
+  },
+  {
+    "id": "moonveil_chat",
+    "name": "Moonveil Chat Pack",
+    "kind": "chat",
+    "price": 250,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "collection": "moonveil",
+    "theme": "gothic",
+    "effects": [
+      "Themed message box",
+      "Decorated border",
+      "Chat-pack animations"
+    ]
+  },
+  {
+    "id": "moonveil_theme",
+    "name": "Moonveil Premium Theme",
+    "kind": "theme",
+    "price": 700,
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Complete native windows, orbit dock, controls, login and bundled sounds.",
+    "collection": "moonveil",
+    "theme": "gothic"
+  },
+  {
+    "id": "moonveil_text_effect",
+    "name": "Crescent Ink Text Effect",
+    "kind": "text_effect",
+    "price": 250,
+    "collection": "moonveil",
+    "theme": "gothic",
+    "description": "Moonveil: black graphite gradients, white moonlight, silver crescent arcs and drifting bats. Original matched artwork; reduced motion supported. Equip this slot independently or mix it with your other owned decorations.",
+    "effects": [
+      "Silver-white and charcoal letter ink",
+      "Subtle crescent aura",
+      "Independent text slot",
+      "Reduced motion supported"
+    ]
+  },
+  {
+    "id": "moonveil_stickers",
+    "name": "Moonveil sticker pack",
+    "kind": "sticker",
+    "theme": "gothic",
+    "collection": "moonveil",
+    "description": "Three matching Moonveil profile stickers. Animated, with a reduced-motion poster frame. Place, resize, rotate and layer them in Decorate.",
+    "price": 150,
+    "frames": 8,
+    "fps": 8,
+    "variants": 3,
+    "atlas_cols": 4,
+    "atlas_rows": 6,
+    "native_sticker": true,
+    "premium": true
+  }
+]

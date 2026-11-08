@@ -880,7 +880,7 @@ void LLToolBar::draw()
         const auto geometry = AurexaDock::geometry(S32(size), magnify && mButtonType == BTNTYPE_ICONS_ONLY, F32(peak));
         const std::string premium=AurexaGlass::artStyle();
         if(mDockArtStyle!=premium){mDockArtStyle=premium;mNeedsLayout=true;}
-        const S32 extra_gap=AeloCoastal::supported(premium)?6:premium=="seaside_reverie"?6:premium=="sakura_daydream"?4:premium=="velvet_senpai"?3:premium=="gothic_eclipse"?2:0;
+        const S32 extra_gap=premium=="moonveil"?8:AeloCoastal::supported(premium)?6:premium=="seaside_reverie"?6:premium=="sakura_daydream"?4:premium=="velvet_senpai"?3:premium=="gothic_eclipse"?2:0;
         const S32 next_size = geometry.size, gap = geometry.gap+extra_gap, pad = geometry.padding;
         if (next_size != mDockSize || mPadBetween != gap || mPadLeft != pad)
         {
@@ -1182,6 +1182,11 @@ void LLToolBarButton::draw()
     }
     // Let native code clear a notification on press/focus before drawing its badge.
     LLButton::draw();
+    if(getName()=="aurexa_shop"){
+        static LLUICachedControl<bool> web("AurexaShopWebEnabled",true),connected("AurexaShopConnected",false);
+        if(web&&!connected)if(auto dot=LLUI::getUIImage("AurexaNotificationDot"))dot->draw(LLRect(getRect().getWidth()-13,getRect().getHeight()-1,getRect().getWidth()-1,getRect().getHeight()-13),LLColor4(.85f,.94f,.72f,getDrawContext().mAlpha));
+    }
+
     if(mDockStyle && !AurexaGlass::artStyle().empty() && getEnabled()) {
         static LLUICachedControl<bool> motion("AurexaPremiumMotion",true);
         static LLUICachedControl<bool> reduced("AurexaReducedMotion",false);

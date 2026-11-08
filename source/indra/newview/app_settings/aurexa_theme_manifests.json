@@ -1,0 +1,1739 @@
+{
+  "schema_version": 1,
+  "themes": {
+    "crimson_court": {
+      "schema_version": 1,
+      "id": "crimson_court",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.9,
+          0.72,
+          0.53,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.9,
+          0.344,
+          0.354,
+          1
+        ],
+        "food": [
+          0.852,
+          0.656,
+          0.306,
+          1
+        ],
+        "hygiene": [
+          0.412,
+          0.696,
+          0.802,
+          1
+        ],
+        "sanity": [
+          0.692,
+          0.584,
+          0.834,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_crimson_court_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_crimson_court.wav",
+          "uuid": "304b0962-9de3-5905-ba9a-3e74447597fa",
+          "gain": 0.15
+        },
+        "palette": [
+          0.9,
+          0.72,
+          0.53,
+          1
+        ]
+      }
+    },
+    "gothic_eclipse": {
+      "schema_version": 1,
+      "id": "gothic_eclipse",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.75,
+          0.7,
+          0.94,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "AurexaGothic",
+        "health": [
+          0.87,
+          0.34,
+          0.436,
+          1
+        ],
+        "food": [
+          0.822,
+          0.652,
+          0.388,
+          1
+        ],
+        "hygiene": [
+          0.382,
+          0.692,
+          0.884,
+          1
+        ],
+        "sanity": [
+          0.662,
+          0.58,
+          0.916,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_gothic_eclipse_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_gothic_eclipse.wav",
+          "uuid": "3cde0a41-3972-5266-b55a-3f40d5a79cce",
+          "gain": 0.15
+        },
+        "palette": [
+          0.75,
+          0.7,
+          0.94,
+          1
+        ]
+      }
+    },
+    "lofi_afterhours": {
+      "schema_version": 1,
+      "id": "lofi_afterhours",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.9,
+          0.72,
+          0.52,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "AurexaCafe",
+        "health": [
+          0.9,
+          0.344,
+          0.352,
+          1
+        ],
+        "food": [
+          0.852,
+          0.656,
+          0.304,
+          1
+        ],
+        "hygiene": [
+          0.412,
+          0.696,
+          0.8,
+          1
+        ],
+        "sanity": [
+          0.692,
+          0.584,
+          0.832,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "particles",
+        "poster": "AurexaLogin70_lofi_afterhours_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_lofi_afterhours.wav",
+          "uuid": "569c9297-b93d-52d3-93eb-d02762ae4b69",
+          "gain": 0.15
+        },
+        "palette": [
+          0.9,
+          0.72,
+          0.52,
+          1
+        ]
+      }
+    },
+    "sakura_daydream": {
+      "schema_version": 1,
+      "id": "sakura_daydream",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.65,
+          0.31,
+          0.47,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.85,
+          0.262,
+          0.342,
+          1
+        ],
+        "food": [
+          0.802,
+          0.574,
+          0.294,
+          1
+        ],
+        "hygiene": [
+          0.362,
+          0.614,
+          0.79,
+          1
+        ],
+        "sanity": [
+          0.642,
+          0.502,
+          0.822,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_sakura_daydream_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_sakura_daydream.wav",
+          "uuid": "aef4b131-0748-5374-8bc3-ce3460d06258",
+          "gain": 0.15
+        },
+        "palette": [
+          0.65,
+          0.31,
+          0.47,
+          1
+        ]
+      }
+    },
+    "velvet_senpai": {
+      "schema_version": 1,
+      "id": "velvet_senpai",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          1,
+          0.68,
+          0.81,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.92,
+          0.336,
+          0.41,
+          1
+        ],
+        "food": [
+          0.872,
+          0.648,
+          0.362,
+          1
+        ],
+        "hygiene": [
+          0.432,
+          0.688,
+          0.858,
+          1
+        ],
+        "sanity": [
+          0.712,
+          0.576,
+          0.89,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_velvet_senpai_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_velvet_senpai.wav",
+          "uuid": "6713a43c-4fdd-51c5-a156-1d01bfbd7610",
+          "gain": 0.15
+        },
+        "palette": [
+          1,
+          0.68,
+          0.81,
+          1
+        ]
+      }
+    },
+    "static_hearts": {
+      "schema_version": 1,
+      "id": "static_hearts",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.76,
+          0.91,
+          0.52,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.872,
+          0.382,
+          0.352,
+          1
+        ],
+        "food": [
+          0.824,
+          0.694,
+          0.304,
+          1
+        ],
+        "hygiene": [
+          0.384,
+          0.734,
+          0.8,
+          1
+        ],
+        "sanity": [
+          0.664,
+          0.622,
+          0.832,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "particles",
+        "poster": "AurexaLogin70_static_hearts_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_static_hearts.wav",
+          "uuid": "eb850137-28e0-53d5-b87c-c036abc5910f",
+          "gain": 0.15
+        },
+        "palette": [
+          0.76,
+          0.91,
+          0.52,
+          1
+        ]
+      }
+    },
+    "seaside_reverie": {
+      "schema_version": 1,
+      "id": "seaside_reverie",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.22,
+          0.49,
+          0.54,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.764,
+          0.298,
+          0.356,
+          1
+        ],
+        "food": [
+          0.716,
+          0.61,
+          0.308,
+          1
+        ],
+        "hygiene": [
+          0.276,
+          0.65,
+          0.804,
+          1
+        ],
+        "sanity": [
+          0.556,
+          0.538,
+          0.836,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_seaside_reverie_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_seaside_reverie.wav",
+          "uuid": "7dc29ccb-b2da-500b-85e1-0c2077aba9c4",
+          "gain": 0.15
+        },
+        "palette": [
+          0.22,
+          0.49,
+          0.54,
+          1
+        ]
+      }
+    },
+    "mecha_pulse": {
+      "schema_version": 1,
+      "id": "mecha_pulse",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.42,
+          0.9,
+          0.87,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.804,
+          0.38,
+          0.422,
+          1
+        ],
+        "food": [
+          0.756,
+          0.692,
+          0.374,
+          1
+        ],
+        "hygiene": [
+          0.316,
+          0.732,
+          0.87,
+          1
+        ],
+        "sanity": [
+          0.596,
+          0.62,
+          0.902,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_mecha_pulse_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_mecha_pulse.wav",
+          "uuid": "f649e35d-4dcf-5765-ae13-27efc3da7890",
+          "gain": 0.15
+        },
+        "palette": [
+          0.42,
+          0.9,
+          0.87,
+          1
+        ]
+      }
+    },
+    "cozy_breeze": {
+      "schema_version": 1,
+      "id": "cozy_breeze",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.28,
+          0.62,
+          0.72,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.776,
+          0.324,
+          0.392,
+          1
+        ],
+        "food": [
+          0.728,
+          0.636,
+          0.344,
+          1
+        ],
+        "hygiene": [
+          0.288,
+          0.676,
+          0.84,
+          1
+        ],
+        "sanity": [
+          0.568,
+          0.564,
+          0.872,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "particles",
+        "poster": "AurexaLogin70_cozy_breeze_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_cozy_breeze.wav",
+          "uuid": "46bb55f7-656a-565b-a1d0-7b552815db48",
+          "gain": 0.15
+        },
+        "palette": [
+          0.28,
+          0.62,
+          0.72,
+          1
+        ]
+      }
+    },
+    "dreem": {
+      "schema_version": 1,
+      "id": "dreem",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.66,
+          0.68,
+          0.93,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.852,
+          0.336,
+          0.434,
+          1
+        ],
+        "food": [
+          0.804,
+          0.648,
+          0.386,
+          1
+        ],
+        "hygiene": [
+          0.364,
+          0.688,
+          0.882,
+          1
+        ],
+        "sanity": [
+          0.644,
+          0.576,
+          0.914,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_dreem_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_dreem.wav",
+          "uuid": "41072c74-72b8-5f89-83d5-d28fe874cd71",
+          "gain": 0.15
+        },
+        "palette": [
+          0.66,
+          0.68,
+          0.93,
+          1
+        ]
+      }
+    },
+    "moonveil": {
+      "schema_version": 1,
+      "id": "moonveil",
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.88,
+          0.88,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.896,
+          0.376,
+          0.424,
+          1
+        ],
+        "food": [
+          0.848,
+          0.688,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.408,
+          0.728,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.688,
+          0.616,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_moonveil_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_moonveil.wav",
+          "uuid": "25449102-f345-5c5c-938e-c934d2fc7736",
+          "gain": 0.15
+        },
+        "palette": [
+          0.88,
+          0.88,
+          0.88,
+          1
+        ]
+      }
+    },
+    "dashboard": {
+      "schema_version": 1,
+      "id": "dashboard",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "white_matte": {
+      "schema_version": 1,
+      "id": "white_matte",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "modern": {
+      "schema_version": 1,
+      "id": "modern",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "glass": {
+      "schema_version": 1,
+      "id": "glass",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "kitty": {
+      "schema_version": 1,
+      "id": "kitty",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "kuromi": {
+      "schema_version": 1,
+      "id": "kuromi",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "y2k": {
+      "schema_version": 1,
+      "id": "y2k",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "chrome_hearts": {
+      "schema_version": 1,
+      "id": "chrome_hearts",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "sims": {
+      "schema_version": 1,
+      "id": "sims",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "macos": {
+      "schema_version": 1,
+      "id": "macos",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "lofi": {
+      "schema_version": 1,
+      "id": "lofi",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "AurexaCafe",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "windows11": {
+      "schema_version": 1,
+      "id": "windows11",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "pupcore": {
+      "schema_version": 1,
+      "id": "pupcore",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "cutecore": {
+      "schema_version": 1,
+      "id": "cutecore",
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    }
+  }
+}

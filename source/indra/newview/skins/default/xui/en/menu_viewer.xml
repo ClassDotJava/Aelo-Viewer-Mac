@@ -1,10 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
 <menu_bar bg_visible="false" follows="left|top|right" name="Main Menu">
   <menu create_jump_keys="true" label="Me" name="Me" tear_off="true">
     <menu_item_call label="RLV (experimental)…" name="AurexaRLV">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" />
-    </menu_item_call>
-    <menu_item_call label="Photo Studio…" name="AeloPhotoStudio">
-      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_photo_studio" />
     </menu_item_call>
     <menu_item_call name="AurexaShapeImport" label="Import shape XML...">
       <menu_item_call.on_click function="Floater.Toggle" parameter="aurexa_shape_import" />
@@ -35,6 +33,9 @@
     </menu_item_call>
     <menu_item_call label="Creator Workspace…" name="AurexaCreator">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_creator" />
+    </menu_item_call>
+    <menu_item_call name="AeloBulkMesh" label="Bulk mesh in Creator Workspace…">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_bulk_mesh" />
     </menu_item_call>
     <menu_item_call label="Aelo Home" name="Aelo Home">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_home" />
@@ -72,7 +73,7 @@
     <menu_item_call label="Experiences..." name="Experiences">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="experiences" />
     </menu_item_call>
-    <menu_item_call label="Camera Controls..." name="Camera Controls" shortcut="control|K">
+    <menu_item_call label="Camera Controls…" name="Camera Controls" shortcut="control|K">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="camera" />
     </menu_item_call>
     <menu_item_call label="Notifications..." name="Notifications" shortcut="alt|shift|N">
@@ -337,8 +338,8 @@
       <menu_item_call.on_enable function="World.EnableSetHomeLocation" />
     </menu_item_call>
     <menu_item_separator />
-    <menu_item_call label="Snapshot" name="Take Snapshot" shortcut="control|shift|S">
-      <menu_item_call.on_click function="Floater.Show" parameter="snapshot" />
+    <menu_item_call label="Snapshot / Photo Studio…" name="Take Snapshot" shortcut="control|shift|S">
+      <menu_item_call.on_click function="Floater.Show" parameter="aelo_photo_studio" />
     </menu_item_call>
     <menu_item_call label="360 snapshot" name="Capture 360">
       <menu_item_call.on_click function="Floater.Show" parameter="360capture" />
@@ -466,6 +467,20 @@
     <menu_item_check label="Mute/unmute sound" name="toggle_sound" shortcut="control|alt|shift|M">
       <menu_item_check.on_click function="World.ToggleMasterAudio" />
       <menu_item_check.on_check function="World.IsMasterAudioMuted" />
+    </menu_item_check>
+    <menu_item_check name="AurexaRoleplayToggle" label="Roleplay Mode">
+      <menu_item_check.on_click function="AurexaRP.Toggle" />
+      <menu_item_check.on_check function="AurexaRP.Enabled" />
+    </menu_item_check>
+    <menu_item_call name="AeloWatchTogether" label="Watch Together…">
+      <menu_item_call.on_click function="Floater.Show" parameter="aelo_watch_together" />
+    </menu_item_call>
+    <menu_item_call name="AurexaRoleplaySettings" label="Roleplay settings…">
+      <menu_item_call.on_click function="Floater.Show" parameter="aurexa_roleplay" />
+    </menu_item_call>
+    <menu_item_check name="AurexaShowOnly" label="Transparency · Show only" shortcut="control|alt|Y" use_mac_ctrl="true">
+      <menu_item_check.on_click function="AurexaVisibility.Toggle" />
+      <menu_item_check.on_check function="AurexaVisibility.Active" />
     </menu_item_check>
   </menu>
   <menu create_jump_keys="true" label="Build" name="BuildTools" tear_off="true" visible="true">

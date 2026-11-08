@@ -6,7 +6,7 @@
 #include <array>
 namespace AurexaLayout
 {
-inline bool independent(const std::string& style) { return style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore"; }
+inline bool independent(const std::string& style) { return style == "roleplay_survival" || style == "moonveil" || style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore"; }
 inline std::string toolbarFile(const std::string& style)
 {
     return independent(style) ? "toolbars-aurexa-" + style + ".xml" : "toolbars.xml";
@@ -18,6 +18,11 @@ inline Offset offset(const std::string& style, int side, int width, int height,
                      int left, int bottom, int panel_width, int panel_height)
 {
     Offset result;
+    if (style == "moonveil")
+    {
+        if (side == 0) result.y = std::max(0, height - panel_height - 28) - bottom;
+        return result;
+    }
     if (style == "lofi")
     {
         if (side == 2) result.x = std::max(0, std::min(20, width - panel_width)) - left;

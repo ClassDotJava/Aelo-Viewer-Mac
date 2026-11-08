@@ -10,7 +10,7 @@ class AtelierChecks(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);(p/'stub.h').write_text(STUB)
    for name in ['llui.h','lluiimage.h','llrender2dutils.h']:(p/name).write_text('#include "stub.h"\n')
-   shutil.copyfile(R/'source/indra/llui/llaurexamacos.h',p/'llaurexamacos.h');shutil.copyfile(R/'source/indra/llui/llaurexaatelier.h',p/'llaurexaatelier.h')
+   shutil.copyfile(R/'source/indra/llui/llaurexamacos.h',p/'llaurexamacos.h');shutil.copyfile(R/'source/indra/llui/llaurexaatelier.h',p/'llaurexaatelier.h');shutil.copyfile(R/'source/indra/llui/llaelomoonveil.h',p/'llaelomoonveil.h');shutil.copyfile(R/'source/indra/llui/llaurexarpstyle.h',p/'llaurexarpstyle.h');shutil.copyfile(R/'source/indra/llui/llaelocoastal.h',p/'llaelocoastal.h');shutil.copyfile(R/'source/indra/llui/llaurexamacos.h',p/'llaurexamacos.h')
    (p/'test.cpp').write_text('''#include "llaurexaatelier.h"
 #include <cassert>
 int main(){using namespace AurexaAtelier;

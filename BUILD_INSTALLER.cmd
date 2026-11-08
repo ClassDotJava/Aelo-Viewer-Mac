@@ -6,7 +6,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-py -3 build_aurexa.py --installer
+py -3 build_aurexa.py --installer %*
 if errorlevel 1 (
   echo.
   echo Installer build stopped. Copy the error above so we can fix it.

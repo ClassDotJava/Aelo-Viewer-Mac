@@ -1,6 +1,7 @@
 /** Native guided onboarding. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexahelp.h"
+#include "llaurexaonboarding.h"
 #include "llaurexaguidepolicy.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
@@ -22,23 +23,7 @@
 #include "llweb.h"
 #include <cmath>
 
-void LLFloaterAurexaHelp::updateOnboarding()
-{
-    const auto state = LLStartUp::getStartupState();
-    if (state == STATE_LOGIN_WAIT && !gSavedSettings.getBOOL("AurexaWelcomeSeen"))
-    {
-        LLSD key; key["welcome"] = true;
-        if (LLFloaterReg::showInstance("aurexa_help", key))
-            gSavedSettings.setBOOL("AurexaWelcomeSeen", true);
-    }
-    if (state == STATE_STARTED && gSavedSettings.getBOOL("AurexaTourPending") &&
-        isAgentAvatarValid() && gAgentAvatarp->isFullyLoaded() && gViewerWindow &&
-        (!gViewerWindow->getProgressView() || !gViewerWindow->getProgressView()->getVisible()))
-    {
-        if (LLFloaterReg::showInstance("aurexa_help"))
-            gSavedSettings.setBOOL("AurexaTourPending", false);
-    }
-}
+void LLFloaterAurexaHelp::updateOnboarding(){AurexaOnboarding::update();}
 
 bool LLFloaterAurexaHelp::postBuild()
 {

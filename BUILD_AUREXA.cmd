@@ -6,7 +6,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-py -3 build_aurexa.py
+py -3 build_aurexa.py %*
 if errorlevel 1 (
   echo.
   echo Build stopped. Copy the error above so we can fix it.

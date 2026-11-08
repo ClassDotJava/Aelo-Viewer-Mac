@@ -4,7 +4,7 @@ import argparse, shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 EXCLUDED={'.git','__pycache__','node_modules','.DS_Store'}
-TREES=('tests','.github','blender_addon','repair-assets')
+TREES=('tests','.github','blender_addon','repair-assets','NameTag-Art-Repair-0.83')
 SUFFIXES={'.py','.cmd','.command','.patch','.txt','.md'}
 def prepare(root,destination):
     root=root.resolve();destination=destination.resolve()

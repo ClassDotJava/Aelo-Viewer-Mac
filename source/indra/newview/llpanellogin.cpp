@@ -28,6 +28,8 @@
 #include "llaurexaglass.h"
 #include "llimagepng.h"
 #include "llaurexaloginbackground.h"
+#include "llaurexaloginanimation.h"
+#include "workqueue.h"
 #include "llviewertexture.h"
 #include "llviewermenufile.h"
 #include "llfilepicker.h"
@@ -1545,11 +1547,7 @@ void removeManagedLoginBackground(const std::string& path)
     if(base.size()==53 && base.rfind("aurexa-login-",0)==0 && LLUUID::validate(base.substr(13,36)) &&
        gDirUtilp->getExtension(path)=="png" && path==gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,base)) LLFile::remove(path);
 }
-void saveLoginBackgroundSettings()
-{
-    const auto path=gSavedSettings.getString("ClientSettingsFile");
-    if(!path.empty()) gSavedSettings.saveToFile(path,true);
-}
+
 }
 
 void LLPanelLogin::draw()
@@ -1589,22 +1587,27 @@ void LLPanelLogin::draw()
     LLLocalClipRect clip(getLocalRect());
     const F32 w = (F32)getRect().getWidth(), h = (F32)getRect().getHeight();
     gl_rect_2d(0, (S32)h, (S32)w, 0, AurexaGlass::sims() ? LLColor4(.77f,.88f,.92f,1.f) : AurexaGlass::macOS() ? LLColor4(.10f,.14f,.25f,1.f) : gothic ? LLColor4(.018f,.018f,.022f,1.f) : LLColor4(.025f, .035f, .065f, 1.f));
-    static LLCachedControl<bool> animate(gSavedSettings, "AurexaLoginAnimate", true);
-    static LLCachedControl<bool> reduced(gSavedSettings, "AurexaReducedMotion", false);
-    const F32 phase = animate && !reduced ?
-        (F32)std::fmod(LLFrameTimer::getElapsedSeconds(), 120.0) * F_TWO_PI / 120.f : 0.f;
+    AurexaLoginAnimation::update();
+    const bool motion=AurexaLoginAnimation::enabled();
+    const F32 phase=AurexaLoginAnimation::time()*F_TWO_PI/120.f;
     const std::string background=gSavedSettings.getString("AurexaLoginBackgroundFile");
     if(background!=mBackgroundPath)
     {
-        mBackgroundPath=background; mCustomBackground=nullptr;
-        if(!background.empty()) if(auto raw=readLoginBackground(background))
-        {
-            mBackgroundAspect=static_cast<F32>(raw->getWidth())/static_cast<F32>(raw->getHeight());
-            raw->biasedScaleToPowerOfTwo(2048);
-            mCustomBackground=LLViewerTextureManager::getLocalTexture(raw.get(),false);
+        auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+        if(main&&worker){
+            const auto handle=getHandle();
+            mCustomBackground=nullptr;
+            if(main->postTo(worker,[background](){
+                auto raw=readLoginBackground(background);F32 aspect=1.f;
+                if(raw){aspect=F32(raw->getWidth())/F32(raw->getHeight());raw->biasedScaleToPowerOfTwo(2048);}
+                return std::make_pair(raw,aspect);
+            },[handle,background](const std::pair<LLPointer<LLImageRaw>,F32>& result){
+                auto* self=dynamic_cast<LLPanelLogin*>(handle.get());
+                if(!self||self->mBackgroundPath!=background||gSavedSettings.getString("AurexaLoginBackgroundFile")!=background)return;
+                if(result.first){self->mBackgroundAspect=result.second;self->mCustomBackground=LLViewerTextureManager::getLocalTexture(result.first.get(),false);}
+                self->getChild<LLButton>("login_background")->setToolTip(std::string(!background.empty()&&!self->mCustomBackground?"Image unavailable. Choose another image or restore the theme background.":"Choose your own login background"));
+            }))mBackgroundPath=background;
         }
-        getChild<LLButton>("login_background")->setToolTip(std::string(
-            !background.empty() && !mCustomBackground ? "Image unavailable. Theme background restored; choose another image here." : "Choose your own login background"));
     }
     if(mCustomBackground && w>0.f && h>0.f)
     {
@@ -1613,7 +1616,7 @@ void LLPanelLogin::draw()
         gl_draw_scaled_image(frame.x,frame.y,frame.width,frame.height,mCustomBackground,LLColor4::white);
         gl_rect_2d(0,static_cast<S32>(h),static_cast<S32>(w),0,LLColor4(0.f,0.f,0.f,llclamp(gSavedSettings.getF32("AurexaLoginBackgroundDim"),0.f,.8f)));
     }
-    else
+    else if(!AurexaLoginAnimation::draw(getLocalRect()))
     {
         if (auto backdrop = AurexaGlass::loginImage("Backdrop"))
         {
@@ -1622,10 +1625,10 @@ void LLPanelLogin::draw()
         }
         const auto coastal=AurexaGlass::premiumStyle();
         if(AeloCoastal::supported(coastal))
-            AeloCoastal::login(coastal,getLocalRect(),F32(std::fmod(LLFrameTimer::getElapsedSeconds(),120.0)),
-                animate && !reduced && gSavedSettings.getBOOL("AurexaPremiumMotion"),1.f);
+            AeloCoastal::login(coastal,getLocalRect(),AurexaLoginAnimation::time(),
+                motion,1.f);
         // A single cached ambient-light quad; no video, decoding or blur passes.
-        if (animate && !reduced) if (auto glow=LLUI::getUIImage("AurexaLoginGlow"))
+        if (motion) if (auto glow=LLUI::getUIImage("AurexaLoginGlow"))
         {
             const F32 x=w*(.72f+.06f*std::sin(phase));
             const F32 y=h*(.60f+.04f*std::cos(phase));
@@ -1633,11 +1636,15 @@ void LLPanelLogin::draw()
                 static_cast<S32>(w*.6f),static_cast<S32>(h*.8f),LLColor4(1.f,.92f,.82f,.08f));
         }
     }
-    if(!mCustomBackground && animate && !reduced && gSavedSettings.getBOOL("AurexaPremiumMotion") && !AurexaGlass::premiumStyle().empty()) {
-        const F32 age=F32(std::fmod(LLFrameTimer::getElapsedSeconds(),5.8));
+    if(!mCustomBackground && motion && !AurexaGlass::premiumStyle().empty()) {
+        const F32 age=F32(std::fmod(AurexaLoginAnimation::time(),5.8));
         AurexaPremium::ornament(AurexaGlass::premiumStyle(),LLRect(24,S32(h)-30,S32(w*.43f),48),age,.55f,true);
     }
+    auto* animatedLogo=findChild<LLIconCtrl>("login_person");
+    const LLRect logoRect=animatedLogo?animatedLogo->getRect():LLRect();
+    if(animatedLogo)animatedLogo->setRect(AurexaLoginAnimation::logo(logoRect));
     LLPanel::draw();
+    if(animatedLogo)animatedLogo->setRect(logoRect);
     // Draw only the illustrated perimeter; fields, branding and hit targets stay native.
     if(!AurexaGlass::artStyle().empty()) {
         for(const char* name:{"login_card_surface","news_surface"}) {
@@ -1645,8 +1652,8 @@ void LLPanelLogin::draw()
                 if(card->getVisible()) {
                     LLRect bounds;card->localRectToOtherView(card->getLocalRect(),&bounds,this);
                     AurexaAtelier::draw(AurexaGlass::artStyle(),"Frame",bounds,getDrawContext().mAlpha);
-                    AurexaPremium::frame(AurexaGlass::artStyle(),bounds,F32(LLFrameTimer::getElapsedSeconds()),
-                        animate&&!reduced&&gSavedSettings.getBOOL("AurexaPremiumMotion"),getDrawContext().mAlpha,false,false);
+                    AurexaPremium::frame(AurexaGlass::artStyle(),bounds,AurexaLoginAnimation::time(),
+                        motion,getDrawContext().mAlpha,false,false);
                 }
             }
         }
@@ -1672,29 +1679,35 @@ bool LLFloaterAurexaLoginBackground::postBuild()
         LLFilePickerReplyThread::startPicker([handle,generation](const std::vector<std::string>& files, LLFilePicker::ELoadFilter, LLFilePicker::ESaveFilter) {
             auto* self=dynamic_cast<LLFloaterAurexaLoginBackground*>(handle.get());
             if(!self || generation!=self->mPickerGeneration || files.empty()) return;
-            auto* status=self->getChild<LLTextBox>("status");
-            auto raw=readLoginBackground(files.front());
-            if(!raw) {status->setText(std::string("Could not open image. Choose PNG or JPG, up to 32 MB and 16 megapixels (maximum side 8192 px). Your previous background is unchanged."));return;}
-            const F32 downscale=llmin(1.f,2048.f/static_cast<F32>(llmax(raw->getWidth(),raw->getHeight())));
-            if(downscale<1.f && !raw->scale(llmax(1,ll_round(raw->getWidth()*downscale)),llmax(1,ll_round(raw->getHeight()*downscale)))) {
-                status->setText(std::string("Could not resize the image. Your previous background is unchanged."));return;
-            }
-            // Normalize into our settings directory, not the installed application.
-            const std::string target=gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,"aurexa-login-"+LLUUID::generateNewID().asString()+".png");
-            LLPointer<LLImagePNG> png=new LLImagePNG;
-            if(!png->encode(raw,0.f) || !png->save(target)) {
-                LLFile::remove(target);status->setText(std::string("Could not save the background. Check available disk space and settings-folder access."));return;
-            }
+            auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+            if(!main||!worker){self->getChild<LLTextBox>("status")->setText(std::string("Image worker is unavailable. Please try again."));return;}
+            self->getChild<LLTextBox>("status")->setText(std::string("Preparing your background…"));
+            const auto input=files.front();
+            const auto target=gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,"aurexa-login-"+LLUUID::generateNewID().asString()+".png");
             const auto old=gSavedSettings.getString("AurexaLoginBackgroundFile");
-            gSavedSettings.setString("AurexaLoginBackgroundFile",target);
-            saveLoginBackgroundSettings();removeManagedLoginBackground(old);
-            status->setText(std::string("Background applied. A local copy is saved, so you can move the original image. It is never uploaded to Second Life."));
+            if(!main->postTo(worker,[input,target](){
+                auto raw=readLoginBackground(input);
+                if(!raw)return std::string("Choose PNG or JPG, up to 32 MB and 16 megapixels (maximum side 8192 px).");
+                const F32 scale=llmin(1.f,2048.f/F32(llmax(raw->getWidth(),raw->getHeight())));
+                if(scale<1.f&&!raw->scale(llmax(1,ll_round(raw->getWidth()*scale)),llmax(1,ll_round(raw->getHeight()*scale))))return std::string("Could not resize the image.");
+                LLPointer<LLImagePNG> png=new LLImagePNG;
+                if(!png->encode(raw,0.f)||!png->save(target)){LLFile::remove(target);return std::string("Could not save the background. Check available disk space.");}
+                return std::string();
+            },[handle,generation,target,old](const std::string& error){
+                auto* current=dynamic_cast<LLFloaterAurexaLoginBackground*>(handle.get());
+                auto worker=LL::WorkQueue::getInstance("General");
+                if(!current||generation!=current->mPickerGeneration){if(worker)worker->post([target](){removeManagedLoginBackground(target);});return;}
+                if(!error.empty()){current->getChild<LLTextBox>("status")->setText(error+" Your previous background is unchanged.");return;}
+                gSavedSettings.setString("AurexaLoginBackgroundFile",target);
+                if(worker)worker->post([old](){removeManagedLoginBackground(old);});
+                current->getChild<LLTextBox>("status")->setText(std::string("Background applied. The local copy is never uploaded to Second Life."));
+            }))self->getChild<LLTextBox>("status")->setText(std::string("Image worker is busy. Please try again."));
         },LLFilePicker::FFLOAD_IMAGE,false);
     });
     getChild<LLButton>("restore")->setClickedCallback([this](LLUICtrl*,const LLSD&) {
         ++mPickerGeneration;
         const auto old=gSavedSettings.getString("AurexaLoginBackgroundFile");
-        gSavedSettings.setString("AurexaLoginBackgroundFile","");saveLoginBackgroundSettings();removeManagedLoginBackground(old);
+        gSavedSettings.setString("AurexaLoginBackgroundFile","");if(auto worker=LL::WorkQueue::getInstance("General"))worker->post([old](){removeManagedLoginBackground(old);});
         getChild<LLTextBox>("status")->setText(std::string("Theme background restored. The Animate background option controls its motion."));
     });
     getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*,const LLSD&) {closeFloater();});
@@ -1702,5 +1715,5 @@ bool LLFloaterAurexaLoginBackground::postBuild()
 }
 void LLFloaterAurexaLoginBackground::onClose(bool app_quitting)
 {
-    ++mPickerGeneration;saveLoginBackgroundSettings();LLFloater::onClose(app_quitting);
+    ++mPickerGeneration;LLFloater::onClose(app_quitting);
 }

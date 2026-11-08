@@ -29,6 +29,68 @@ def compile_run(code):
 
 
 class ContactUI(unittest.TestCase):
+    def test_equipped_nametag_skips_native_plate_even_while_art_loads(self):
+        source=(NV/'llhudnametag.cpp').read_text(encoding='utf-8')
+        start=source.index('    const bool name_avatar=')
+        render=source[start:source.index('    const bool portrait_name=',start)]
+        shop=(NV/'llaurexashop.cpp').read_text(encoding='utf-8')
+        start=shop.index('bool AurexaShop::nameTagEquipped(')
+        equipped=shop[start:shop.index('bool AurexaShop::drawNameTag(',start)]
+        compile_run(r'''
+#include <algorithm>
+#include <cassert>
+#include <string>
+#include <vector>
+using F32=float;
+bool decorations=true,hasTag=true,artReady=true;
+struct LLUUID { bool null=false; bool isNull() const{return null;} };
+struct Item { std::string asString() const{return hasTag?"shop_nametag":"";} };
+struct Profile { Item operator[](const char*) const{return {};} };
+Profile profileItems(const LLUUID&){return {};}
+namespace AurexaShop {
+bool nameTagsEnabled(){return decorations;}
+bool nameTagEquipped(const LLUUID&);
+}
+''' + equipped + r'''
+std::vector<std::string> calls;
+struct LLColor4 { LLColor4 operator%(F32) const{return {};} };
+namespace AurexaChat { LLColor4 floatingInk(LLColor4 c){return c;} }
+struct Accent { LLColor4 get() const{return {};} } accent;
+struct Image {
+ std::string label;
+ void draw3D(int,int,int,int,LLColor4){calls.push_back(label);}
+} badgeImage{"badge"},accentImage{"accent"};
+struct Avatar {
+ bool avatar=true;
+ bool isAvatar() const{return avatar;}
+ LLUUID getID() const{return {};}
+} avatar;
+struct Layout { F32 name_height=40.f,name_width=200.f; } layout;
+Avatar* mSourceObject=&avatar;
+Image* badge=&badgeImage;Image* accent_line=&accentImage;
+int render_position=0,x_pixel_vec=0,y_pixel_vec=0;
+F32 fade=1.f,badge_opacity=.86f;LLColor4 tint;
+F32 llclamp(F32 x,F32 a,F32 b){return std::clamp(x,a,b);}
+F32 llmin(F32 a,F32 b){return std::min(a,b);}
+auto rect=[](F32,F32,F32){return 0;};
+namespace AurexaShop {
+bool drawNameTag(const LLUUID&,int,int,int,int,F32){calls.push_back("shop");return hasTag&&artReady;}
+}
+void render(){calls.clear();
+''' + render + r'''
+}
+int main(){
+ render();assert((calls==std::vector<std::string>{"shop"}));
+ artReady=false;render();assert((calls==std::vector<std::string>{"shop"}));
+ hasTag=false;render();assert((calls==std::vector<std::string>{"badge","accent","shop"}));
+ hasTag=true;decorations=false;render();assert((calls==std::vector<std::string>{"badge","accent","shop"}));
+ decorations=true;avatar.avatar=false;render();assert((calls==std::vector<std::string>{"badge","accent"}));
+ mSourceObject=nullptr;render();assert((calls==std::vector<std::string>{"badge","accent"}));
+ mSourceObject=&avatar;avatar.avatar=true;layout.name_height=0.f;render();assert(calls.empty());
+ assert(!AurexaShop::nameTagEquipped(LLUUID{true}));
+}
+''')
+
     def test_dense_sampling_weights_visibility_and_response(self):
         compile_run(r'''
 #include "llaurexashoecontact.h"
@@ -107,7 +169,7 @@ def sdk_syntax(sources=None,log_name='contact-ui-sdk-syntax.log'):
         if sources is None:sources=(NV/'llaurexashoes.cpp',NV/'llhudnametag.cpp',UI/'lltoolbar.cpp')
         for index,source in enumerate(sources):
             options=['/nologo','/Zs','/Y-','/EHsc','/W3','/WX-','/utf-8','/external:W0',
-                     '/I'+str(UI),'/I'+str(NV),'/I'+str(ROOT/'build-work/viewer/indra/newview'),*selected,str(source)]
+                     '/I'+str(source.parent),'/I'+str(ROOT/'build-work/viewer'/source.relative_to(ROOT/'source').parent),'/I'+str(UI),'/I'+str(ROOT/'source/indra/llrender'),'/I'+str(NV),'/I'+str(ROOT/'build-work/viewer/indra/newview'),*selected,str(source)]
             response=p/f'syntax-{index}.rsp'
             response.write_text(subprocess.list2cmdline(options),encoding='utf-8')
             batch=p/f'syntax-{index}.cmd'

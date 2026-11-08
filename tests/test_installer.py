@@ -60,6 +60,7 @@ class InstallerTests(unittest.TestCase):
             # theme defaults must be present in the installed viewer.
             with m.prefix(src_dst='app_settings'):
                 m.path('*.xml')
+                m.path('aurexa_unpacker.lsl')
                 m.path('shaders')
             for shader in ('aurexaSparkleExtractF.glsl','glowcombineF.glsl'):
                 relative=Path('app_settings/shaders/class1/interface')/shader
@@ -113,12 +114,12 @@ class InstallerTests(unittest.TestCase):
             self.assertNotIn('%%', text)
             self.assertIn('CRCCheck force',text)
             checks=m.aurexa_verify_commands()
-            self.assertIn('FileOpen $0 \"$INSTDIR/test folder/payload.txt\" r',checks)
+            self.assertIn('FileOpen $0 \"$INSTDIR/test folder/payload.txt\" r',checks.replace('\\','/'))
             self.assertIn('StrCmp $1 \"18\" 0 install_failed',checks)
             self.assertLess(text.index('Checking installed Aelo files'),text.index('CreateShortcut'))
             self.assertIn('VIProductVersion "2026.10.4012.21885"', text)
             self.assertIn('AeloViewer_2026_10_0_262952317_x86_64_Setup.exe', text)
-            self.assertIn('File "test folder/payload.txt"', text)
+            self.assertIn('File "test folder/payload.txt"', text.replace('\\','/'))
             deletes = m.nsi_file_commands(False)
             self.assertLess(deletes.index('IfErrors uninstall_failed'), deletes.index('RMDir'))
             self.assertNotIn('RMDir /r', text)
@@ -156,6 +157,12 @@ class InstallerTests(unittest.TestCase):
             (kit/'source-lock.json').write_text(json.dumps({'prepared_083_themes_sha256':{'new.cpp':'fixture'}}),encoding='utf-8')
             (kit/'source/new.cpp.before-backup').write_text('do not export')
             tests=kit/'tests';tests.mkdir();(tests/'test_macos_setup_083.py').write_text('# fixture')
+            (kit/'CAMERA_PHOTO_AND_BULK_MESH_0_83.md').write_text('Camera and mesh guide',encoding='utf-8')
+            shop=kit/'Decoration-Shop';shop.mkdir();(shop/'previews').mkdir()
+            portal=('server.py','marketplace.py','staff_access.py','marketplace.html','marketplace.css','marketplace.js','appearance.css','appearance.js','owner-studio.css','owner-studio.js','vendor.lsl')
+            for name in portal:(shop/name).write_text('# fixture',encoding='utf-8')
+            (shop/'previews/custom_preview.png').write_bytes(b'preview')
+            (shop/'.env').write_text('private secret',encoding='utf-8')
             dest=root/'source.zip';package.export_source(source,kit,dest)
             with zipfile.ZipFile(dest) as z:
                 self.assertEqual(z.read('viewer/new.cpp'),b'overlay source')
@@ -164,6 +171,10 @@ class InstallerTests(unittest.TestCase):
                 self.assertNotIn('viewer/secret.txt',z.namelist())
                 self.assertNotIn('build-kit/source/new.cpp.before-backup',z.namelist())
                 self.assertIn('build-kit/tests/test_macos_setup_083.py',z.namelist())
+                self.assertEqual(z.read('build-kit/CAMERA_PHOTO_AND_BULK_MESH_0_83.md'),b'Camera and mesh guide')
+                for name in portal:self.assertIn('build-kit/Decoration-Shop/'+name,z.namelist())
+                self.assertEqual(z.read('build-kit/Decoration-Shop/previews/custom_preview.png'),b'preview')
+                self.assertNotIn('build-kit/Decoration-Shop/.env',z.namelist())
                 self.assertEqual(len(z.namelist()),len(set(z.namelist())))
                 self.assertIn('build-kit/CAMERA_AND_SPARKLES_0_33.txt',z.namelist())
             (source/'new.cpp').unlink()
@@ -211,6 +222,7 @@ class InstallerTests(unittest.TestCase):
                 if args[0]=='makensis':
                     (cwd/'AeloViewer_2026_10_0_262952317_x86_64_Setup.exe').write_bytes(b'MZ'+b'fixture'*1024)
                 else:failed_compile(args,cwd,env)
+            (kit/'source-lock.json').write_text(json.dumps({'prepared_083_themes_sha256':{}}),encoding='utf-8')
             release=package.build_installer(kit,source,root,'python',{},successful_compile,'makensis')
             for line in (release/'SHA256SUMS.txt').read_text().splitlines():
                 digest,name=line.split('  ')

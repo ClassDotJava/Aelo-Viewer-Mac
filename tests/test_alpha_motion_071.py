@@ -36,7 +36,7 @@ int main(){for(const std::string s:{"crimson_court","gothic_eclipse","lofi_after
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);(p/'stub.h').write_text(stub)
    for n in ['llui.h','lluiimage.h','llrender2dutils.h']:(p/n).write_text('#include "stub.h"\n')
-   shutil.copyfile(R/'llui/llaurexapremium.h',p/'llaurexapremium.h');shutil.copyfile(R/'llui/llaurexaatelier.h',p/'llaurexaatelier.h');(p/'test.cpp').write_text(main)
+   shutil.copyfile(R/'llui/llaurexapremium.h',p/'llaurexapremium.h');shutil.copyfile(R/'llui/llaurexaatelier.h',p/'llaurexaatelier.h');shutil.copyfile(R/'llui/llaelomoonveil.h',p/'llaelomoonveil.h');shutil.copyfile(R/'llui/llaurexarpstyle.h',p/'llaurexarpstyle.h');shutil.copyfile(R/'llui/llaelocoastal.h',p/'llaelocoastal.h');shutil.copyfile(R/'llui/llaurexamacos.h',p/'llaurexamacos.h');(p/'test.cpp').write_text(main)
    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+d,str(p/'test.cpp'),'-o',str(p/'test')],check=True);subprocess.run([str(p/'test')],check=True)
  def test_signed_offline_lease_actual_verifier(self):
   code=(R/'newview/llaurexaalpha.cpp').read_text();unhex=code[code.index('bool unhex('):code.index('void save()')];verify=code[code.index('bool validLease('):code.index('void request(')]

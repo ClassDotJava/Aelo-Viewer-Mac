@@ -17,6 +17,15 @@ on:
         type: choice
         options: ['build', 'configure-only']
         default: 'build'
+      rebuild:
+        description: Incremental build or full repair
+        type: choice
+        options: ['incremental', 'repair']
+        default: 'incremental'
+      compiler_cache:
+        description: Reuse Xcode compilation cache between runs
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -51,15 +60,80 @@ jobs:
           python -m unittest discover -s tests -p test_macos_build.py -v
           python -m unittest discover -s tests -p test_shop_mac_065.py -v
           python -m unittest discover -s tests -p test_macos_setup_083.py -v
+          python -m unittest discover -s tests -p test_camera_mesh_083.py -v
+          python -m unittest discover -s tests -p test_shop_performance_083.py -v
+          python -m unittest discover -s tests -p test_moonveil_snapshot_083.py -v
+          python -m unittest discover -s tests -p test_roleplay_stickers_083.py -v
+          python -m unittest discover -s tests -p test_direct_shop_visibility_083.py -v
+          python -m unittest discover -s tests -p test_shop_website_link_083.py -v
+          python -m unittest discover -s tests -p test_profile_border_083.py -v
+          python -m unittest discover -s tests -p test_shop_buy_recovery_083.py -v
+          python -m unittest discover -s tests -p test_transparent_photo_edges_083.py -v
+          python -m unittest discover -s tests -p test_snapshot_frame_083.py -v
+          python -m unittest discover -s tests -p test_build_guard.py -v
+          python -m unittest discover -s tests -p test_incremental_builds_083.py -v
+          python -m unittest discover -s tests -p "test_redesign_*.py" -v
+      - name: Identify Xcode compiler cache
+        if: inputs.compiler_cache && inputs.mode == 'build'
+        id: compiler_cache_key
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import build_macos
+          environment = dict(os.environ)
+          key = build_macos.compiler_cache_identity(environment)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('key=' + key + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('DEVELOPER_DIR=' + environment['DEVELOPER_DIR'] + '\n')
+          PY
+      - name: Restore Xcode compilation cache
+        if: inputs.compiler_cache && inputs.mode == 'build'
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: build-work-macos/compiler-cache
+          key: aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-
       - name: Build universal app and test DMG
         shell: bash
         env:
           AUREXA_BUILD_JOBS: ${{ inputs.jobs }}
           AUREXA_BUILD_MODE: ${{ inputs.mode }}
+          AUREXA_REBUILD_MODE: ${{ inputs.rebuild }}
+          AUREXA_COMPILER_CACHE: ${{ inputs.compiler_cache }}
         run: |
           args=(--jobs "$AUREXA_BUILD_JOBS")
           if [[ "$AUREXA_BUILD_MODE" == configure-only ]]; then args+=(--configure-only); fi
+          if [[ "$AUREXA_REBUILD_MODE" == repair ]]; then args+=(--clean-rebuild); else args+=(--incremental); fi
+          if [[ "$AUREXA_COMPILER_CACHE" == true && "$AUREXA_BUILD_MODE" == build ]]; then
+            args+=(--compiler-cache-dir "$GITHUB_WORKSPACE/build-work-macos/compiler-cache")
+          fi
           bash BUILD_MACOS.command "${args[@]}"
+      - name: Check compiler cache size
+        if: always() && !cancelled() && inputs.compiler_cache && inputs.mode == 'build'
+        id: compiler_cache_size
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          cache = Path('build-work-macos/compiler-cache')
+          size = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file() and not p.is_symlink())
+          save = cache.is_dir() and 0 < size <= 4 * 1024**3
+          print('Xcode compiler cache:', round(size / 1024**2), 'MiB; save:', save)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('save=' + str(save).lower() + '\n')
+          PY
+      - name: Save Xcode compilation cache
+        if: always() && !cancelled() && steps.compiler_cache_size.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: build-work-macos/compiler-cache
+          key: aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload Mac test build and matching source
         if: inputs.mode == 'build'
         uses: actions/upload-artifact@v7

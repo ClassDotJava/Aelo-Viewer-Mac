@@ -9,10 +9,11 @@ namespace AurexaShaderCache
 // Hash source bytes, not modification time: copied installations may preserve dates.
 template <class Hash> bool appendFacetSources(Hash& hash, const std::string& classPrefix)
 {
-    hash.update(std::string("Aelo facet-program ABI 0.58.1"));
+    hash.update(std::string("Aelo shader-program ABI 0.83 photo alpha"));
     for (const char* suffix : {"1/deferred/aurexaGemF.glsl",
                                "3/deferred/softenLightF.glsl",
-                               "3/deferred/materialF.glsl"})
+                               "3/deferred/materialF.glsl",
+                               "1/deferred/postDeferredTonemap.glsl"})
     {
         hash.update(std::string(suffix));
         llifstream input(classPrefix + suffix, std::ios::in | std::ios::binary);

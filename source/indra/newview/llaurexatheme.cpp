@@ -1,6 +1,8 @@
 /** Aelo appearance preferences. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
+#include "llaurexathemepalette.h"
 #include "llaurexatheme.h"
+#include "llaurexaonboarding.h"
 #include "llaurexashop.h"
 #include "llpanel.h"
 #include "llaurexathemeclicks.h"
@@ -23,6 +25,7 @@
 #include "lliconctrl.h"
 #include <cmath>
 #include <map>
+#include <set>
 namespace
 {
 LLColor4 accent()
@@ -180,6 +183,19 @@ void AurexaTheme::apply()
         colors.setColor("AurexaControl",AurexaPremium::surface(AurexaGlass::premiumStyle(),true));
         colors.setColor("AurexaMuted",white?LLColor4(.25f,.28f,.34f,1.f):LLColor4(.78f,.81f,.86f,1.f));
     }
+    if(AurexaGlass::premiumStyle()=="moonveil") {
+        colors.setColor("AurexaMuted",LLColor4(.68f,.68f,.68f,1.f));
+        colors.setColor("AurexaSelected",LLColor4(.26f,.26f,.26f,1.f));
+        colors.setColor("AurexaSelectedInk",LLColor4(.98f,.98f,.98f,1.f));
+        colors.setColor("AurexaFocus",LLColor4(.80f,.80f,.80f,1.f));
+        colors.setColor("InventoryMouseOverColor",LLColor4(.30f,.30f,.30f,.85f));
+        colors.setColor("InventoryFocusOutlineColor",LLColor4(.80f,.80f,.80f,1.f));
+    }
+    if(AurexaGlass::premiumStyle()=="roleplay_survival") {
+        colors.setColor("AurexaMuted",AurexaRPStyle::mutedColor);
+        colors.setColor("AurexaSelected",AurexaRPStyle::raisedColor);
+        colors.setColor("AurexaSelectedInk",AurexaRPStyle::inkColor);
+    }
     // Remember authored values so switching back restores the existing theme.
     static std::map<std::string, LLColor4> originals;
     for (const char* name : {"ScrollBGStripeColor", "ScrollBgWriteableColor", "ScrollBgReadOnlyColor"})
@@ -187,10 +203,15 @@ void AurexaTheme::apply()
         if (!originals.count(name)) originals[name] = colors.getColor(name).get();
         colors.setColor(name, AurexaGlass::lofi() ? LLColor4(.58f,.41f,.26f,.12f) : white ? LLColor4(.79f,.83f,.87f,.20f) : AurexaGlass::kitty() ? LLColor4(.92f,.62f,.78f,.18f) : glass ? LLColor4(.12f,.15f,.21f,.12f) : originals[name]);
     }
+    // Premium activation/revocation also switches the separately saved dock file.
+    if (gToolBarView) gToolBarView->switchThemeLayout();
+    AurexaThemePalette::refresh();
 }
 
 void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
 {
+        static const std::set<std::string> allowed={"modern","dashboard","white_matte","glass","kitty","kuromi","y2k","chrome_hearts","sims","macos","lofi","windows11","pupcore","cutecore"};
+        if(!allowed.count(mode))return;
         const std::string previous_style = AurexaGlass::decorativeStyle();
         gSavedPerAccountSettings.setBOOL("AurexaUsePremiumTheme",false);gSavedSettings.setString("AurexaActivePremiumTheme","");
         gSavedSettings.setString("AurexaDecorativeTheme", mode == "kitty" || mode == "y2k" || mode == "kuromi" || mode == "chrome_hearts" || mode == "sims" || mode == "macos" || mode == "lofi" || mode == "windows11" || mode == "pupcore" || mode == "cutecore" ? mode : "");
@@ -218,7 +239,7 @@ bool LLFloaterAurexaTheme::postBuild()
     getChild<LLButton>("gallery_standard")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPremiumGallery=false;});
     getChild<LLButton>("gallery_premium")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPremiumGallery=true;AurexaShop::syncThemes();});
     getChild<LLButton>("premium_shop")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_shop");});
-    for(const std::string style:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem"})
+    for(const std::string style:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil"})
         getChild<LLButton>("premium_"+style)->setClickedCallback([style](LLUICtrl*,const LLSD&){AurexaShop::applyTheme(style);});
     for (const std::string mode : {"dashboard", "white_matte", "modern", "glass", "kitty", "kuromi", "y2k", "chrome_hearts", "sims", "macos", "lofi", "windows11", "pupcore", "cutecore"})
         getChild<LLButton>("theme_"+mode)->setClickedCallback([this,mode](LLUICtrl*, const LLSD&) { selectTheme(mode); });
@@ -267,7 +288,7 @@ bool LLFloaterAurexaTheme::postBuild()
         LLFloaterReg::showInstance("aurexa_sounds");
     });
     getChild<LLButton>("beginner_guide")->setClickedCallback([](LLUICtrl*, const LLSD&) {
-        LLFloaterReg::showInstance("aurexa_help");
+        AurexaOnboarding::open(true);
     });
     getChild<LLButton>("dock_settings")->setClickedCallback([](LLUICtrl*, const LLSD&) {
         LLFloaterReg::showInstance("aurexa_dock");
@@ -323,7 +344,7 @@ void LLFloaterAurexaTheme::draw()
     getChild<LLButton>("gallery_standard")->setToggleState(!mPremiumGallery);
     getChild<LLButton>("gallery_premium")->setToggleState(mPremiumGallery);
     getChild<LLTextBox>("premium_status")->setText(AurexaShop::themeStatus());
-    for(const std::string style:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem"}) {
+    for(const std::string style:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil"}) {
         const bool owned=AurexaShop::ownsTheme(style);
         auto* button=getChild<LLButton>("premium_"+style);button->setEnabled(owned);button->setToggleState(style==AurexaGlass::premiumStyle());
         getChild<LLTextBox>("owned_"+style)->setText(std::string(owned?(style==AurexaGlass::premiumStyle()?"Applied":"Owned · click to apply"):"Available in shop"));

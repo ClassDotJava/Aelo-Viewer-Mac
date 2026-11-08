@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaeloflycam.h"
+#include "llaelophotostudio.h"
 #include "llagentcamera.h"
 #include "llaurexaviewcontrols.h"
 
@@ -287,7 +288,7 @@ LLAgentCamera::~LLAgentCamera()
 //-----------------------------------------------------------------------------
 void LLAgentCamera::resetView(bool reset_camera, bool change_camera)
 {
-    if(reset_camera) AeloFlycam::stop();
+    if(reset_camera&&(!AeloPhoto::cameraMode()||AeloFlycam::navigating())) AeloFlycam::stop();
     if ((reset_camera || change_camera) && isAurexaTracking()) stopAurexaTracking();
     if (change_camera) mAurexaMotionValid = false;
     if (gDisconnected)
@@ -2200,7 +2201,7 @@ void LLAgentCamera::setAurexaRoll(F32 degrees)
 
 void LLAgentCamera::resetCamera()
 {
-    AeloFlycam::stop();
+    if(!AeloPhoto::cameraMode()||AeloFlycam::navigating()) AeloFlycam::stop();
     stopAurexaTracking();
     setAurexaRoll(0.f);
     // Remove any pitch from the avatar

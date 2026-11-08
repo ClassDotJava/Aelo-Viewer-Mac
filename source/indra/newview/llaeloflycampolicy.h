@@ -1,7 +1,13 @@
 /** Portable flycam numeric policy. SPDX-License-Identifier: LGPL-2.1-only */
 #pragma once
 #include <cmath>
+#include <string>
 namespace AeloFlycamPolicy {
+struct InputSources {bool keyboard,controller;};
+inline InputSources inputSources(bool navigation,bool focused,const std::string& source){
+ const bool accept=navigation&&focused;
+ return {accept&&source!="controller",accept&&source=="controller"};
+}
 inline float step(float dt){return std::isfinite(dt)?std::fmax(0.f,std::fmin(dt,.1f)):0.f;}
 inline float blend(float dt,float seconds){return seconds<=.001f?1.f:1.f-std::exp(-step(dt)/seconds);}
 inline float axis(float value,float dead){

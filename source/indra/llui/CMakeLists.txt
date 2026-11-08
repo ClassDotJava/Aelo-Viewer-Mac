@@ -125,6 +125,8 @@ set(llui_HEADER_FILES
     llaurexadock.h
     llaurexalayout.h
     llaurexaglass.h
+    llaelomoonveil.h
+    llaurexarpstyle.h
     llaurexapremium.h
     llaurexaatelier.h
     CMakeLists.txt

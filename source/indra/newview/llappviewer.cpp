@@ -25,6 +25,11 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelobulkmesh.h"
+#include "llaurexarp.h"
+#include "llaurexashopaccount.h"
+#include "llaurexashopservice.h"
+#include "llaurexavisibility.h"
 #include "llaurexatools.h"
 #include "llaurexasplash.h"
 
@@ -1711,6 +1716,11 @@ void LLAppViewer::flushLFSIO()
 
 bool LLAppViewer::cleanup()
 {
+    AurexaRP::shutdown();
+    AurexaShopAccount::shutdown();
+    AurexaShopService::shutdown();
+    AurexaVisibility::reset();
+
 #if LL_VELOPACK
     // Apply any pending Velopack update before shutdown
     if (velopack_is_update_pending())
@@ -5262,6 +5272,11 @@ void LLAppViewer::idle()
     AurexaAudio::updateLogin();
     AurexaShop::updateExperience();
     AurexaTools::update();
+    AurexaRP::update();
+    AeloBulkMesh::tick();
+    AurexaShopAccount::update();
+    AurexaShopService::update();
+    AurexaVisibility::update();
     if (LLStartUp::getStartupState() < STATE_STARTED)
     {
         // Skip rest if idle startup returns false (essentially, no world yet)
@@ -5724,6 +5739,11 @@ void LLAppViewer::idleShutdown()
 
 void LLAppViewer::sendLogoutRequest()
 {
+    AurexaRP::shutdown();
+    AurexaShopAccount::shutdown();
+    AurexaShopService::shutdown();
+    AurexaVisibility::reset();
+
     if(!mLogoutRequestSent && gMessageSystem)
     {
         //Set internal status variables and marker files before actually starting the logout process

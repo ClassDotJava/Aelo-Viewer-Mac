@@ -47,6 +47,8 @@ uniform vec4 aurexa_levels; // black, white, gamma, lifted blacks
 uniform vec2 aurexa_lut_params; // blend, animation seed
 uniform sampler2D aurexa_lut;
 uniform vec4 aurexa_grade; // strength, contrast, saturation, warmth
+uniform int aurexa_cutout; // diffuseRect alpha is photo coverage only in this pass
+uniform int aurexa_black_background; // preserve the live isolation backdrop
 vec3 aurexaColorGrade(vec3 color)
 {
     if (aurexa_grade.x <= 0.0) return color;
@@ -93,10 +95,21 @@ void main()
 {
     //this is the one of the rare spots where diffuseRect contains linear color values (not sRGB)
     vec4 diff = texture(diffuseRect, vary_fragcoord);
+    if ((aurexa_cutout != 0 && diff.a <= 0.0) ||
+        (aurexa_black_background != 0 && all(lessThanEqual(abs(diff.rgb), vec3(0.000001))))) {
+        frag_color = vec4(0.0, 0.0, 0.0, diff.a);
+        return;
+    }
     if(aurexa_grade.x>0.0 && aurexa_fx.z>0.0){
         vec2 delta=(vary_fragcoord-.5)*aurexa_fx.z*aurexa_grade.x*.006;
-        diff.r=texture(diffuseRect,clamp(vary_fragcoord+delta,0.0,1.0)).r;
-        diff.b=texture(diffuseRect,clamp(vary_fragcoord-delta,0.0,1.0)).b;
+        vec4 red=texture(diffuseRect,clamp(vary_fragcoord+delta,0.0,1.0));
+        vec4 blue=texture(diffuseRect,clamp(vary_fragcoord-delta,0.0,1.0));
+        // Shift color inside opaque subjects, never across the cutout or hair
+        // coverage edge. Hidden background RGB must not become a colored rim.
+        if(aurexa_cutout == 0 || min(diff.a,min(red.a,blue.a)) >= 0.999){
+            diff.r=red.r;
+            diff.b=blue.b;
+        }
     }
 
 #ifndef NO_POST

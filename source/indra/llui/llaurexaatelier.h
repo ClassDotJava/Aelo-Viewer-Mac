@@ -5,10 +5,12 @@
 #include "llrender2dutils.h"
 #include "llaurexamacos.h"
 #include "llaelocoastal.h"
+#include "llaelomoonveil.h"
+#include "llaurexarpstyle.h"
 #include <string>
 namespace AurexaAtelier {
 inline bool supported(const std::string& s) {
- if(AeloCoastal::supported(s))return true;
+ if(s=="roleplay_survival"||s=="moonveil"||AeloCoastal::supported(s))return true;
  for(const auto* key:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","macos"})if(s==key)return true;
  return false;
 }
@@ -74,6 +76,8 @@ inline void piece(const std::string& s,const std::string& part,S32 index,const L
 }
 inline bool draw(const std::string& s,const std::string& part,const LLRect& rect,F32 alpha) {
  if(!supported(s)||rect.getWidth()<4||rect.getHeight()<4)return false;
+ if(s=="roleplay_survival"){AurexaRPStyle::component(part,rect,alpha);return true;}
+ if(s=="moonveil"){AeloMoonveil::component(part,rect,alpha);return true;}
  if(AeloCoastal::supported(s)){AeloCoastal::component(s,part,rect,alpha);return true;}
  if(s=="macos"){AurexaMacOS::component(part,rect,alpha);return true;}
  if(part=="Tile"){piece(s,part,0,rect,alpha);return true;}
@@ -102,12 +106,14 @@ inline bool draw(const std::string& s,const std::string& part,const LLRect& rect
 }
 inline S32 dockRise(const std::string& s,S32 index,S32 count,S32 size) {
  if(count<3)return 0;
- const S32 peak=s=="gothic_eclipse"?llmin(18,size/3):s=="crimson_court"?llmin(12,size/4):s=="sakura_daydream"?llmin(8,size/6):0;
+ const S32 peak=s=="moonveil"?llmin(6,size/8):s=="gothic_eclipse"?llmin(18,size/3):s=="crimson_court"?llmin(12,size/4):s=="sakura_daydream"?llmin(8,size/6):0;
  const S32 offset=2*index-(count-1);
  const F32 x=F32(offset<0?-offset:offset)/F32(count-1);
  return ll_round(F32(peak)*x*x);
 }
 inline LLColor4 controlInk(const std::string& s) {
+ if(s=="roleplay_survival")return AurexaRPStyle::inkColor;
+ if(s=="moonveil")return AeloMoonveil::ink();
  return AeloCoastal::supported(s)||s=="lofi_afterhours"||s=="sakura_daydream"||s=="seaside_reverie"||s=="macos" ? LLColor4(.08f,.10f,.14f,1.f):LLColor4(.98f,.97f,1.f,1.f);
 }
 }

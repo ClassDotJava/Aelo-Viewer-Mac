@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelophotostudio.h"
 #include "llaurexashop.h"
 #include "llaurexatools.h"
 #include "llaurexasocial.h"
@@ -724,6 +725,7 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     // mVoiceVisualizer is created by the hud effects manager and uses the HUD Effects pipeline
     const bool needsSendToSim = false; // currently, this HUD effect doesn't need to pack and unpack data to do its job
     mVoiceVisualizer = ( LLVoiceVisualizer *)LLHUDManager::getInstance()->createViewerEffect( LLHUDObject::LL_HUD_EFFECT_VOICE_VISUALIZER, needsSendToSim );
+    mVoiceVisualizer->setAvatarID(mID);
 
     LL_DEBUGS("Avatar","Message") << "LLVOAvatar Constructor (0x" << this << ") id:" << mID << LL_ENDL;
     mPelvisp = NULL;
@@ -2083,6 +2085,7 @@ LLViewerObject* LLVOAvatar::lineSegmentIntersectRiggedAttachments(const LLVector
                     ++attachment_iter)
             {
                 LLViewerObject* attached_object = attachment_iter->get();
+                if (AeloPhoto::hideObject(attached_object)) continue;
 
                 if (attached_object->lineSegmentIntersect(start, local_end, face, pick_transparent, pick_rigged, pick_unselectable, face_hit, &local_intersection, tex_coord, normal, tangent))
                 {
@@ -5227,6 +5230,7 @@ bool LLVOAvatar::shouldAlphaMask()
 //-----------------------------------------------------------------------------
 U32 LLVOAvatar::renderSkinned()
 {
+    if(AeloPhoto::hideObject(this))return 0;
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
     U32 num_indices = 0;
@@ -5412,6 +5416,7 @@ U32 LLVOAvatar::renderSkinned()
 
 U32 LLVOAvatar::renderTransparent(bool first_pass)
 {
+    if(AeloPhoto::hideObject(this))return 0;
     U32 num_indices = 0;
     if( isWearingWearableType( LLWearableType::WT_SKIRT ) && (isUIAvatar() || isTextureVisible(TEX_SKIRT_BAKED)) )
     {
@@ -5464,6 +5469,7 @@ U32 LLVOAvatar::renderTransparent(bool first_pass)
 //-----------------------------------------------------------------------------
 U32 LLVOAvatar::renderRigid()
 {
+    if(AeloPhoto::hideObject(this))return 0;
     U32 num_indices = 0;
 
     if (!mIsBuilt)
@@ -5495,6 +5501,7 @@ U32 LLVOAvatar::renderRigid()
 
 U32 LLVOAvatar::renderImpostor(LLColor4U color, S32 diffuse_channel)
 {
+    if(AeloPhoto::hideObject(this))return 0;
     if (!mImpostor.isComplete())
     {
         return 0;

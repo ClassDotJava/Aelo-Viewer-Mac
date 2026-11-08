@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <floater name="aurexa_sparkles" title="Aelo • Legacy reflections" width="600" height="760" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
   <tab_container name="sparkle_tabs" left="12" top="35" width="576" height="667" layout="topleft" follows="all" tab_position="top">
     <panel name="legacy_reflections" label="Legacy reflections" width="568" height="640" layout="topleft">
@@ -52,11 +51,11 @@
       <slider name="size" left="20" top="168" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle size (pixels)" label_width="180" control_name="AurexaSparkleSize" min_val="1" max_val="12" increment="1" decimal_digits="2" show_text="true" />
       <slider name="threshold" left="20" top="210" width="520" height="28" layout="topleft" follows="left|top" label="Highlight threshold" label_width="180" control_name="AurexaSparkleThreshold" min_val="0.5" max_val="0.98" increment=".01" decimal_digits="2" show_text="true" />
       <check_box name="materials" left="20" top="254" width="520" height="28" layout="topleft" follows="left|top" label="Reflective materials only" control_name="AurexaSparkleMaterialsOnly" tool_tip="Uses smooth PBR and legacy shiny material information. Disable to also use small bright details on other surfaces." />
-      <check_box name="diamond_glints" left="20" top="326" width="520" height="28" layout="topleft" follows="left|top" label="Diamond glints (off for long starbursts)" control_name="AurexaDiamondGlints" />
-      <slider name="diamond_fire" left="20" top="330" width="520" height="28" layout="topleft" follows="left|top" label="Color fire" label_width="180" control_name="AurexaDiamondFire" min_val="0" max_val="1" increment=".05" decimal_digits="2" show_text="true" tool_tip="Subtle color separation of real highlights; an artistic effect, not physical refraction." />
-      <text name="details" left="20" top="376" width="520" height="78" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font_shadow="none">Keep strength low for clear facets. Color fire adds subtle colored glints. Transparent jewelry may need the material filter off. This cannot recover detail lost to bright lighting or identify diamonds separately from other shiny surfaces.</text>
-      <text name="debug_label" left="20" top="466" width="520" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">Troubleshooting view (temporary)</text>
-      <combo_box name="debug_view" control_name="AurexaSparkleDebug" left="20" top="492" width="520" height="28" layout="topleft" follows="left|top">
+      <check_box name="diamond_glints" left="20" top="296" width="520" height="28" layout="topleft" follows="left|top" label="Diamond glints (off for long starbursts)" control_name="AurexaDiamondGlints" />
+      <slider name="diamond_fire" left="20" top="338" width="520" height="28" layout="topleft" follows="left|top" label="Color fire" label_width="180" control_name="AurexaDiamondFire" min_val="0" max_val="1" increment=".05" decimal_digits="2" show_text="true" tool_tip="Subtle color separation of real highlights; an artistic effect, not physical refraction." />
+      <text name="details" left="20" top="382" width="520" height="78" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font_shadow="none">Keep strength low for clear facets. Color fire adds subtle colored glints. Transparent jewelry may need the material filter off. This cannot recover detail lost to bright lighting or identify diamonds separately from other shiny surfaces.</text>
+      <text name="debug_label" left="20" top="474" width="520" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">Troubleshooting view (temporary)</text>
+      <combo_box name="debug_view" control_name="AurexaSparkleDebug" left="20" top="502" width="520" height="28" layout="topleft" follows="left|top">
         <combo_box.item label="Normal rendering" value="0" />
         <combo_box.item label="1. Test pattern — cyan / pink stripes" value="1" />
         <combo_box.item label="2. Detected highlights — cyan on black" value="2" />

@@ -1,5 +1,6 @@
 /** Local tools and owner-curated reminders. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
+#include "llaelophotostudio.h"
 #include "llaurexatools.h"
 #include "llaurexatoolspolicy.h"
 #include "llaurexapose.h"
@@ -78,6 +79,7 @@ struct JointRestore {LLQuaternion rotation;U32 serial;};std::map<std::string,Joi
 std::vector<std::string> joints(const std::string& group){if(group=="eyes")return {"mEyeLeft","mEyeRight","mFaceEyeAltLeft","mFaceEyeAltRight"};if(group=="neck")return {"mNeck"};return {"mAnkleLeft","mAnkleRight"};}
 }
 bool AurexaTools::hideObject(LLViewerObject* object){
+ if(AeloPhoto::isolatingSubjects())return AeloPhoto::hideObject(object);
  if(!object||!gAgent.getRegion()||!gSavedSettings.getBOOL("AurexaParcelIsolation")||object->isAvatar()||object->isAttachment())return false;
  auto* root=object->getRootEdit();return root&&!LLViewerParcelMgr::getInstance()->inAgentParcel(root->getPositionGlobal());
 }

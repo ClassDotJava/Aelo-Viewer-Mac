@@ -252,6 +252,27 @@ set(viewer_SOURCE_FILES
     llfloaterimsession.cpp
     llfloaterimcontainer.cpp
     llfloaterinspect.cpp
+    llaurexashopapi.cpp
+    llaelowatchtogether.cpp
+    rpwatchtogether.cpp
+    rpwatchnames.cpp
+    llaurexashopaccount.cpp
+    llaurexashopcredentials.cpp
+    llaurexashopservice.cpp
+    llaurexashopupload.cpp
+    llaurexavisibility.cpp
+    llaurexastickers.cpp
+    llaurexastickergrid.cpp
+    llaurexarp.cpp
+    llaurexathemepalette.cpp
+    llaurexaonboarding.cpp
+    llaurexaloginanimation.cpp
+    llaurexavoiceindicator.cpp
+    llaurexarphudrenderer.cpp
+    llaurexarpobjects.cpp
+    llaurexarpfood.cpp
+    llaurexarpwardrobe.cpp
+    llfloateraurexarp.cpp
     llaurexarlv.cpp
     llaurexapacker.cpp
     llaurexalivepreview.cpp
@@ -266,6 +287,9 @@ set(viewer_SOURCE_FILES
     llaurexaaudio.cpp
     llaurexahelp.cpp
     llaurexaalpha.cpp
+    llaelobulkmesh.cpp
+    llaelobulkmeshqueue.cpp
+    llaelobulkmeshcards.cpp
     llaelophotostudio.cpp
     llaeloflycam.cpp
     llaelonowplaying.cpp
@@ -786,6 +810,35 @@ set(VIEWER_BINARY_NAME "secondlife-bin" CACHE STRING
     "The name of the viewer executable to create.")
 
 set(viewer_HEADER_FILES
+    llaurexashopapi.h
+    llaelowatchtogether.h
+    rpwatchtogether.h
+    rpwatchnames.h
+    llaurexashopaccount.h
+    llaurexashopcredentials.h
+    llaurexashopservice.h
+    llaurexashopupload.h
+    llaurexavisibility.h
+    llaurexavisibilitypolicy.h
+    llaurexastickers.h
+    llaurexastickergrid.h
+    llaurexastickerhistory.h
+    llaurexarp.h
+    llaurexathemepalette.h
+    llaurexaonboarding.h
+    llaurexaonboardingpolicy.h
+    llaurexaloginanimation.h
+    llaurexaloginanimationpolicy.h
+    llaurexavoiceindicator.h
+    llaurexavoiceindicatorpolicy.h
+    llaurexarphudrenderer.h
+    llaurexarphudpolicy.h
+    llaurexarpstats.h
+    llaurexarpobjects.h
+    llaurexarpfood.h
+    llaurexarpfoodpolicy.h
+    llaurexarpwardrobe.h
+    llfloateraurexarp.h
     CMakeLists.txt
     ViewerInstall.cmake
     gltfscenemanager.h
@@ -1519,6 +1572,8 @@ if (DARWIN)
   if(VIEWER_CHANNEL STREQUAL "Aelo Viewer")
     set(MACOS_VIEWER_XIB "AurexaViewer.xib")
   endif()
+  LIST(APPEND viewer_SOURCE_FILES llaurexashopcredentials_mac.mm)
+  set_source_files_properties(llaurexashopcredentials_mac.mm PROPERTIES SKIP_PRECOMPILE_HEADERS TRUE COMPILE_FLAGS "-fno-objc-arc")
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx.cpp)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx-objc.mm)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx-objc.h)
@@ -2640,3 +2695,26 @@ add_custom_command(TARGET ${VIEWER_BINARY_NAME} POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/app_settings/aurexa_luts"
         "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings/aurexa_luts"
     VERBATIM)
+
+# Local configuration is required by uninstalled development viewers too.
+foreach(AUREXA_LOCAL_CONFIG IN ITEMS
+    aurexa_roleplay.json
+    aurexa_stickers.json
+    aurexa_roleplay_config.schema.json
+    aurexa_roleplay_food.schema.json
+    aurexa_roleplay_state.schema.json
+)
+    add_custom_command(TARGET ${VIEWER_BINARY_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/app_settings/${AUREXA_LOCAL_CONFIG}"
+            "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings/${AUREXA_LOCAL_CONFIG}"
+        VERBATIM)
+endforeach()
+
+# Native shop tokens use the OS vault, independently of SL login credentials.
+if(WINDOWS)
+  target_link_libraries(${VIEWER_BINARY_NAME} advapi32)
+elseif(DARWIN)
+  target_link_libraries(${VIEWER_BINARY_NAME} "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework LocalAuthentication")
+endif()

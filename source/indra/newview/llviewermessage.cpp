@@ -25,6 +25,8 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaurexarpfood.h"
+#include "llaurexashopservice.h"
 #include "llaurexarlv.h"
 #include "llaurexarlvpolicy.h"
 #include "llviewermessage.h"
@@ -2160,6 +2162,7 @@ void process_improved_im(LLMessageSystem *msg, void **user_data)
     msg->getBinaryDataFast(_PREHASH_MessageBlock, _PREHASH_BinaryBucket, binary_bucket, 0, 0, MTUBYTES);
     binary_bucket_size = msg->getSizeFast(_PREHASH_MessageBlock, _PREHASH_BinaryBucket);
     EInstantMessage dialog = (EInstantMessage)d;
+    if (AurexaShopService::instantMessage(from_id,message,from_group,int(dialog))) return;
     LLHost sender = msg->getSender();
 
     LLSD metadata;
@@ -2376,6 +2379,10 @@ void process_chat_from_simulator(LLMessageSystem *msg, void **user_data)
     msg->getU8Fast(_PREHASH_ChatData, _PREHASH_Audible, audible_temp);
     chat.mAudible = (EChatAudible)audible_temp;
 
+    if(chat.mSourceType==CHAT_SOURCE_OBJECT && chat.mChatType!=CHAT_TYPE_DEBUG_MSG) {
+        std::string food_signal;msg->getStringFast(_PREHASH_ChatData,_PREHASH_Message,food_signal);
+        AurexaRPFood::message(from_id,owner_id,food_signal,from_name);
+    }
     // Only simulator owner-say from the resident's own objects is a command.
     if (chat.mSourceType == CHAT_SOURCE_OBJECT && chat.mChatType == CHAT_TYPE_OWNER)
     {
@@ -4541,6 +4548,7 @@ void process_money_balance_reply( LLMessageSystem* msg, void** )
     msg->getS32("MoneyData", "SquareMetersCredit", credit);
     msg->getS32("MoneyData", "SquareMetersCommitted", committed);
     msg->getStringFast(_PREHASH_MoneyData, _PREHASH_Description, desc);
+    AurexaShopService::money(msg); // Observe trusted incoming receipts even when money notices are muted.
     LL_INFOS("Messaging") << "L$, credit, committed: " << balance << " " << credit << " "
             << committed << LL_ENDL;
 

@@ -1,5 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
 <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
   <map>
+    <key>AurexaShopLowPower</key>
+    <map>
+      <key>Comment</key>
+      <string>Animate only the selected Shop tile and lower preview update work. Equipped decorations are unchanged.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>true</boolean>
+    </map>
     <key>AeloWallObjects</key>
     <map>
       <key>Comment</key>
@@ -17952,6 +17964,8 @@
       <key>Value</key>
       <string>e7219c1a-2abb-4c4b-b9ed-11e1f125d19c</string>
     </map>
+    <key>AurexaLoginLowPower</key>
+    <map><key>Comment</key><string>Use static login artwork on this computer.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
     <key>AurexaLoginMusic</key>
     <map>
       <key>Comment</key>
@@ -18221,16 +18235,16 @@
       <key>Value</key>
       <real>.15</real>
     </map>
-    <key>AeloFlycamController</key>
+    <key>AeloFlycamInputDevice</key>
     <map>
       <key>Comment</key>
-      <string>Use configured joystick for Aelo flycam</string>
+      <string>Explicit Aelo free-camera input source; connected controllers are ignored in keyboard mode.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
-      <string>Boolean</string>
+      <string>String</string>
       <key>Value</key>
-      <boolean>0</boolean>
+      <string>keyboard</string>
     </map>
     <key>AeloFlycamInvertY</key>
     <map>
@@ -18342,5 +18356,75 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-  </map>
+    <key>AurexaRoleplayActive</key>
+    <map>
+      <key>Comment</key>
+      <string>Runtime-only skin override; account RP state is saved separately</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AurexaShopWebEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaShopConnected</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaShopServiceEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaShopServiceAvatar</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>c9830f5f-080f-4de1-b9ad-8ce5d71f854e</string>
+    </map>
+    <key>AurexaTransparencyActive</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+  <key>AurexaOnboardingEnabled</key><map><key>Comment</key><string>Offer optional account setup after first login.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>1</boolean></map>
+  <key>RPWatchTogetherV2Enabled</key><map><key>Comment</key><string>Staged Watch Together native theme bridge and window modes.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
+  <key>RPWatchTogetherNativeNamesEnabled</key><map><key>Comment</key><string>Read-only Watch name-cache bridge, requiring the V2 master flag.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
+  <key>RPWatchTogetherNameMode</key><map><key>Comment</key><string>Watch name labels: display, username, or both.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>both</string></map>
+</map>
 </llsd>

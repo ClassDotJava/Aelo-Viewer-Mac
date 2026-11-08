@@ -613,6 +613,16 @@ void callModifier(MASK mask)
     gKeyboard->handleModifier(mask);
 }
 
+// Local file drops use the same callback path as URL drags, returning the
+// actual acceptance result so Cocoa can show a correct copy/no-drop cursor.
+bool aeloHandleFileDrag(const std::string& files,int action)
+{
+    if(!gWindowImplementation||action<0||action>3)return false;
+    LLCoordWindow cursor;if(!gWindowImplementation->getCursorPosition(&cursor))return false;
+    LLCoordGL point;if(!gWindowImplementation->convertCoords(cursor,&point))return false;
+    return gWindowImplementation->getCallbacks()->handleDragNDrop(gWindowImplementation,point,gKeyboard->currentMask(true),static_cast<LLWindowCallbacks::DragNDropAction>(action),files)!=LLWindowCallbacks::DND_NONE;
+}
+
 void callHandleDragEntered(std::string url)
 {
     if (!gWindowImplementation)

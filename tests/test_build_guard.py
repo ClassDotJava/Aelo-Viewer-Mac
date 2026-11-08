@@ -40,9 +40,9 @@ class BuildGuardTests(unittest.TestCase):
         if args[0] == 'autobuild':
             self.exe.write_bytes(b'new viewer')
 
-    def compile(self, force=False):
+    def compile(self, force=False, incremental=False):
         with patch.object(build, 'run', side_effect=self.fake_run):
-            return build.build_with_ui_guard(self.source, {}, 'cmake', 'autobuild', force)
+            return build.build_with_ui_guard(self.source, {}, 'cmake', 'autobuild', force, incremental)
 
     def test_missing_stamp_cleans_once_then_incremental(self):
         self.assertEqual(self.compile(), self.exe)
@@ -77,6 +77,16 @@ class BuildGuardTests(unittest.TestCase):
         self.compile(force=True)
         self.assertEqual([c[0] for c in self.calls], ['cmake', 'autobuild'])
 
+    def test_photo_and_bulk_shared_layouts_invalidate_fingerprint(self):
+        folder=self.source/'indra/newview';folder.mkdir(parents=True)
+        for name in ('llaelophotostudio.h','llfloatermodelpreview.h','llaelobulkmesh.h'):
+            with self.subTest(header=name):
+                before=build.ui_build_fingerprint(self.source)
+                (folder/name).write_text('struct Floater { int revision; };\n',encoding='utf-8')
+                self.assertNotEqual(before,build.ui_build_fingerprint(self.source))
+                (folder/name).unlink()
+                self.assertEqual(before,build.ui_build_fingerprint(self.source))
+
     def test_line_endings_dont_trigger_clean(self):
         first = build.ui_build_fingerprint(self.source)
         self.header.write_bytes(self.header.read_bytes().replace(b'\n', b'\r\n'))
@@ -96,7 +106,7 @@ class BuildGuardTests(unittest.TestCase):
             self.stamp.write_text(content)
             self.assertTrue(build.needs_ui_rebuild(self.stamp, fingerprint))
 
-    def test_build_failure_keeps_incomplete_stamp_and_retry_cleans(self):
+    def test_build_failure_keeps_incomplete_stamp_and_retry_resumes(self):
         self.compile()
         with patch.object(build, 'run', side_effect=RuntimeError('build failed')):
             with self.assertRaisesRegex(RuntimeError, 'build failed'):
@@ -104,7 +114,24 @@ class BuildGuardTests(unittest.TestCase):
         self.assertFalse(json.loads(self.stamp.read_text())['complete'])
         self.calls.clear()
         self.compile()
+        self.assertEqual([c[0] for c in self.calls], ['autobuild'])
+
+    def test_incremental_header_edit_uses_dependency_build_without_clean(self):
+        self.compile();self.calls.clear()
+        self.header.write_text('struct Params { bool floating; int new_field; };\n')
+        self.compile(incremental=True)
+        self.assertEqual([c[0] for c in self.calls], ['autobuild'])
+
+    def test_incremental_without_known_state_still_cleans_once(self):
+        self.compile(incremental=True)
         self.assertEqual([c[0] for c in self.calls], ['cmake', 'autobuild'])
+
+    def test_failed_clean_is_not_resumable_as_a_compile(self):
+        with patch.object(build,'run',side_effect=RuntimeError('clean failed')):
+            with self.assertRaises(RuntimeError):
+                build.build_with_ui_guard(self.source,{},'cmake','autobuild',incremental=True)
+        self.assertNotEqual(json.loads(self.stamp.read_text())['stage'],'compiling')
+        self.assertTrue(build.needs_ui_rebuild(self.stamp,build.ui_build_fingerprint(self.source),incremental=True))
 
     def test_failed_clean_never_runs_build(self):
         with patch.object(build, 'run', side_effect=RuntimeError('clean failed')) as run:

@@ -315,7 +315,11 @@ void LLHUDNameTag::renderText()
         return LLRect(ll_round(-width*.5f),ll_round(base+bottom+height),
                       ll_round(width*.5f),ll_round(base+bottom));
     };
-    if (layout.name_height>0 && badge)
+    const bool name_avatar=layout.name_height>0 && mSourceObject && mSourceObject->isAvatar();
+    const bool decorated_name=name_avatar && AurexaShop::nameTagEquipped(mSourceObject->getID());
+    // Shop artwork replaces the native plate, including while its texture loads.
+    // Its transparent areas must not reveal a second dark badge underneath.
+    if (!decorated_name && layout.name_height>0 && badge)
     {
         badge->draw3D(render_position,x_pixel_vec,y_pixel_vec,
             rect(layout.name_width,0,layout.name_height), tint % (fade*llclamp(F32(badge_opacity),.78f,1.f)));
@@ -323,12 +327,10 @@ void LLHUDNameTag::renderText()
         if (accent_line) accent_line->draw3D(render_position,x_pixel_vec,y_pixel_vec,
             rect(llmin(32.f,layout.name_width-24.f),layout.name_height-3.f,2.f),highlight % (fade*.7f));
     }
-    const bool decorated_name=layout.name_height>0 && mSourceObject && mSourceObject->isAvatar() &&
+    if (name_avatar)
         AurexaShop::drawNameTag(mSourceObject->getID(),render_position,x_pixel_vec,y_pixel_vec,
             rect(layout.name_width,0,layout.name_height),fade);
     const bool portrait_name=mSourceObject && mSourceObject->isAvatar() && AurexaShop::nameTagPortraitEnabled();
-    // Equipped artwork supplies its own reading surface. Keep the name/role
-    // shadows below, but do not paint a second dark panel over the decoration.
     if (layout.speech_height>0 && surface)
     {
         // Keep the native opacity preference, with a readable lower bound.

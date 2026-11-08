@@ -13,14 +13,14 @@ for i in range(14):
   x,y,w,h=[int(e.get(k)) for k in ['left','top','width','height']];assert x>=0 and y>=0 and x+w<=212 and y+h<=140,e.attrib
 for e in nodes.values():
  x,y,w,h=[int(e.get(k)) for k in ['left','top','width','height']];assert x>=0 and y>=25 and x+w<=960 and y+h<=700,e.attrib
-optional={'project_name','name_label','saved_names','pattern','pattern_label','alignment','photo_guides','upload_image','upload_model','upload_sound','upload_animation'}
+optional={'project_name','name_label','saved_names','pattern','pattern_label','alignment','photo_guides','upload_image','upload_model','upload_bulk_mesh','upload_sound','upload_animation'}
 for page in range(14):
  visible=set(nodes)-optional-{'instructions_card'}
  if page in [0,5,9]:visible|={'project_name','name_label','saved_names'}
  if page==8:visible|={'pattern','pattern_label'}
  if page==2:visible.add('alignment')
  if page==4:visible.add('photo_guides')
- if page==11:visible-={'action_'+str(i) for i in range(4)};visible|={'upload_image','upload_model','upload_sound','upload_animation'}
+ if page==11:visible-={'action_'+str(i) for i in range(4)};visible|={'upload_image','upload_model','upload_bulk_mesh','upload_sound','upload_animation'}
  names=sorted(visible)
  for i,a in enumerate(names):
   x,y,w,h=[int(nodes[a].get(k)) for k in ['left','top','width','height']]

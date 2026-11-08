@@ -25,6 +25,7 @@
 */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaurexastickers.h"
 #include "llpanelprofile.h"
 #include "llaurexashop.h"
 #include "llaurexasocial.h"
@@ -920,7 +921,7 @@ bool LLPanelProfileSecondLife::postBuild()
             LLVOAvatar::invalidateNameTag(getAvatarId());
             return;
         }
-        LLFloaterReg::showInstance("aurexa_shop");
+        AurexaStickers::open();
     });
     getChild<LLButton>("aurexa_toggle_details")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         auto* details = getChild<LLPanel>("aurexa_details");
@@ -2671,4 +2672,9 @@ void LLPanelProfileSecondLife::draw()
     LLPanel::draw();
     AurexaShop::drawProfile(getAvatarId(),this,nullptr,mSecondLifePicLayout);
     AurexaShop::drawCardFrame(getAvatarId(),this);
+    AurexaStickers::draw(getAvatarId(),this);
 }
+
+bool LLPanelProfileSecondLife::handleMouseDown(S32 x,S32 y,MASK mask){return AurexaStickers::mouseDown(getAvatarId(),this,x,y,mask)||LLPanel::handleMouseDown(x,y,mask);}
+bool LLPanelProfileSecondLife::handleHover(S32 x,S32 y,MASK mask){return AurexaStickers::hover(this,x,y)||LLPanel::handleHover(x,y,mask);}
+bool LLPanelProfileSecondLife::handleMouseUp(S32 x,S32 y,MASK mask){return AurexaStickers::mouseUp(this)||LLPanel::handleMouseUp(x,y,mask);}

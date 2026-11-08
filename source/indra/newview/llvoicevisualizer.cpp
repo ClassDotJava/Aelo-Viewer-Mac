@@ -30,9 +30,13 @@
 // (information about this stuff can be found in "llvoicevisualizer.h")
 //----------------------------------------------------------------------
 #include "llviewerprecompiledheaders.h"
+#include "llaurexavoiceindicator.h"
+#include "llavataractions.h"
+#include "llvoiceclient.h"
 #include "llviewercontrol.h"
 #include "llglheaders.h"
 #include "llvoicevisualizer.h"
+#include "llaelophotostudio.h"
 #include "llviewercamera.h"
 #include "llviewerobject.h"
 #include "llviewertexture.h"
@@ -385,7 +389,7 @@ void voiceCross(const LLVector3& center,const LLVector3& left,const LLVector3& u
 void LLVoiceVisualizer::render()
 {
     static LLCachedControl<bool> show_visualizer(gSavedSettings, "VoiceVisualizerEnabled", true);
-    if (!mVoiceEnabled || !show_visualizer)
+    if (!mVoiceEnabled || !show_visualizer || AeloPhoto::hidingTags())
     {
         return;
     }
@@ -414,8 +418,10 @@ void LLVoiceVisualizer::render()
         // create coordinates of the geometry for the dot
         //-------------------------------------------------------------
         LLViewerCamera* camera = LLViewerCamera::getInstance();
-        LLVector3 l = camera->getLeftAxis() * DOT_SIZE;
-        LLVector3 u = camera->getUpAxis()   * DOT_SIZE;
+        const bool own=mAvatarID==gAgent.getID();
+        const F32 indicatorScale=AurexaVoiceIndicator::scale(own);
+        LLVector3 l = camera->getLeftAxis() * DOT_SIZE * indicatorScale;
+        LLVector3 u = camera->getUpAxis()   * DOT_SIZE * indicatorScale;
 
         gGL.getTexUnit(0)->bind(LLViewerFetchedTexture::sWhiteImagep);
         static LLUIColor accent = LLUIColorTable::instance().getColor("AurexaSelected");
@@ -428,6 +434,16 @@ void LLVoiceVisualizer::render()
         const bool diamond = AurexaGlass::sims();
         const bool heart = AurexaGlass::cutecore() || AurexaGlass::kitty();
         const LLVector3 center = mSoundSymbol.mPosition;
+        const bool muted=mAvatarID.notNull()&&(own?!LLVoiceClient::getInstance()->getUserPTTState():LLAvatarActions::isVoiceMuted(mAvatarID));
+        if(muted&&gSavedPerAccountSettings.getBOOL("AurexaVoiceShowMutedIndicator"))
+        {
+            // Local mute/PTT state only. No other resident's private mic state is inferred.
+            voiceDisc(center,l*1.2f,u*1.2f,LLColor4(.03f,.03f,.04f,.9f));
+            voiceDisc(center,l*.5f,u*.8f,voiceColor);
+            voiceTriangle(center,l,u,-1.f,-.8f,-.8f,-1.f,1.f,.8f,LLColor4(1,.3f,.3f,1));
+            voiceTriangle(center,l,u,-.8f,-1.f,1.f,.8f,.8f,1.f,LLColor4(1,.3f,.3f,1));
+            return;
+        }
         if(AurexaGlass::chromeHearts())
         {
             voiceCross(center,l*1.18f,u*1.18f,LLColor4(.025f,.025f,.035f,.92f),false);
@@ -529,8 +545,8 @@ void LLVoiceVisualizer::render()
                 //----------------------------------------------------------------------------------
                 // create geometry for the wave billboard textures
                 //----------------------------------------------------------------------------------
-                F32 width   = i * WAVE_WIDTH_SCALE  * mSoundSymbol.mWaveExpansion[i];
-                F32 height  = i * WAVE_HEIGHT_SCALE * mSoundSymbol.mWaveExpansion[i];
+                F32 width   = i * WAVE_WIDTH_SCALE  * mSoundSymbol.mWaveExpansion[i] * indicatorScale;
+                F32 height  = i * WAVE_HEIGHT_SCALE * mSoundSymbol.mWaveExpansion[i] * indicatorScale;
 
                 // Keep voice-driven timing, expansion and fade; no texture loading.
                 // Reduced motion retains the speaking color without expanding waves.

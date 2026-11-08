@@ -9,6 +9,8 @@
 namespace AurexaPremium {
 inline bool light(const std::string& s){return AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
 inline LLColor4 accent(const std::string& s){
+ if(s=="roleplay_survival")return AurexaRPStyle::accentColor;
+ if(s=="moonveil")return AeloMoonveil::accent();
  if(AeloCoastal::supported(s))return AeloCoastal::accent(s);
  if(s=="macos")return LLColor4(.12f,.38f,.76f,1.f);
  if(s=="crimson_court")return LLColor4(.90f,.72f,.53f,1.f);
@@ -20,9 +22,10 @@ inline LLColor4 accent(const std::string& s){
  if(s=="mecha_pulse")return LLColor4(.42f,.90f,.87f,1.f);
  return LLColor4(.75f,.70f,.94f,1.f);
 }
-inline LLColor4 ink(const std::string& s){return light(s)?LLColor4(.10f,.10f,.16f,1.f):LLColor4(.97f,.96f,1.f,1.f);}
+inline LLColor4 ink(const std::string& s){if(s=="roleplay_survival")return AurexaRPStyle::inkColor;if(s=="moonveil")return AeloMoonveil::ink();return light(s)?LLColor4(.10f,.10f,.16f,1.f):LLColor4(.97f,.96f,1.f,1.f);}
 inline LLColor4 textInk(const std::string& s,F32 age,F32 strength,bool motion){
  LLColor4 color=ink(s);
+ if(s=="moonveil"&&motion){const F32 pulse=.5f+.5f*std::sin(age*1.6f);for(S32 i=0;i<3;++i)color.mV[i]=.90f+.08f*pulse*llclamp(strength,0.f,1.f);return color;}
  if(AeloCoastal::supported(s))return color;
  if(!motion || age<0.f || age>=6.f)return color;
  const F32 pace=s=="lofi_afterhours"?2.f:s=="mecha_pulse"?7.f:4.f;
@@ -34,6 +37,8 @@ inline LLColor4 textInk(const std::string& s,F32 age,F32 strength,bool motion){
 // Decorations occupy a reserved gutter, not the text. No per-frame allocation,
 // randomness or asset requests; the UI image cache owns these local sprites.
 inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensity,bool motion,F32 alpha=1.f){
+ if(s=="roleplay_survival"){AurexaRPStyle::edge(rect,age,motion,alpha*intensity);return;}
+ if(s=="moonveil"){AeloMoonveil::edge(rect,age,motion,alpha*intensity);return;}
  if(AeloCoastal::supported(s)){AeloCoastal::edge(s,rect,age,motion && age>=0.f && age<6.f,alpha*intensity);return;}
  if(s.empty() || s=="macos" || rect.getWidth()<24 || rect.getHeight()<20)return;
  LLUIImagePtr sprite=LLUI::getUIImage("AurexaEffect69_"+s);if(!sprite)return;
@@ -65,6 +70,8 @@ inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensi
 // 0.73 native theme identities. Fixed buffers; no off-screen blur passes.
 inline F32 cycle(F32 t){return t-std::floor(t);}
 inline LLColor4 surface(const std::string& s,bool raised=false){
+ if(s=="roleplay_survival")return raised?AurexaRPStyle::raisedColor:AurexaRPStyle::surfaceColor;
+ if(s=="moonveil")return AeloMoonveil::surface(raised);
  if(AeloCoastal::supported(s))return AeloCoastal::surface(s,raised);
  if(s=="macos")return raised?LLColor4(.86f,.95f,1.f,1.f):LLColor4(.80f,.91f,.96f,.96f);
  if(s=="crimson_court")return raised?LLColor4(.27f,.09f,.14f,1.f):LLColor4(.105f,.045f,.07f,1.f);
@@ -83,6 +90,8 @@ inline void ring(S32 x,S32 y,S32 radius,const LLColor4& c){
  line(x+ll_round(F32(radius)*std::cos(a)),y+ll_round(F32(radius)*std::sin(a)),x+ll_round(F32(radius)*std::cos(b)),y+ll_round(F32(radius)*std::sin(b)),c);}
 }
 inline void silhouette(const std::string& s,const LLRect& b,const LLColor4& c,bool fill,bool dock=false){
+ if(s=="roleplay_survival"){AurexaMacOS::rounded(b,6.f,c,fill);return;}
+ if(s=="moonveil"){AeloMoonveil::round(b,dock?18.f:22.f,c,fill);return;}
  if(AeloCoastal::supported(s)){AeloCoastal::shape(s,b,c,fill,dock);return;}
  if(s=="macos"){AurexaMacOS::rounded(b,dock?12.f:8.f,c,fill);return;}
  if(b.getWidth()<4||b.getHeight()<4)return;
@@ -113,6 +122,8 @@ inline void silhouette(const std::string& s,const LLRect& b,const LLColor4& c,bo
   if(fill)gl_triangle_2d(cx,cy,a.x,a.y,z.x,z.y,c,true);else line(a.x,a.y,z.x,z.y,c);}
 }
 inline void panel(const std::string& s,const LLRect& box,F32 alpha,bool card=false){
+ if(s=="roleplay_survival"){AurexaRPStyle::pane(box,alpha,card);return;}
+ if(s=="moonveil"){AeloMoonveil::pane(box,alpha,card);return;}
  if(AeloCoastal::supported(s)){AeloCoastal::pane(s,box,alpha,card);return;}
  if(s=="macos"){AurexaMacOS::pane(box,alpha,card);return;}
  LLRect b=box;b.stretch(-2);silhouette(s,b,surface(s,card)%alpha,true);
@@ -130,6 +141,8 @@ inline void panel(const std::string& s,const LLRect& box,F32 alpha,bool card=fal
  else{line(l,t,l+42,t,c);line(l+42,t,l+48,t-4,c);line(r-48,d,r,d,c);for(S32 i=0;i<4;++i)line(r-i*5,t-2,r-i*5-2,t-5,c);}
 }
 inline void buttonSurface(const std::string& s,const LLRect& box,F32 alpha,bool selected,bool pressed,F32 hover,bool dock=false){
+ if(s=="roleplay_survival"){AurexaRPStyle::button(box,alpha,selected,pressed,hover);return;}
+ if(s=="moonveil"){AeloMoonveil::button(box,alpha,selected,pressed,hover,dock);return;}
  if(AeloCoastal::supported(s)){AeloCoastal::button(s,box,alpha,selected,pressed,hover,dock);return;}
  if(s=="macos"){AurexaMacOS::button(box,alpha,selected,pressed,hover,dock);return;}
  LLRect b=box;b.stretch(-2);LLColor4 fill=surface(s,true);const auto tint=accent(s);
@@ -143,6 +156,8 @@ inline void buttonSurface(const std::string& s,const LLRect& box,F32 alpha,bool 
 }
 // Animation travels along reserved edges, never over the label or icon center.
 inline void buttonAccent(const std::string& s,const LLRect& box,F32 phase,bool motion,F32 alpha){
+ if(s=="roleplay_survival"){AurexaRPStyle::edge(box,phase,motion,alpha);return;}
+ if(s=="moonveil"){AeloMoonveil::controlMotion(box,phase,motion,alpha);return;}
  if(AeloCoastal::supported(s)){AeloCoastal::edge(s,box,phase,motion,alpha);return;}
  if(s=="macos" || box.getWidth()<24||box.getHeight()<20)return;
  const F32 t=motion?phase:0.f;const auto c=accent(s)%alpha;const S32 l=box.mLeft+7,r=box.mRight-7,y=box.mBottom+5;
@@ -173,6 +188,8 @@ inline void buttonAccent(const std::string& s,const LLRect& box,F32 phase,bool m
  }
 }
 inline void frame(const std::string& s,const LLRect& box,F32 seconds,bool motion,F32 alpha,bool compact=false,bool base=true){
+ if(s=="roleplay_survival"){AurexaRPStyle::edge(box,seconds,motion,alpha);return;}
+ if(s=="moonveil"){if(base)AeloMoonveil::frame(box,seconds,motion,alpha);else AeloMoonveil::edge(box,seconds,motion,alpha);return;}
  if(s=="macos"){if(base)AurexaMacOS::component("Frame",box,alpha);return;}
  if(box.getWidth()<20||box.getHeight()<20)return;
  LLRect b=box;b.stretch(-3);
@@ -186,6 +203,7 @@ inline void dockAccent(const std::string& s,const LLRect& box,F32 phase,bool mot
  buttonAccent(s,box,phase,motion,alpha*.8f);if(selected){const S32 x=(box.mLeft+box.mRight)/2;line(x-5,box.mBottom+2,x+5,box.mBottom+2,accent(s)%alpha);}
 }
 inline void illustration(const std::string& s,const LLRect& box,F32 alpha){
+ if(s=="roleplay_survival"||s=="moonveil")return;
  if(AeloCoastal::supported(s))return; // Keep reading areas free of illustrations.
  const S32 height=llmin(112,box.getHeight()-12);if(height<24)return;
  const S32 width=height/2;

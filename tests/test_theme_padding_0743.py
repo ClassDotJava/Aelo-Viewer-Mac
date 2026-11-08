@@ -47,7 +47,7 @@ int main(){
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);(p/'stub.h').write_text(stub)
    for name in ['llui.h','lluiimage.h','llrender2dutils.h']:(p/name).write_text('#include "stub.h"\n')
-   for name in ['llaurexaatelier.h','llaurexapremium.h','llaurexamacos.h','llaelocoastal.h']:shutil.copyfile(R/'source/indra/llui'/name,p/name)
+   for name in ['llaurexaatelier.h','llaurexapremium.h','llaurexamacos.h','llaelocoastal.h','llaelomoonveil.h','llaurexarpstyle.h']:shutil.copyfile(R/'source/indra/llui'/name,p/name)
    (p/'test.cpp').write_text(main)
    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+d,str(p/'test.cpp'),'-o',str(p/'test')],check=True)
    subprocess.run([str(p/'test')],check=True)

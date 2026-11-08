@@ -29,6 +29,14 @@
 #include "llviewerprecompiledheaders.h"
 #include "llpanellogin.h"
 #include "llaurexarlv.h"
+#include "llaurexarp.h"
+#include "llaurexaonboarding.h"
+#include "llfloateraurexarp.h"
+#include "llaurexastickers.h"
+#include "llaurexashopaccount.h"
+#include "llaelowatchtogether.h"
+#include "llaurexashopupload.h"
+#include "llaurexavisibility.h"
 
 #include "llfloaterreg.h"
 #include "llviewerfloaterreg.h"
@@ -100,6 +108,7 @@
 #include "llaurexashop.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
+#include "llaelobulkmesh.h"
 #include "llaelonowplaying.h"
 #include "llaurexaalpha.h"
 #include "llaurexahelp.h"
@@ -345,6 +354,12 @@ void LLViewerFloaterReg::registerFloaters()
     {
         return;
     }
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){AurexaRP::setEnabled(!AurexaRP::enabled());});
+    LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("AurexaRP.Enabled", [](LLUICtrl*,const LLSD&){return AurexaRP::enabled();});
+    LLFloaterReg::add("aurexa_onboarding", "floater_aurexa_onboarding.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaOnboarding>);
+    LLFloaterReg::add("aurexa_stickers", "floater_aurexa_stickers.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaStickers>);
+    LLFloaterReg::add("aurexa_roleplay", "floater_aurexa_roleplay.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRP>);
+    LLFloaterReg::add("aurexa_rp_hud", "floater_aurexa_rp_hud.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRPHUD>);
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaAO.Toggle", &LLAurexaAO::toolbarClick);
     LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("AurexaAO.Enabled",
         [](LLUICtrl*, const LLSD&) { return LLAurexaAO::instance().enabled(); });
@@ -352,6 +367,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_sounds", "floater_aurexa_sounds.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSounds>);
     LLFloaterReg::add("aurexa_toolbar_tools", "floater_aurexa_toolbar_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaToolbarTools>);
     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
+    LLFloaterReg::add("aelo_bulk_mesh", "floater_aelo_bulk_mesh.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloBulkMesh>);
     LLFloaterReg::add("aelo_photo_studio", "floater_aelo_photo_studio.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloPhotoStudio>);
     LLFloaterReg::add("aelo_flycam", "floater_aelo_flycam.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloFlycam>);
     LLFloaterReg::add("aelo_now_playing", "floater_aelo_now_playing.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloNowPlaying>);
@@ -376,7 +392,9 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_overhead", "floater_aurexa_overhead.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater>);
     LLFloaterReg::add("aurexa_help", "floater_aurexa_help.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHelp>);
     LLFloaterReg::add("aurexa_stores", "floater_aurexa_stores.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaStores>);
+    AurexaShopAccount::registerUI();AurexaShop::registerDetailUI();AurexaShopUpload::registerUI();AurexaVisibility::registerUI();
     LLFloaterReg::add("aurexa_shop", "floater_aurexa_shop.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaShop>);
+    LLFloaterReg::add("aelo_watch_together", "floater_aelo_watch_together.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloWatchTogether>);
     LLFloaterReg::add("aurexa_theme", "floater_aurexa_theme.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTheme>);
     LLFloaterReg::add("aurexa_ao", "floater_aurexa_ao.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaAO>);
     // *NOTE: Please keep these alphabetized for easier merges

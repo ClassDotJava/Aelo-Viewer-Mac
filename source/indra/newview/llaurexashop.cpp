@@ -2,6 +2,12 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelonowplaying.h"
 #include "llaurexashop.h"
+#include "llaurexashopapi.h"
+#include "llaurexashopaccount.h"
+#include "llaurexashopupload.h"
+#include "llspinctrl.h"
+#include "llaurexastickers.h"
+#include "llaurexashopperf.h"
 #include "llaurexaexperiencepolicy.h"
 #include "llaurexatheme.h"
 #include "llaurexathemeclicks.h"
@@ -27,8 +33,12 @@
 #include "lltransactiontypes.h"
 #include "llavataractions.h"
 #include "llbutton.h"
+#include "llweb.h"
 #include "lllineeditor.h"
+#include "llcheckboxctrl.h"
 #include "lliconctrl.h"
+#include "lllocalcliprect.h"
+#include "llmediactrl.h"
 #include "llcombobox.h"
 #include "llcommandhandler.h"
 #include "llfloaterreg.h"
@@ -52,6 +62,7 @@ std::string artEndpoint;
 std::string endpoint();
 LLSD stored();
 void registerArt(const LLSD& items) {
+ AurexaStickers::registerItems(items);
  const auto base=endpoint();
  if(artEndpoint!=base){remoteArt.clear();artEndpoint=base;}
  for(const auto& item:llsd::inArray(items)) {
@@ -64,9 +75,10 @@ void registerArt(const LLSD& items) {
  }
 }
 std::string collection(const std::string& item) {
- for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem"}){const std::string stem=name;if(item==stem+"_bundle"||item==stem+"_chat"||item==stem+"_theme"||item==stem+"_text_effect"||item==stem+"_font_effect"||item==stem+"_banner"||item==stem+"_border"||item==stem+"_card"||item==stem+"_frame"||item==stem+"_nametag")return stem;}return "";
+ for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil"}){const std::string stem=name;if(item==stem+"_bundle"||item==stem+"_chat"||item==stem+"_theme"||item==stem+"_text_effect"||item==stem+"_font_effect"||item==stem+"_banner"||item==stem+"_border"||item==stem+"_card"||item==stem+"_frame"||item==stem+"_nametag")return stem;}return "";
 }
 bool known(const std::string& item) {
+ if(AurexaStickers::isSticker(item))return true;
  if(!collection(item).empty())return true;
  for(const char* stem:{"puppy_cloud","ribbon_daydream","love_letter","peach_paws","lilac_wishes","sugar_bows"})
   if(item==std::string(stem)+"_banner" || item==std::string(stem)+"_border" || item==std::string(stem)+"_nametag")return true;
@@ -75,37 +87,23 @@ bool known(const std::string& item) {
    if(item==std::string(stem)+"_"+kind)return true;
  return artEndpoint==endpoint() && remoteArt.count(item)!=0;
 }
-std::string endpoint() {
- std::string url=gSavedSettings.getString("AurexaShopURL");
- LLStringUtil::trim(url);
- if(url.empty())url="https://decoration-shop-production-94e1.up.railway.app";
- if(url.find("://")==std::string::npos)url="https://"+url;
- while(!url.empty() && url.back()=='/') url.pop_back();
- if(url.find("https://")!=0 || url.find_first_of("?#@ \r\n")!=std::string::npos) return "";
- return url;
+std::string endpoint(){return AurexaShopAPI::endpoint();}
+void fetch(const std::string& base,const std::string& path,const std::string& token,const LLSD& data,std::function<void(LLSD)> done){
+ if(gSavedSettings.getBOOL("AurexaShopWebEnabled")&&path=="/catalog"){AurexaShopAPI::catalog(done);return;}
+ AurexaShopAPI::request(base,gSavedSettings.getBOOL("AurexaShopWebEnabled")&&path=="/me"?"/v1/me/entitlements":path,token,data,done);
 }
-void fetch(const std::string& base,const std::string& path,const std::string& token,const LLSD& data,std::function<void(LLSD)> done) {
- LLCoros::instance().launch("AurexaShop",[base,path,token,data,done]() {
-  auto adapter=std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("AurexaShop",LLCore::HttpRequest::DEFAULT_POLICY_ID);
-  auto http=std::make_shared<LLCore::HttpRequest>();auto options=std::make_shared<LLCore::HttpOptions>();auto headers=std::make_shared<LLCore::HttpHeaders>();
-  options->setTimeout(15); options->setSSLVerifyPeer(true); options->setSSLVerifyHost(true);
-  if(!token.empty()) headers->append("Authorization","Bearer "+token);
-  LLSD result=data.isUndefined()?adapter->getJsonAndSuspend(http,base+path,options,headers):adapter->postJsonAndSuspend(http,base+path,data,options,headers);
-  auto code=LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
-  result.erase(LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS);
-  result["http_status"]=int(code.getType());
-  if(!code && !result.has("error")) result["error"]="Shop unavailable. Do not pay again; retry Refresh or contact the owner.";
-  done(result);
- });
-}
-LLUIImagePtr artwork(const std::string& item) {
+LLUIImagePtr artwork(const std::string& item,bool animate=true,F32 pixels=1048576.f) {
+ if(AurexaStickers::isSticker(item))return AurexaStickers::image(item,animate);
  if(!known(item))return LLUIImagePtr();
+ const F64 now=LLFrameTimer::getElapsedSeconds();const bool reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
  const auto remote=remoteArt.find(item);
  if(remote==remoteArt.end()) {
-  const int frame=gSavedSettings.getBOOL("AurexaReducedMotion")?0:int(std::fmod(LLFrameTimer::getElapsedSeconds()*8.0,12.0));
-  return LLUI::getUIImage("AurexaDecor_"+item+"_"+std::to_string(frame));
+  struct Frames {std::array<LLUIImagePtr,12> image;std::array<F64,12> retry{};};static std::map<std::string,Frames> cache;
+  const int frame=AurexaShopPerf::frame(now,12,8.,animate,reduced);auto& entry=cache[item];
+  if(entry.image[frame].isNull()&&now>=entry.retry[frame]){entry.retry[frame]=now+2.;entry.image[frame]=LLUI::getUIImage("AurexaDecor_"+item+"_"+std::to_string(frame));}
+  return entry.image[frame];
  }
- struct Loaded { LLUIImagePtr image; F64 touched=0; int frame=-1; };
+ struct Loaded { LLUIImagePtr image; F64 touched=0,statsAt=0;F32 pixels=0; int frame=-1; };
  static std::map<std::string,Loaded> loaded;
  const auto& data=remote->second.item;
  const std::string url=endpoint()+"/assets/"+data["asset"].asString()+".png";
@@ -117,19 +115,20 @@ LLUIImagePtr artwork(const std::string& item) {
   }
   auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(url,FTT_DEFAULT,false,LLGLTexture::BOOST_UI);
   if(!texture)return LLUIImagePtr();
-  texture->addTextureStats(1048576.f);
   Loaded entry;entry.image=new LLUIImage(url,LLPointer<LLTexture>(texture));
   found=loaded.emplace(url,entry).first;
  }
  auto& entry=found->second;
- if(auto* fetched=dynamic_cast<LLViewerFetchedTexture*>(static_cast<LLTexture*>(entry.image->getImage())))fetched->addTextureStats(1048576.f);
- entry.touched=LLFrameTimer::getElapsedSeconds();
- const int frame=gSavedSettings.getBOOL("AurexaReducedMotion")?0:int(std::fmod(entry.touched*data["fps"].asReal(),F64(data["frames"].asInteger())));
+ pixels=llclamp(pixels,16384.f,1048576.f);
+ if(now>=entry.statsAt||pixels>entry.pixels){if(auto* fetched=dynamic_cast<LLViewerFetchedTexture*>(static_cast<LLTexture*>(entry.image->getImage())))fetched->addTextureStats(pixels);entry.pixels=pixels;entry.statsAt=now+.25;}
+ entry.touched=now;
+ const int frame=AurexaShopPerf::frame(now,data["frames"].asInteger(),data["fps"].asReal(),animate,reduced);
  if(entry.frame!=frame){entry.frame=frame;const F32 x=F32(frame%4)*.25f,y=1.f-F32(frame/4)*.25f;entry.image->setClipRegion(LLRectf(x,y,x+.25f,y-.25f));}
  return entry.image;
 }
 std::string frameStyle(const std::string& item) {
  auto style=collection(item);if(!style.empty())return style;
+ if(collection(item)=="moonveil")return "moonveil";
  if(item.find("lofi")!=std::string::npos||item.find("records")!=std::string::npos||item.find("matcha")!=std::string::npos)return "lofi_afterhours";
  if(item.find("crimson")!=std::string::npos)return "crimson_court";
  if(item.find("gothic")!=std::string::npos||item.find("cathedral")!=std::string::npos||item.find("moth")!=std::string::npos)return "gothic_eclipse";
@@ -141,13 +140,19 @@ void art(const std::string& item,const LLRect& rect,bool cover=false,F32 opacity
  const bool frame=item.size()>6 && item.compare(item.size()-6,6,"_frame")==0;
  if(known(item) && remoteArt.count(item)==0 && (border||frame)) {
   const bool motion=!gSavedSettings.getBOOL("AurexaReducedMotion");
-  // Keep each purchased design's original corners at their native size.
-  // Only the transparent center and narrow edge strips stretch with the window.
   auto original=artwork(item);
   if(original) {
-   const F32 corner=border?.15f:.22f;
-   original->setScaleRegion(LLRectf(corner,1.f-corner,1.f-corner,corner));
-   original->draw(rect,LLColor4::white%opacity);
+   if(border) {
+    // A portrait ring is one complete illustration. Native-size corner slices
+    // exceed small profile pictures and collapse most of the visible ring.
+    const LLColor4 tint=LLColor4::white%opacity;
+    AurexaProfileDraw::rounded(rect,0.f,tint,tint,original->getImage(),original->getClipRegion());
+   }else{
+    // Profile-card trim keeps its corners while the edge strips stretch.
+    const F32 corner=.22f;
+    original->setScaleRegion(LLRectf(corner,1.f-corner,1.f-corner,corner));
+    original->draw(rect,LLColor4::white%opacity);
+   }
   }
   AurexaPremium::frame(frameStyle(item),rect,F32(LLFrameTimer::getElapsedSeconds()),motion,opacity,border,!original);
   return;
@@ -171,7 +176,7 @@ void art(const std::string& item,const LLRect& rect,bool cover=false,F32 opacity
   else image->draw(rect,tint);
  }
 }
-struct Cached { LLSD equipped,style,music; std::string role; F64 musicUntil=0,expires=0, touched=0, presenceUntil=0, effectRefresh=0; U64 serial=0; bool pending=false; };
+struct Cached { LLSD equipped,style,music,stickers; std::string role; F64 musicUntil=0,expires=0, touched=0, presenceUntil=0, effectRefresh=0; U64 serial=0; bool pending=false; };
 std::map<std::string,Cached> profiles;
 U64 profileSerial=0;
 LLRect relative(LLView* view,LLView* parent) {
@@ -189,8 +194,8 @@ LLSD profileItems(const LLUUID& avatar,bool effects=false) {
  auto& entry=profiles[key];const F64 now=LLFrameTimer::getElapsedSeconds();
  entry.touched=now;
  static F64 nextRequest=0;
- const auto pending=std::count_if(profiles.begin(),profiles.end(),[](const auto& pair){return pair.second.pending;});
- if((now>=entry.expires-5.0 || (effects && now>=entry.effectRefresh)) && !entry.pending && now>=nextRequest && pending<4) {
+ if((now>=entry.expires-5.0 || (effects && now>=entry.effectRefresh)) && !entry.pending && now>=nextRequest &&
+    std::count_if(profiles.begin(),profiles.end(),[](const auto& pair){return pair.second.pending;})<4) {
   nextRequest=now+.15;
   const U64 serial=++profileSerial;entry.serial=serial;
   entry.pending=true; // Refresh ahead of expiry; never render beyond the verified TTL.
@@ -200,7 +205,7 @@ LLSD profileItems(const LLUUID& avatar,bool effects=false) {
    it->second.pending=false;it->second.expires=LLFrameTimer::getElapsedSeconds()+60.0;
    it->second.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.0;
    it->second.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
-   if(!data.has("error") && LLUUID(data["avatar"].asString())==avatar){registerArt(data["decorations"]);it->second.equipped=data["equipped"];it->second.role=data["role"].asString();it->second.style=data["role_style"];it->second.music=data["music"];it->second.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);}else {it->second.equipped=LLSD();it->second.role.clear();it->second.style=LLSD();it->second.music=LLSD();it->second.musicUntil=0.;it->second.presenceUntil=0.;}
+   if(!data.has("error") && LLUUID(data["avatar"].asString())==avatar){registerArt(data["decorations"]);it->second.equipped=data["equipped"];it->second.stickers=data["stickers"];it->second.role=data["role"].asString();it->second.style=data["role_style"];it->second.music=data["music"];it->second.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);}else {it->second.equipped=LLSD();it->second.stickers=LLSD();it->second.role.clear();it->second.style=LLSD();it->second.music=LLSD();it->second.musicUntil=0.;it->second.presenceUntil=0.;}
   });
  }
  return now<entry.expires?entry.equipped:LLSD();
@@ -252,6 +257,7 @@ void AurexaShop::updateExperience(){
 LLUIImagePtr AurexaShop::chatImage(){return activeChat.empty()?LLUIImagePtr():artwork(activeChat+"_card");}
 bool AurexaShop::chatStyled(){return !activeChat.empty();}
 LLColor4 AurexaShop::chatSurface(bool mine){
+ if(activeChat=="moonveil")return AeloMoonveil::surface(mine);
  if(AeloCoastal::supported(activeChat))return AeloCoastal::surface(activeChat,mine);
  if(activeChat=="sakura_daydream")return mine?LLColor4(.97f,.83f,.90f,1.f):LLColor4(.99f,.94f,.96f,1.f);
  if(activeChat=="seaside_reverie")return mine?LLColor4(.76f,.91f,.94f,1.f):LLColor4(.92f,.97f,.98f,1.f);
@@ -270,6 +276,7 @@ void AurexaShop::drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha){
  AurexaPremium::bubble(activeChat,rect,age,own,motion,gSavedSettings.getF32("AurexaChatEffectIntensity"),alpha);
 }
 LLColor4 AurexaShop::chatInk(){
+ if(activeChat=="moonveil")return AeloMoonveil::ink();
  if(activeChat.empty())return LLUIColorTable::instance().getColor("AurexaText").get();
  return AurexaPremium::light(activeChat)?LLColor4(.10f,.12f,.18f,1.f):LLColor4(.97f,.98f,1.f,1.f);
 }
@@ -345,6 +352,7 @@ if(stem=="sakura_daydream")accent=LLColor4(0.5098f,0.2902f,0.44706f,1.f);
 if(stem=="velvet_senpai")accent=LLColor4(0.96471f,0.77647f,0.69804f,1.f);
 if(stem=="static_hearts")accent=LLColor4(0.81569f,0.94902f,0.50196f,1.f);
 if(stem=="seaside_reverie")accent=LLColor4(0.12941f,0.35294f,0.44706f,1.f);
+if(stem=="moonveil")accent=LLColor4(.88f,.88f,.88f,1.f);
 if(stem=="mecha_pulse")accent=LLColor4(0.56863f,0.96863f,0.89412f,1.f);
  const F32 phase=gSavedSettings.getBOOL("AurexaReducedMotion")?.5f:.5f+.5f*sinf(F32(LLFrameTimer::getElapsedSeconds())*1.8f);
  // Slow pearlescent hue sweep: alpha and glyph shape never change.
@@ -419,6 +427,11 @@ bool AurexaShop::nameTagsEnabled() {
 bool AurexaShop::nameTagPortraitEnabled() {
  return nameTagsEnabled() && gSavedSettings.getBOOL("AurexaNameTagPortrait");
 }
+bool AurexaShop::nameTagEquipped(const LLUUID& avatar) {
+ if(!nameTagsEnabled() || avatar.isNull())return false;
+ const auto equipped=profileItems(avatar);
+ return !equipped["nametag"].asString().empty();
+}
 bool AurexaShop::drawNameTag(const LLUUID& avatar,const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,const LLRect& rect,F32 alpha) {
  if(!nameTagsEnabled() || avatar.isNull())return false;
  const auto equipped=profileItems(avatar);auto image=artwork(equipped["nametag"].asString());
@@ -443,17 +456,16 @@ bool AurexaShop::drawNameTag(const LLUUID& avatar,const LLVector3& origin,const 
  return image.notNull();
 }
 
-void LLFloaterAurexaShop::status(const std::string& text){getChild<LLTextBox>("status")->setText(text);}
+namespace {void shopText(LLTextBox* view,const std::string& text){if(view->getText()!=text)view->setText(text);}}
+void LLFloaterAurexaShop::status(const std::string& text){
+ shopText(getChild<LLTextBox>("status"),text);shopText(getChild<LLTextBox>("marketplace_status"),text);mActionsDirty=true;
+}
 namespace {
 std::string storageKey() { return endpoint()+"/"+gAgentID.asString(); }
-LLSD stored() {
- try { if(gSecAPIHandler)return gSecAPIHandler->getProtectedData("aurexa_shop",storageKey()); }
- catch(const LLProtectedDataException&) {}
- return LLSD();
-}
-void storeField(const std::string& name,const LLSD& value) {
- try { if(gSecAPIHandler){auto data=stored();data[name]=value;gSecAPIHandler->setProtectedData("aurexa_shop",storageKey(),data);gSecAPIHandler->syncProtectedMap();} }
- catch(const LLProtectedDataException&) {} // Session remains usable until logout.
+LLSD stored(){LLSD data;try{if(gSecAPIHandler)data=gSecAPIHandler->getProtectedData("aurexa_shop",storageKey());}catch(const LLProtectedDataException&) {}if(gSavedSettings.getBOOL("AurexaShopWebEnabled"))data["token"]=AurexaShopAccount::token();return data;}
+void storeField(const std::string& name,const LLSD& value){
+ if(name=="token"&&gSavedSettings.getBOOL("AurexaShopWebEnabled")){if(value.asString().empty())AurexaShopAccount::disconnect();else AurexaShopAccount::adopt(value.asString());return;}
+ try{if(gSecAPIHandler){auto data=gSecAPIHandler->getProtectedData("aurexa_shop",storageKey());if(gSavedSettings.getBOOL("AurexaShopWebEnabled"))data.erase("token");data[name]=value;gSecAPIHandler->setProtectedData("aurexa_shop",storageKey(),data);gSecAPIHandler->syncProtectedMap();}}catch(const LLProtectedDataException&) {}
 }
 }
 namespace {
@@ -486,6 +498,7 @@ void AurexaShop::acceptThemeAccount(const LLSD& account) {
 bool AurexaShop::ownsTheme(const std::string& style) {resetStudioIdentity();return studioThemes.count(style)!=0;}
 std::string AurexaShop::themeStatus() {resetStudioIdentity();return studioStatus;}
 void AurexaShop::syncThemes() {
+ if(gSavedSettings.getBOOL("AurexaShopWebEnabled")){resetStudioIdentity();if(LLFrameTimer::getElapsedSeconds()<studioNext)return;studioNext=LLFrameTimer::getElapsedSeconds()+30.;const auto value=AurexaShopAccount::account();if(AurexaShopAPI::validAccount(value,gAgentID.asString()))acceptThemeAccount(value);else {studioThemes.clear();studioStatus="Connect your shop account to restore purchases.";}return;}
  resetStudioIdentity();
  const F64 now=LLFrameTimer::getElapsedSeconds();
  if(studioBusy || now<studioNext || gAgentID.isNull() || endpoint().empty())return;
@@ -527,7 +540,21 @@ class AurexaShopLinkHandler final : public LLCommandHandler {
 public:
  AurexaShopLinkHandler():LLCommandHandler("aurexa_shop",UNTRUSTED_CLICK_ONLY){}
  bool handle(const LLSD& tokens,const LLSD&,const std::string&,LLMediaCtrl*) override {
-  if(tokens.size()!=3 || tokens[0].asString()!="connect" || gAgentID.isNull())return false;
+  if(gAgentID.isNull() || tokens.size()<1)return false;
+  const auto action=tokens[0].asString();
+  if(action=="proof"&&tokens.size()==3){AurexaShopAccount::sendProof(tokens[1].asString(),tokens[2].asString());return true;}
+  if(action=="upload"&&tokens.size()==2&&LLUUID(tokens[1].asString()).notNull()){AurexaShopUpload::open(tokens[1].asString());return true;}
+  if((action=="account"||action=="create")&&tokens.size()==1){AurexaShopAccount::connect(action=="create");return true;}
+  if(action!="connect"){
+   const bool simple=action=="open" || action=="native" || action=="logout" || action=="fund";
+   if((simple && tokens.size()!=1) || (!simple && (tokens.size()!=2 || (action!="buy" && action!="equip"))))return false;
+   const std::string item=simple?"":tokens[1].asString();
+   if(!simple && (item.empty() || item.size()>100 || item.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_")!=std::string::npos))return false;
+   auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop");
+   if(shop)shop->marketplaceAction(action,item);
+   return shop!=nullptr;
+  }
+  if(tokens.size()!=3)return false;
   if(LLUUID(tokens[1].asString())!=gAgentID)return false;
   const auto code=tokens[2].asString();
   if(code.size()<20 || code.size()>128 || code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")!=std::string::npos)return false;
@@ -538,16 +565,65 @@ public:
 } shopLinkHandler;
 }
 LLSD LLFloaterAurexaShop::selected() const {
- for(const auto& item:llsd::inArray(mCatalog["items"]))if(item["id"].asString()==mSelected)return item;
- return LLSD();
+ return mSelection;
 }
 bool LLFloaterAurexaShop::owns(const std::string& id) const {
- for(const auto& v:llsd::inArray(mAccount["owned"]))if(v.asString()==id)return true;
- return false;
+ return mOwnedIDs.count(id)!=0;
+}
+void LLFloaterAurexaShop::rebuildCatalog(){
+ mCatalogCache.clear();mItemsByID.clear();mOwnedIDs.clear();mFiltered.clear();
+ const LLSD& account=mAccount;const LLSD& catalog=mCatalog;
+ for(const auto& id:llsd::inArray(account["owned"]))mOwnedIDs.insert(id.asString());
+ auto append=[this](const LLSD& items){for(const auto& item:llsd::inArray(items)){
+  CatalogEntry entry;entry.id=item["id"].asString();if(!known(entry.id)||!mItemsByID.emplace(entry.id,item).second)continue;
+  entry.item=item;entry.name=item["name"].asString();entry.kind=item["kind"].asString();entry.theme=item["theme"].asString();entry.price=item["price"].asInteger();
+  entry.search=entry.name+" "+item["collection"].asString()+" "+entry.theme;LLStringUtil::toLower(entry.search);mCatalogCache.push_back(std::move(entry));
+ }};
+ append(catalog["items"]);append(account["owned_items"]);append(account["personal_items"]);
+ for(auto& slot:mSlots){slot.source=nullptr;slot.image=nullptr;slot.discard=-99;if(slot.icon)slot.icon->setImage(LLUIImagePtr());}
+ mActionsDirty=true;mNextPreview=0.;
 }
 void LLFloaterAurexaShop::connectCode(const std::string& code) {
  mPendingCode=code;
  status("Connecting your avatar securely...");
+}
+void LLFloaterAurexaShop::showNativeShop() {
+ mShowMarketplace=false;mNativeRequested=true;getChild<LLCheckBoxCtrl>("shop_low_power")->setVisible(true);
+ getChild<LLUICtrl>("legacy_shop")->setVisible(true);
+ getChild<LLPanel>("marketplace_page")->setVisible(false);
+ getChild<LLPanel>("shop_loading")->setVisible(false);
+ getChild<LLButton>("open_marketplace")->setVisible(mMarketplaceAvailable);
+ getChild<LLMediaCtrl>("marketplace_browser")->setFrequentUpdates(false);mNextPreview=0.;
+}
+void LLFloaterAurexaShop::showMarketplace(const std::string& page) {
+ const bool linking=page=="connect"||page=="create";const auto previousPage=mMarketplacePage;const auto base=endpoint();
+ if(base.empty()){status("The shop address is invalid. Check Shop URL in Preferences.");return;}
+ mMarketplacePage=linking?"account":page;mNativeRequested=false;mMarketplaceAvailable=true;mShowMarketplace=true;
+ getChild<LLUICtrl>("legacy_shop")->setVisible(false);getChild<LLPanel>("marketplace_page")->setVisible(true);getChild<LLPanel>("shop_loading")->setVisible(false);getChild<LLButton>("open_marketplace")->setVisible(false);getChild<LLCheckBoxCtrl>("shop_low_power")->setVisible(false);
+ auto* browser=getChild<LLMediaCtrl>("marketplace_browser");browser->setTrustedContent(false);browser->setFrequentUpdates(true);
+ const std::string identity=base+"/"+gAgentID.asString()+(linking?"/link/"+page:"");
+ const bool alive=browser->getMediaPlugin()!=nullptr||AurexaShopPerf::fresh(LLFrameTimer::getElapsedSeconds(),mBrowserAt,15.);
+ if(mBrowserIdentity!=identity||!alive||page=="logout"||linking||(page!="discover"&&page!=previousPage)){
+  mBrowserIdentity=identity;mBrowserAt=LLFrameTimer::getElapsedSeconds();
+  const std::string address=linking?base+"/link?viewer=1&avatar="+gAgentID.asString()+"&mode="+(page=="create"?"create":"link")+"&start=1":base+"/shop?viewer=1&avatar="+gAgentID.asString()+"#"+page;
+  browser->navigateTo(address);mNeedMarketplaceLogin=!linking&&!mToken.empty();
+ }
+}
+void LLFloaterAurexaShop::marketplaceAction(const std::string& action,const std::string& item) {
+ if(action=="connect_account"||action=="create_account"){showMarketplace(action=="create_account"?"create":"connect");return;}
+ if(action=="account_home"){showMarketplace("account");return;}
+ if(gSavedSettings.getBOOL("AurexaShopWebEnabled")&&action=="buy"){AurexaShopAccount::buy(item);return;}
+ if(action=="native"){showNativeShop();return;}
+ if(action=="logout"){
+  ++mSessionGeneration;mBusy=false;mPayDialog=false;mToken.clear();mAccount=LLSD();mPendingCode.clear();
+  mPendingPurchase.clear();mPendingEquip.clear();mPendingFunding=false;mRefreshAction=false;mNeedMarketplaceLogin=false;
+  storeField("token",LLSD());rebuildCatalog();showMarketplace("logout");mNeedMarketplaceLogin=false;refreshList();return;
+ }
+ if(action=="fund"&&gSavedSettings.getBOOL("AurexaShopWebEnabled")){status("Uploads use direct grid and listing fees. Prepaid credits are no longer required.");return;}
+ if(action=="fund")mPendingFunding=true;
+ else if(action=="buy"){mPendingPurchase=item;mRefreshAction=true;}
+ else if(action=="equip"){mPendingEquip=item;mRefreshAction=true;}
+ else if(action=="open")showMarketplace();
 }
 namespace {
 class AurexaShopMessagePreview final:public LLPanel {
@@ -561,35 +637,44 @@ public:
 };
 }
 bool LLFloaterAurexaShop::postBuild() {
+ for(int i=0;i<8;++i){const auto n=std::to_string(i);auto& slot=mSlots[i];
+  slot.card=getChild<LLPanel>("card_"+n);slot.area=getChild<LLPanel>("aurexa_art_preview_"+n);slot.icon=getChild<LLIconCtrl>("art_"+n);slot.portrait=getChild<LLIconCtrl>("portrait_"+n);
+  slot.sample=getChild<LLPanel>("sample_"+n);slot.surface=getChild<LLPanel>("sample_surface_"+n);slot.status=getChild<LLTextBox>("preview_status_"+n);slot.name=getChild<LLTextBox>("name_"+n);slot.price=getChild<LLTextBox>("price_"+n);slot.choose=getChild<LLButton>("choose_"+n);
+ }
+ getChild<LLCheckBoxCtrl>("shop_low_power")->setCommitCallback([this](LLUICtrl*,const LLSD&){mNextPreview=0.;});
+ getChild<LLButton>("web_external")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(!endpoint().empty())LLWeb::loadURLExternal(endpoint()+"/shop?viewer=1&avatar="+gAgentID.asString()+"#"+mMarketplacePage);});
+ getChild<LLButton>("web_retry")->setClickedCallback([this](LLUICtrl*,const LLSD&){mBrowserIdentity.clear();showMarketplace(mMarketplacePage);});
+ getChild<LLButton>("web_native")->setClickedCallback([this](LLUICtrl*,const LLSD&){showNativeShop();});
+ getChild<LLButton>("web_connect")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaShopAccount::connect();});
+ getChild<LLButton>("open_marketplace")->setClickedCallback([this](LLUICtrl*,const LLSD&){showMarketplace("studio");});
  for(const std::string tab:{"featured","browse","owned","favorites"})
   getChild<LLButton>(tab)->setClickedCallback([this,tab](LLUICtrl*,const LLSD&){mTab=tab;mPage=0;refreshList();});
- getChild<LLLineEditor>("search")->setKeystrokeCallback([this](LLLineEditor*,void*){mPage=0;refreshList();},nullptr);
+ getChild<LLLineEditor>("search")->setKeystrokeCallback([this](LLLineEditor*,void*){mPage=0;mSearchAt=LLFrameTimer::getElapsedSeconds()+AurexaShopPerf::searchDelay;},nullptr);
  getChild<LLComboBox>("sort")->setCommitCallback([this](LLUICtrl*,const LLSD&){mPage=0;refreshList();});
  for(int i=0;i<8;++i) {
   getChild<LLButton>("choose_"+std::to_string(i))->setClickedCallback([this,i](LLUICtrl*,const LLSD&){
    if(i>=int(mVisible.size()))return;
-   mSelected=mVisible[i]["id"].asString();refreshList();
+   mSelected=mVisible[i]["id"].asString();refreshSelection();
   });
  }
- getChild<LLButton>("previous")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(mPage>0)--mPage;refreshList();});
- getChild<LLButton>("next")->setClickedCallback([this](LLUICtrl*,const LLSD&){++mPage;refreshList();});
+ getChild<LLButton>("previous")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(mPage>0)--mPage;refreshList(false);});
+ getChild<LLButton>("next")->setClickedCallback([this](LLUICtrl*,const LLSD&){++mPage;refreshList(false);});
  getChild<LLButton>("favorite")->setClickedCallback([this](LLUICtrl*,const LLSD&){
   if(mSelected.empty())return;
   if(mFavorites.count(mSelected))mFavorites.erase(mSelected);else mFavorites.insert(mSelected);
-  LLSD list=LLSD::emptyArray();for(const auto& id:mFavorites)list.append(id);storeField("favorites",list);refreshList();
+  LLSD list=LLSD::emptyArray();for(const auto& id:mFavorites)list.append(id);storeField("favorites",list);if(mTab=="favorites")refreshList();else refreshSelection();
  });
- getChild<LLButton>("visit")->setClickedCallback([this](LLUICtrl*,const LLSD&){
-  const auto location=mCatalog["vendor_location"].asString();
-  if(location.find("https://maps.secondlife.com/secondlife/")==0 || location.find("http://maps.secondlife.com/secondlife/")==0 || location.find("secondlife://")==0) {
-   LLURLDispatcher::dispatchFromTextEditor(location,false);status("At the vendor: right-click Pay to buy, or touch for your free Connect Aelo link.");
-  } else status("The owner has not set the vendor location yet. Please contact the shop owner.");
- });
+ getChild<LLButton>("visit")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaShopAccount::connect();});
+ getChild<LLLineEditor>("creator_filter")->setKeystrokeCallback([this](LLLineEditor*,void*){mPage=0;mSearchAt=LLFrameTimer::getElapsedSeconds()+AurexaShopPerf::searchDelay;},nullptr);
+ for(const char* field:{"minimum_price","maximum_price"})getChild<LLSpinCtrl>(field)->setCommitCallback([this](LLUICtrl*,const LLSD&){mPage=0;refreshList();});
+ getChild<LLButton>("receipts")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_shop_receipt");});
+ getChild<LLButton>("details")->setClickedCallback([this](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_shop_detail",selected());});
  getChild<LLButton>("buy")->setClickedCallback([this](LLUICtrl*,const LLSD&){
   if(mBusy || mPayDialog || owns(mSelected) || mPaymentSent.count(mSelected))return;
   const auto item=selected();if(item.isUndefined())return;
   LLSD data;data["item"]=item["id"];request("/checkout",data);
  });
- auto* sample=new AurexaShopMessagePreview;sample->setName("aurexa_message_preview_surface");sample->setRect(LLRect(232,238,824,210));addChildInBack(sample);
+ auto* sample=new AurexaShopMessagePreview;sample->setName("aurexa_message_preview_surface");sample->setRect(LLRect(232,238,824,210));getChild<LLPanel>("legacy_content")->addChildInBack(sample);
  getChild<LLButton>("preview_message")->setClickedCallback([this,sample](LLUICtrl*,const LLSD&){
   const auto item=selected();if(item["kind"].asString()!="chat" && item["kind"].asString()!="text_effect")return;
   mPreviewStyle=collection(item["id"].asString());mPreviewBirth=LLFrameTimer::getElapsedSeconds();
@@ -605,10 +690,11 @@ bool LLFloaterAurexaShop::postBuild() {
   bool direct=false;for(const auto& owned:llsd::inArray(mAccount["purchased"]))if(owned.asString()==id)direct=true;
   if(!direct){status("Buy this item first. Bundle components cannot be gifted separately; send the whole bundle.");return;}
   LLSD args;args["ITEM"]=item["name"];args["RECIPIENT"]=recipient.asString();
-  const auto handle=getHandle();const auto base=endpoint();const LLUUID agent=gAgentID;
+  const auto handle=getHandle();const auto base=endpoint();const LLUUID agent=gAgentID;const U64 generation=mSessionGeneration;
   mPayDialog=true;
-  LLNotificationsUtil::add("AurexaShopConfirmGift",args,LLSD(),[handle,base,agent,id,recipient](const LLSD& notification,const LLSD& response){
+  LLNotificationsUtil::add("AurexaShopConfirmGift",args,LLSD(),[handle,base,agent,id,recipient,generation](const LLSD& notification,const LLSD& response){
    auto* self=dynamic_cast<LLFloaterAurexaShop*>(handle.get());if(!self)return false;
+   if(generation!=self->mSessionGeneration)return false;
    self->mPayDialog=false;
    if(LLNotificationsUtil::getSelectedOption(notification,response)!=0)return false;
    if(self->mBusy || base!=endpoint() || agent!=gAgentID)return false;
@@ -621,6 +707,7 @@ bool LLFloaterAurexaShop::postBuild() {
  getChild<LLButton>("refresh")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(!mBusy)request("/catalog");});
  getChild<LLButton>("equip")->setClickedCallback([this](LLUICtrl*,const LLSD&){
   const auto item=selected();if(item.isUndefined() || mBusy)return;
+  if(item["kind"].asString()=="sticker"){AurexaStickers::open(item["id"].asString());return;}
   LLSD data;data["item"]=item["id"];data["kind"]=item["kind"];request("/equip",data);
  });
  for(const std::string kind:{"banner","border","card","frame","nametag","font_effect","chat","theme","text_effect"})getChild<LLButton>("remove_"+kind)->setClickedCallback([this,kind](LLUICtrl*,const LLSD&){if(mBusy)return;LLSD data;data["kind"]=kind;data["item"]="";request("/equip",data);});
@@ -629,25 +716,35 @@ bool LLFloaterAurexaShop::postBuild() {
 }
 void LLFloaterAurexaShop::onOpen(const LLSD& key) {
  if(mAgent!=gAgentID || mEndpoint!=endpoint()) {
-  mAgent=gAgentID;mGiftStatus.clear();mPaymentSent.clear();mPayDialog=false;mToken.clear();mAccount=LLSD();mPendingCode.clear();mFavorites.clear();
+  ++mSessionGeneration;mBusy=false;mMarketplaceAvailable=false;mShowMarketplace=false;mNativeRequested=false;
+  mPendingPurchase.clear();mPendingEquip.clear();mPendingFunding=false;mRefreshAction=false;mFundingMarker.clear();
+  mAgent=gAgentID;mEndpoint=endpoint();mGiftStatus.clear();mPaymentSent.clear();mPayDialog=false;mToken.clear();mAccount=LLSD();mPendingCode.clear();mFavorites.clear();
+  mCatalog=LLSD();mCatalogAt=-100.;mSelected.clear();mSelection=LLSD();mBrowserIdentity.clear();mBrowserAt=-100.;mMarketplacePage="discover";getChild<LLMediaCtrl>("marketplace_browser")->unloadMediaSource();
   const auto saved=stored();mToken=saved["token"].asString();
   for(const auto& id:llsd::inArray(saved["favorites"]))mFavorites.insert(id.asString());
+  rebuildCatalog();refreshList();
  }
  LLFloater::onOpen(key);
+ getChild<LLMediaCtrl>("marketplace_browser")->setFrequentUpdates(mShowMarketplace);
+ if(gSavedSettings.getBOOL("AurexaShopWebEnabled")&&!mNativeRequested&&!mShowMarketplace)showMarketplace(mMarketplacePage);
+ else if(!gSavedSettings.getBOOL("AurexaShopWebEnabled")&&!mShowMarketplace)showNativeShop();
  if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);
- if(!mBusy)request("/catalog");
+ if(!mBusy&&(!mCatalog["items"].isArray()||!AurexaShopPerf::fresh(LLFrameTimer::getElapsedSeconds(),mCatalogAt)))request("/catalog");
 }
+void LLFloaterAurexaShop::onClose(bool quitting){getChild<LLMediaCtrl>("marketplace_browser")->setFrequentUpdates(false);LLFloater::onClose(quitting);}
 void LLFloaterAurexaShop::request(const std::string& path,const LLSD& data,bool quiet) {
+ if(gSavedSettings.getBOOL("AurexaShopWebEnabled")&&path=="/checkout"){AurexaShopAccount::buy(data["item"].asString());return;}
  if(mBusy)return;
  const std::string base=endpoint();
  if(base.empty()){status("The shop address is unavailable. Please contact the owner.");return;}
- if(path!="/catalog" && path!="/checkout" && path!="/verify/exchange" && mToken.empty()){status("Touch a vendor and click its private Connect Aelo link. No codes to copy.");return;}
- mBusy=true;mEndpoint=base;
+ if(path!="/catalog" && path!="/checkout" && path!="/verify/exchange" && mToken.empty()){if(gSavedSettings.getBOOL("AurexaShopWebEnabled")){AurexaShopAccount::connect();status("Connect your shop account to continue.");}else status("Touch a vendor and click its private Connect Aelo link. No codes to copy.");return;}
+ mBusy=true;mEndpoint=base;mActionsDirty=true;
  if(!quiet)status(path=="/verify/exchange"?"Connecting your avatar...":"Loading shop...");
- const auto handle=getHandle();const LLUUID agent=gAgentID;
- fetch(base,path,mToken,data,[handle,base,path,agent,quiet,data](LLSD answer){
+ const auto handle=getHandle();const LLUUID agent=gAgentID;const U64 generation=mSessionGeneration;
+ fetch(base,path,mToken,data,[handle,base,path,agent,quiet,data,generation](LLSD answer){
   auto* self=dynamic_cast<LLFloaterAurexaShop*>(handle.get());if(!self)return;
-  self->mBusy=false;
+  if(generation!=self->mSessionGeneration)return;
+  self->mBusy=false;self->mActionsDirty=true;
   if(base!=endpoint() || agent!=gAgentID)return;
   if(path=="/equip" && !answer.has("error")) {
    if(LLUUID(answer["avatar"].asString())!=agent){self->status("The equip response did not match your avatar. Refresh before trying again.");return;}
@@ -661,21 +758,25 @@ void LLFloaterAurexaShop::request(const std::string& path,const LLSD& data,bool 
 void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool quiet) {
  mNextRefresh=LLFrameTimer::getElapsedSeconds()+15.0;
  if(data.has("error")) {
+  if(path=="/catalog"){mOffline=true;if(!mCatalog["items"].isArray()){const auto cached=AurexaShopAPI::cachedCatalog();if(cached["items"].isArray()){mCatalog=cached;registerArt(cached["items"]);rebuildCatalog();refreshList();}}if(!mShowMarketplace){if(gSavedSettings.getBOOL("AurexaShopWebEnabled")&&!mNativeRequested)showMarketplace(mMarketplacePage);else showNativeShop();}}
   if(data["http_status"].asInteger()==401 && path!="/verify/exchange"){
-   mToken.clear();mAccount=LLSD();storeField("token",LLSD());refreshList();
+   mToken.clear();mAccount=LLSD();storeField("token",LLSD());rebuildCatalog();refreshList();
   }
   status(data["error"].asString());return;
  }
  if(path=="/catalog") {
-  if(!data["items"].isArray()){status("Shop returned an invalid catalog. Please try Refresh.");return;}
-  registerArt(data["items"]);mCatalog=data;refreshList();
+  if(!AurexaShopAPI::validCatalog(data)){status("Shop returned an invalid catalog. Please try Refresh.");return;}
+  mOffline=false;AurexaShopAPI::cacheCatalog(data);registerArt(data["items"]);mCatalog=data;mCatalogAt=LLFrameTimer::getElapsedSeconds();rebuildCatalog();refreshList();
+  mMarketplaceAvailable=data["creator_marketplace"].asBoolean();
+  if(gSavedSettings.getBOOL("AurexaShopWebEnabled")&&!mNativeRequested){if(!mShowMarketplace)showMarketplace(mMarketplacePage);}else if(!mShowMarketplace)showNativeShop();
   if(!mToken.empty())request("/me");
-  else status("Choose an item and Buy. Be near its vendor. Payment is confirmed before ownership unlocks.");
- } else if(path=="/checkout") {
+  else status(gSavedSettings.getBOOL("AurexaShopWebEnabled")?"Connect to buy. Payments are verified by the shop service.":"Choose an item and Buy. Be near its vendor. Payment is confirmed before ownership unlocks.");
+ } else if(path=="/checkout" || path=="/creator/funding") {
   const std::string id=data["item"].asString();
+  const bool funding=path=="/creator/funding" && id=="aelo_upload_credit";
   const LLUUID owner(data["owner"].asString());
   const S32 price=data["price"].asInteger();
-  if(!known(id) || owner.isNull() || price<=0 || !data["vendors"].isArray()){
+  if((!funding && !known(id)) || owner.isNull() || price<=0 || !data["vendors"].isArray()){
    status("Invalid checkout quote. No payment sent.");return;
   }
   LLUUID vendor;
@@ -691,14 +792,15 @@ void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool q
   mPayDialog=true;
   LLSD args;args["ITEM"]=data["name"];args["PRICE"]=price;args["OWNER"]=owner.asString();
   const auto handle=getHandle();const auto base=endpoint();const LLUUID agent=gAgentID;
-  const F64 expires=LLFrameTimer::getElapsedSeconds()+30.0;
+  const F64 expires=LLFrameTimer::getElapsedSeconds()+30.0;const U64 generation=mSessionGeneration;
   LLNotificationsUtil::add("AurexaShopConfirmPurchase",args,LLSD(),
-   [handle,base,agent,id,vendor,owner,price,expires](const LLSD& notification,const LLSD& response){
+   [handle,base,agent,id,vendor,owner,price,expires,generation,funding](const LLSD& notification,const LLSD& response){
     auto* self=dynamic_cast<LLFloaterAurexaShop*>(handle.get());if(!self)return false;
+    if(generation!=self->mSessionGeneration)return false;
     self->mPayDialog=false;
     if(LLNotificationsUtil::getSelectedOption(notification,response)!=0)return false;
     auto* object=gObjectList.findObject(vendor);
-    if(base!=endpoint() || agent!=gAgentID || LLFrameTimer::getElapsedSeconds()>expires ||
+    if(generation!=self->mSessionGeneration || base!=endpoint() || agent!=gAgentID || LLFrameTimer::getElapsedSeconds()>expires ||
        !object || object->isDead() || object->isAvatar() || object->isAttachment() ||
        !gAgent.getRegion() || object->getRegion()!=gAgent.getRegion() || object->mOwnerID!=owner){
      self->status("Checkout expired or vendor changed. No payment sent. Click Buy for a new quote.");return false;
@@ -706,6 +808,7 @@ void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool q
     if(self->owns(id) || self->mPaymentSent.count(id))return false;
     if(!can_afford_transaction(price)){self->status("Not enough L$ for this purchase. No payment sent.");return false;}
     self->mPaymentSent.insert(id); // Never retry money transfers automatically.
+    if(funding)self->mFundingMarker=self->mAccount["creator"]["last_credit"].asString();
     give_money(vendor,object->getRegion(),price,false,TRANS_PAY_OBJECT,"Aelo: "+id);
     self->mNextRefresh=LLFrameTimer::getElapsedSeconds()+3.0;
     self->status("Payment requested. Wait for the vendor receipt; do not pay again. If not connected, click the vendor's private Connect Aelo link.");
@@ -716,15 +819,25 @@ void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool q
    status("The account link did not match your avatar. Touch the vendor for a fresh link.");return;
   }
   mToken=data["token"].asString();storeField("token",mToken);request("/me");
+  mNeedMarketplaceLogin=mMarketplaceAvailable;
  } else if(path=="/me") {
   if(LLUUID(data["avatar"].asString())!=gAgentID || !data["owned"].isArray()){
-   mToken.clear();mAccount=LLSD();storeField("token",LLSD());status("Account response invalid. Reconnect at the vendor.");refreshList();return;
+   mToken.clear();mAccount=LLSD();storeField("token",LLSD());rebuildCatalog();status("Account response invalid. Reconnect at the vendor.");refreshList();return;
   }
   AurexaShop::acceptThemeAccount(data);
-  const bool changed=mAccount!=data;mAccount=data;
-  if(changed)refreshList();
+  registerArt(data["owned_items"]);
+  registerArt(data["personal_items"]);
+  const auto creditMarker=data["creator"]["last_credit"].asString();
+  if(!creditMarker.empty() && creditMarker!=mFundingMarker)mPaymentSent.erase("aelo_upload_credit");
+  const LLSD& before=mAccount;const bool listChanged=before["owned"]!=data["owned"]||before["owned_items"]!=data["owned_items"]||before["personal_items"]!=data["personal_items"];
+  const bool changed=mAccount!=data;mAccount=data;mAccountRevision=data["revision"].asString();mActionsDirty=true;
+  if(listChanged){rebuildCatalog();refreshList();}
   if(!mGiftStatus.empty()){status(mGiftStatus);mGiftStatus.clear();}
   else if(!quiet || changed)status("Account connected. Owned items are ready to equip. Purchases refresh automatically.");
+ } else if(path=="/shop/handoff") {
+  const auto code=data["code"].asString();
+  if(!mShowMarketplace || LLUUID(data["avatar"].asString())!=gAgentID || code.size()<20 || code.size()>128 || code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")!=std::string::npos)return;
+  getChild<LLMediaCtrl>("marketplace_browser")->navigateTo(endpoint()+"/shop?viewer=1&avatar="+gAgentID.asString()+"#connect/"+gAgentID.asString()+"/"+code+"/"+mMarketplacePage);
  } else if(path=="/gifts") {
   mGiftStatus="Gift delivered to "+data["gift"]["recipient"].asString()+". They can refresh Shop > Owned to equip.";
   mPaymentSent.erase(data["gift"]["item"].asString());profiles.clear();nextExperience=0.;request("/me");
@@ -733,57 +846,123 @@ void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool q
   request("/me");
  }
 }
-void LLFloaterAurexaShop::refreshList() {
- std::vector<LLSD> items;
+void LLFloaterAurexaShop::refreshList(bool filterChanged) {
+ if(!filterChanged&&mSearchAt>0.){filterChanged=true;mPage=0;}
+ mSearchAt=0.;
  std::string query=getChild<LLLineEditor>("search")->getText();LLStringUtil::toLower(query);
- for(const auto& item:llsd::inArray(mCatalog["items"])) {
-  const auto id=item["id"].asString();if(!known(id))continue;
+ std::string creatorFilter=getChild<LLLineEditor>("creator_filter")->getText();LLStringUtil::toLower(creatorFilter);const int minimum=getChild<LLSpinCtrl>("minimum_price")->getValue().asInteger(),maximum=getChild<LLSpinCtrl>("maximum_price")->getValue().asInteger();
+ const auto slot=getChild<LLComboBox>("slot")->getValue().asString(),category=getChild<LLComboBox>("collection")->getValue().asString(),sort=getChild<LLComboBox>("sort")->getValue().asString();
+ if(filterChanged){mFiltered.clear();for(S32 index=0;index<S32(mCatalogCache.size());++index){
+  const auto& entry=mCatalogCache[index];const auto& item=entry.item;const auto& id=entry.id;
+  std::string creator=item["creator"].asString()+" "+item["store_name"].asString();LLStringUtil::toLower(creator);if((!creatorFilter.empty()&&creator.find(creatorFilter)==std::string::npos)||entry.price<minimum||entry.price>maximum)continue;
   if(item["component"].asBoolean() && mTab!="owned")continue;
   if(item.has("available") && !item["available"].asBoolean() && !owns(id))continue;
   if(mTab=="owned" && !owns(id))continue;
   if(mTab=="favorites" && !mFavorites.count(id))continue;
-  const auto slot=getChild<LLComboBox>("slot")->getValue().asString();
-  if(!slot.empty() && slot!="all" && item["kind"].asString()!=slot)continue;
-  const auto category=getChild<LLComboBox>("collection")->getValue().asString();
-  if(!category.empty() && category!="all" && item["theme"].asString()!=category)continue;
-  std::string name=item["name"].asString()+" "+item["collection"].asString()+" "+item["theme"].asString();LLStringUtil::toLower(name);
-  if(!query.empty() && name.find(query)==std::string::npos)continue;
-  items.push_back(item);
+  if(!slot.empty() && slot!="all" && entry.kind!=slot)continue;
+  if(!category.empty() && category!="all" && entry.theme!=category)continue;
+  if(!query.empty() && entry.search.find(query)==std::string::npos)continue;
+  mFiltered.push_back(index);
  }
- const auto sort=getChild<LLComboBox>("sort")->getValue().asString();
- if(sort!="featured")std::stable_sort(items.begin(),items.end(),[sort](const LLSD& a,const LLSD& b){
-  if(sort=="price")return a["price"].asInteger()<b["price"].asInteger();
-  return a["name"].asString()<b["name"].asString();
- });
- const int pages=std::max(1,(int(items.size())+7)/8);mPage=std::max(0,std::min(mPage,pages-1));
- mVisible.clear();for(int i=mPage*8;i<std::min(int(items.size()),mPage*8+8);++i)mVisible.push_back(items[i]);
+ if(sort!="featured")std::stable_sort(mFiltered.begin(),mFiltered.end(),[this,&sort](S32 a,S32 b){return sort=="price"?mCatalogCache[a].price<mCatalogCache[b].price:mCatalogCache[a].name<mCatalogCache[b].name;});
+ }
+ const int pages=std::max(1,(int(mFiltered.size())+7)/8);mPage=std::max(0,std::min(mPage,pages-1));
+ mVisible.clear();for(int i=mPage*8;i<std::min(int(mFiltered.size()),mPage*8+8);++i)mVisible.push_back(mCatalogCache[mFiltered[i]].item);
  const bool selectionVisible=std::any_of(mVisible.begin(),mVisible.end(),[this](const LLSD& value){return value["id"].asString()==mSelected;});
  if(!selectionVisible)mSelected=mVisible.empty()?std::string():mVisible[0]["id"].asString();
  for(int i=0;i<8;++i){
-  const auto n=std::to_string(i);const bool present=i<int(mVisible.size());
-  getChild<LLPanel>("card_"+n)->setVisible(present);if(!present)continue;
+  const bool present=i<int(mVisible.size());
+  auto& tile=mSlots[i];tile.card->setVisible(present);if(!present){tile.source=nullptr;tile.image=nullptr;tile.icon->setImage(LLUIImagePtr());tile.id.clear();continue;}
   const auto item=mVisible[i];const auto id=item["id"].asString();
-  getChild<LLTextBox>("name_"+n)->setText(item["name"].asString());
+  if(tile.id!=id){tile.id=id;tile.source=nullptr;tile.image=nullptr;tile.discard=-99;tile.icon->setImage(LLUIImagePtr());}
+  shopText(tile.name,item["name"].asString());
   const auto kind=item["kind"].asString();
-  const std::string slotName=kind=="bundle"?"Decoration bundle":kind=="theme"?"Premium theme":kind=="chat"?"Chat appearance":kind=="text_effect"?"Text effect":kind=="font_effect"?"Name effect":kind=="nametag"?"Name tag":kind=="card"?"Card background":kind=="frame"?"Card frame":kind=="border"?"Avatar border":"Banner";
-  getChild<LLTextBox>("price_"+n)->setText((owns(id)?std::string("Owned"):"L$"+item["price"].asString())+" / "+slotName);
-  getChild<LLButton>("choose_"+n)->setToggleState(id==mSelected);
+  const std::string slotName=kind=="bundle"?"Decoration bundle":kind=="theme"?"Premium theme":kind=="chat"?"Chat appearance":kind=="text_effect"?"Text effect":kind=="font_effect"?"Name effect":kind=="nametag"?"Name tag":kind=="card"?"Card background":kind=="frame"?"Card frame":kind=="border"?"Avatar border":kind=="sticker"?"Profile sticker":"Banner";
+  shopText(tile.price,(owns(id)?std::string("Owned"):"L$"+item["price"].asString())+" / "+slotName);
+  tile.portrait->setVisible(kind=="border");const bool card=kind=="card"||kind=="frame";tile.sample->setVisible(card);tile.surface->setVisible(card);
+  tile.icon->setColor(LLUIColor(LLColor4(1.f,1.f,1.f,kind=="card"?.65f:1.f)));
+  const bool banner=kind=="banner"||kind=="nametag"||kind=="bundle"||kind=="theme"||kind=="chat";
+  tile.icon->setRect(banner?LLRect(0,104,224,28):card?LLRect(64,132,160,0):LLRect(48,130,176,2));
  }
- getChild<LLTextBox>("empty")->setVisible(items.empty());
- getChild<LLTextBox>("empty")->setText(std::string(mTab=="owned" && mToken.empty()?"Touch a vendor and click Connect Aelo to view your purchases.":"No matching decorations. Try Browse or clear your search."));
- getChild<LLTextBox>("page")->setText(std::to_string(mPage+1)+" / "+std::to_string(pages));
+ getChild<LLTextBox>("empty")->setVisible(mFiltered.empty());
+ shopText(getChild<LLTextBox>("empty"),std::string(mTab=="owned" && mToken.empty()?"Connect your shop account to view your purchases.":"No matching decorations. Try Browse or clear your search."));
+ shopText(getChild<LLTextBox>("page"),std::to_string(mPage+1)+" / "+std::to_string(pages));
  getChild<LLButton>("previous")->setEnabled(mPage>0);getChild<LLButton>("next")->setEnabled(mPage+1<pages);
  for(const std::string tab:{"featured","browse","owned","favorites"})getChild<LLButton>(tab)->setToggleState(tab==mTab);
- const auto item=selected();
- getChild<LLTextBox>("selection")->setText(item.isUndefined()?"Choose a decoration":item["name"].asString());
- getChild<LLTextBox>("description")->setText(item["description"].asString());
+ refreshSelection();
+}
+void LLFloaterAurexaShop::refreshSelection(){
+ const auto found=mItemsByID.find(mSelected);mSelection=found==mItemsByID.end()?LLSD():found->second;const auto item=selected();
+ for(auto& slot:mSlots)slot.choose->setToggleState(!slot.id.empty()&&slot.id==mSelected);
+ shopText(getChild<LLTextBox>("selection"),item.isUndefined()?"Choose a decoration":item["name"].asString());
+ shopText(getChild<LLTextBox>("description"),item["description"].asString());
  getChild<LLButton>("favorite")->setLabel(mFavorites.count(mSelected)?"Unfavorite":"Favorite");
- mLastFrame=-1;
+ getChild<LLButton>("preview_message")->setToolTip(item["description"].asString());mActionsDirty=true;mNextPreview=0.;
+}
+void LLFloaterAurexaShop::refreshActions(){
+ const bool paymentOffline=gSavedSettings.getBOOL("AurexaShopWebEnabled")&&(mOffline||!AurexaShopAccount::capabilities()["payments_available"].asBoolean());
+ const bool ready=mAgent==gAgentID&&!mBusy&&!mToken.empty();const auto chosen=selected();const auto kind=chosen["kind"].asString();
+ const LLSD& account=mAccount;const bool equipped=!mSelected.empty()&&account["equipped"][kind].asString()==mSelected;
+ const bool disabled=(kind=="theme"&&!gSavedPerAccountSettings.getBOOL("AurexaUsePremiumTheme"))||(kind=="chat"&&!gSavedPerAccountSettings.getBOOL("AurexaUseChatPack"));
+ getChild<LLButton>("preview_message")->setEnabled(kind=="chat"||kind=="text_effect");
+ getChild<LLButton>("equip")->setLabel(equipped&&disabled?"Use again":equipped?"Equipped":"Equip");
+ getChild<LLButton>("equip")->setEnabled(ready&&owns(mSelected)&&(!equipped||disabled));
+ for(const char* name:{"remove_banner","remove_border","remove_card","remove_frame","remove_nametag","remove_font_effect","remove_chat","remove_theme","remove_text_effect"})getChild<LLButton>(name)->setEnabled(ready);
+ getChild<LLButton>("refresh")->setEnabled(!mBusy);
+ getChild<LLButton>("buy")->setEnabled(!mBusy&&!mPayDialog&&!chosen.isUndefined()&&!paymentOffline&&(!chosen.has("available")||chosen["available"].asBoolean())&&!owns(mSelected)&&!mPaymentSent.count(mSelected));
+ getChild<LLButton>("buy")->setLabel(paymentOffline?"Shop offline":mToken.empty()?"Connect to buy":owns(mSelected)?"Owned":mPaymentSent.count(mSelected)?"Payment sent":"Buy L$"+chosen["price"].asString());
+ getChild<LLButton>("favorite")->setEnabled(!mSelected.empty());shopText(getChild<LLTextBox>("account"),mToken.empty()?"● Connect to buy":"Account connected");
+ mActionsDirty=false;mNextActions=LLFrameTimer::getElapsedSeconds()+AurexaShopPerf::stateInterval;
+}
+void LLFloaterAurexaShop::refreshPreviews(F64 now){
+ const bool low=gSavedSettings.getBOOL("AurexaShopLowPower"),reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
+ if(now<mNextPreview)return;mNextPreview=now+AurexaShopPerf::previewInterval(low,reduced);
+ const auto clip=getChild<LLView>("legacy_shop")->calcScreenRect();
+ for(S32 i=0;i<S32(mVisible.size());++i){auto& slot=mSlots[i];const auto box=slot.area->calcScreenRect();
+  if(box.mRight<=clip.mLeft||box.mLeft>=clip.mRight||box.mTop<=clip.mBottom||box.mBottom>=clip.mTop)continue;
+  const bool text=mVisible[i]["kind"].asString()=="text_effect";
+  auto image=text?LLUIImagePtr():artwork(slot.id,!low||slot.id==mSelected,AurexaShopPerf::atlasPixels(box.getWidth(),box.getHeight()));
+  // Keep this tile's atlas cell independent of equipped/world decorations.
+  if(image!=slot.source){slot.source=image;slot.image=image?LLUIImagePtr(new LLUIImage(image->getName(),image->getImage())):LLUIImagePtr();slot.discard=-99;slot.icon->setImage(slot.image);}
+  if(slot.image&&image&&slot.image->getClipRegion()!=image->getClipRegion())slot.image->setClipRegion(image->getClipRegion());
+  auto* fetched=image?dynamic_cast<LLViewerFetchedTexture*>(static_cast<LLTexture*>(image->getImage())):nullptr;
+  const S32 discard=fetched?fetched->getDiscardLevel():0;
+  if(slot.image&&discard!=slot.discard){slot.discard=discard;slot.image->onImageLoaded();}
+  const bool missing=!image||(fetched&&fetched->isMissingAsset()),loading=fetched&&discard<0;
+  slot.status->setVisible(!text&&(missing||loading));
+  if(!text&&(missing||loading))shopText(slot.status,missing?"Preview unavailable. Refresh or check installed artwork.":"Loading preview...");
+  slot.icon->setVisible(!missing&&!text);
+ }
 }
 void LLFloaterAurexaShop::draw() {
+ if(mAgent!=gAgentID || mEndpoint!=endpoint())onOpen(LLSD());
+ auto* browser=getChild<LLMediaCtrl>("marketplace_browser");
+ browser->setFrequentUpdates(mShowMarketplace&&!isMinimized());
+ if(isMinimized()){LLFloater::draw();return;}
+ const F64 now=LLFrameTimer::getElapsedSeconds();
+ if(gSavedSettings.getBOOL("AurexaShopWebEnabled")){mToken=AurexaShopAccount::token();if(mToken.empty()&&mAccount.has("avatar")){mAccountRevision.clear();mAccount=LLSD();rebuildCatalog();refreshList();}const auto account=AurexaShopAccount::account();if(account["revision"].asString()!=mAccountRevision&&AurexaShopAPI::validAccount(account,gAgentID.asString()))result("/me",account,true);shopText(getChild<LLTextBox>(mShowMarketplace?"marketplace_status":"status"),mOffline&&!mShowMarketplace?"Offline catalogue · browsing cached items. Refresh to enable checkout.":AurexaShopAccount::status());}
+ if(!mShowMarketplace&&mSearchAt>0.&&now>=mSearchAt)refreshList();
  if(!mBusy && !mPendingCode.empty()){
   LLSD data;data["code"]=mPendingCode;data["avatar"]=gAgentID.asString();mPendingCode.clear();request("/verify/exchange",data);
- } else if(!mBusy && !mToken.empty() && LLFrameTimer::getElapsedSeconds()>=mNextRefresh)request("/me",LLSD(),true);
+ } else if(!mBusy && mRefreshAction){
+  mRefreshAction=false;
+  const auto& target=mPendingPurchase.empty()?mPendingEquip:mPendingPurchase;
+  if(!mCatalog["items"].isArray()||!mItemsByID.count(target))request("/catalog",LLSD(),true);
+  else if(!mToken.empty())request("/me",LLSD(),true);
+ } else if(!mBusy && mNeedMarketplaceLogin && mShowMarketplace && !mToken.empty() && mAccount["avatar"].asString()==gAgentID.asString()){
+  mNeedMarketplaceLogin=false;request("/shop/handoff",LLSD::emptyMap(),true);
+ } else if(!mBusy && !mPendingPurchase.empty() && mCatalog["items"].isArray()){
+  LLSD data;data["item"]=mPendingPurchase;mPendingPurchase.clear();request("/checkout",data);
+ } else if(!mBusy && mPendingFunding){
+  mPendingFunding=false;
+  if(mToken.empty())showMarketplace("account");else request("/creator/funding");
+ } else if(!mBusy && !mPendingEquip.empty()){
+  const auto id=mPendingEquip;mPendingEquip.clear();
+  if(mToken.empty() || !owns(id))showMarketplace("account");
+  else {const auto item=mItemsByID.find(id);if(item!=mItemsByID.end()){if(item->second["kind"].asString()=="sticker"){AurexaStickers::open(id);return;}LLSD data;data["item"]=id;data["kind"]=item->second["kind"];request("/equip",data);}
+   else status("This decoration is unavailable. Refresh your collection before equipping.");}
+ } else if(!gSavedSettings.getBOOL("AurexaShopWebEnabled") && !mBusy && !mToken.empty() && now>=mNextRefresh)request("/me",LLSD(),true);
+ if(mShowMarketplace){LLFloater::draw();return;}
  if(!mPreviewStyle.empty() && collection(selected()["id"].asString())!=mPreviewStyle){
   mPreviewStyle.clear();
   if(auto* sample=dynamic_cast<AurexaShopMessagePreview*>(findChildView("aurexa_message_preview_surface")))sample->style.clear();
@@ -795,56 +974,41 @@ void LLFloaterAurexaShop::draw() {
  if(preview->getVisible()){
   const auto ink=selected()["kind"].asString()=="chat"?AurexaPremium::ink(mPreviewStyle):AurexaShop::chatInk();preview->setColor(ink);preview->setReadOnlyColor(ink);
  }
- getChild<LLButton>("preview_message")->setEnabled(selected()["kind"].asString()=="chat" || selected()["kind"].asString()=="text_effect");
- getChild<LLButton>("preview_message")->setToolTip(selected()["description"].asString());
- const bool ready=mAgent==gAgentID && !mBusy && !mToken.empty();
  const auto chosen=selected();
- const bool equipped=!mSelected.empty() && mAccount["equipped"][chosen["kind"].asString()].asString()==mSelected;
- const std::string kind=chosen["kind"].asString();
- const bool locally_disabled=(kind=="theme" && !gSavedPerAccountSettings.getBOOL("AurexaUsePremiumTheme")) || (kind=="chat" && !gSavedPerAccountSettings.getBOOL("AurexaUseChatPack"));
- getChild<LLButton>("equip")->setLabel(equipped && locally_disabled ? "Use again" : equipped ? "Equipped" : "Equip");
- getChild<LLButton>("equip")->setEnabled(ready && owns(mSelected) && (!equipped || locally_disabled));
- for(const char* name:{"remove_banner","remove_border","remove_card","remove_frame","remove_nametag","remove_font_effect","remove_chat","remove_theme","remove_text_effect"})getChild<LLButton>(name)->setEnabled(ready);
- getChild<LLButton>("refresh")->setEnabled(!mBusy);
- getChild<LLButton>("buy")->setEnabled(!mBusy && !mPayDialog && !chosen.isUndefined() && (!chosen.has("available") || chosen["available"].asBoolean()) && !owns(mSelected) && !mPaymentSent.count(mSelected));
- getChild<LLButton>("buy")->setLabel(owns(mSelected)?"Owned":mPaymentSent.count(mSelected)?"Payment sent":"Buy L$"+chosen["price"].asString());
- getChild<LLButton>("favorite")->setEnabled(!mSelected.empty());
- getChild<LLTextBox>("account")->setText(std::string(mToken.empty()?"Browse / Not connected":"Account connected"));
- // Texture readiness must keep updating when animation is paused.
- const int frame=int(std::fmod(LLFrameTimer::getElapsedSeconds()*24.0,24000.0));
- if(frame!=mLastFrame){ // Uploaded artwork may run at a different frame rate.
-  mLastFrame=frame;
-  for(int i=0;i<int(mVisible.size());++i){
-   const auto id=mVisible[i]["id"].asString();auto* icon=getChild<LLIconCtrl>("art_"+std::to_string(i));
-   const bool textEffect=mVisible[i]["kind"].asString()=="text_effect";
-   const auto image=textEffect?LLUIImagePtr():artwork(id);icon->setImage(image);
-   LLTexture* texture=image?static_cast<LLTexture*>(image->getImage()):nullptr;
-   auto* fetched=dynamic_cast<LLViewerFetchedTexture*>(texture);
-   const bool missing=!image || (fetched && fetched->isMissingAsset());
-   auto* previewStatus=getChild<LLTextBox>("preview_status_"+std::to_string(i));
-   previewStatus->setVisible(!textEffect && (missing || (fetched && !fetched->isFullyLoaded())));
-   previewStatus->setText(std::string(missing?"Preview unavailable. Refresh or check installed artwork.":"Loading preview..."));
-   icon->setVisible(!missing);
-   getChild<LLIconCtrl>("portrait_"+std::to_string(i))->setVisible(mVisible[i]["kind"].asString()=="border");
-   const auto kind=mVisible[i]["kind"].asString();
-   const bool card=kind=="card" || kind=="frame";
-   getChild<LLPanel>("sample_"+std::to_string(i))->setVisible(card);
-   getChild<LLPanel>("sample_surface_"+std::to_string(i))->setVisible(card);
-   icon->setColor(LLUIColor(LLColor4(1.f,1.f,1.f,kind=="card"?.65f:1.f)));
-   const bool banner=kind=="banner" || kind=="nametag" || kind=="bundle" || kind=="theme" || kind=="chat";
-   icon->setRect(banner?LLRect(0,104,224,28):card?LLRect(64,132,160,0):LLRect(48,130,176,2));
-  }
- }
+ if(mActionsDirty||now>=mNextActions)refreshActions();
+ refreshPreviews(now);
  AurexaTextFX::Scope preview_ink(gSavedSettings.getBOOL("AurexaChatTextEffects") && chosen["kind"].asString()=="text_effect" ?
    AurexaTextFX::make(mPreviewStyle,previewAge,gSavedSettings.getF32("AurexaLetterEffectIntensity"),
       !gSavedSettings.getBOOL("AurexaReducedMotion"),activeChat.empty()?!(AurexaGlass::lightSurface() || AurexaGlass::kitty()):!AurexaPremium::light(activeChat)) : AurexaTextFX::Settings{});
  LLFloater::draw();
- if(isMinimized())return;
+ const auto clip=getChild<LLView>("legacy_shop")->calcScreenRect();
+ LLLocalClipRect tileClip(relative(getChild<LLView>("legacy_shop"),this));
  for(int i=0;i<int(mVisible.size());++i)if(mVisible[i]["kind"].asString()=="text_effect"){
-  const auto box=relative(getChild<LLPanel>("aurexa_art_preview_"+std::to_string(i)),this);
-  AurexaTextFX::Scope tile_ink(AurexaTextFX::make(collection(mVisible[i]["id"].asString()),F32(std::fmod(LLFrameTimer::getElapsedSeconds(),3600.)),1.f,!gSavedSettings.getBOOL("AurexaReducedMotion"),true));
+  const auto screen=mSlots[i].area->calcScreenRect();
+  if(screen.mRight<=clip.mLeft||screen.mLeft>=clip.mRight||screen.mTop<=clip.mBottom||screen.mBottom>=clip.mTop)continue;
+  const auto box=relative(mSlots[i].area,this);
+  const bool animate=!gSavedSettings.getBOOL("AurexaReducedMotion")&&(!gSavedSettings.getBOOL("AurexaShopLowPower")||mSlots[i].id==mSelected);
+  AurexaTextFX::Scope tile_ink(AurexaTextFX::make(collection(mSlots[i].id),animate?F32(std::fmod(now,3600.)):0.f,1.f,animate,true));
   AurexaTextFX::GlyphScope tile_glyphs(true);
   LLFontGL::getFontSansSerifHuge()->renderUTF8("Aa",0,F32(box.mLeft+28),F32(box.mBottom+85),LLColor4::white%getDrawContext().mAlpha,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::NORMAL,LLFontGL::NO_SHADOW);
   LLFontGL::getFontSansSerif()->renderUTF8("Your words, your effect",0,F32(box.mLeft+18),F32(box.mBottom+35),LLColor4::white%getDrawContext().mAlpha,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::NORMAL,LLFontGL::NO_SHADOW);
  }
 }
+
+LLSD AurexaShop::profileStickers(const LLUUID& avatar){profileItems(avatar);const auto found=profiles.find(endpoint()+"/profiles/"+avatar.asString());return found!=profiles.end()&&LLFrameTimer::getElapsedSeconds()<found->second.expires?found->second.stickers:LLSD();}
+std::string AurexaShop::stickerAssetURL(const std::string& hash){return hash.size()==64&&hash.find_first_not_of("0123456789abcdef")==std::string::npos?endpoint()+"/assets/"+hash+".png":"";}
+void AurexaShop::loadStickers(std::function<void(LLSD)> done){const auto token=stored()["token"].asString();if(token.empty()){LLSD result;result["error"]="Connect Decoration Shop first, then reload your sticker collection.";done(result);return;}fetch(endpoint(),"/stickers",token,LLSD(),done);}
+void AurexaShop::saveStickers(const LLSD& placements,S32 revision,std::function<void(LLSD)> done){const auto token=stored()["token"].asString();if(token.empty()){LLSD result;result["error"]="Reconnect Decoration Shop before saving.";done(result);return;}LLSD data;data["placements"]=placements;data["revision"]=revision;const auto agent=gAgent.getID();fetch(endpoint(),"/stickers",token,data,[agent,done](LLSD result){if(gAgent.getID()==agent&&!result.has("error"))profiles.erase(endpoint()+"/profiles/"+agent.asString());done(result);});}
+
+namespace {
+class ShopDetail final:public LLFloater {
+public:explicit ShopDetail(const LLSD& key):LLFloater(key){}
+ bool postBuild() override{getChild<LLButton>("buy")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaShopAccount::buy(item["id"].asString());});getChild<LLButton>("use")->setClickedCallback([this](LLUICtrl*,const LLSD&){const auto id=item["id"].asString();if(!AurexaShopAccount::owns(id))return;if(item["kind"].asString()=="sticker")AurexaStickers::open(id);else if(auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop"))shop->marketplaceAction("equip",id);});return true;}
+ void onOpen(const LLSD& value) override{LLFloater::onOpen(value);item=value;getChild<LLTextBox>("name")->setText(item["name"].asString());getChild<LLTextBox>("description")->setText(item["description"].asString());}
+ void draw() override{const auto id=item["id"].asString();const bool owned=AurexaShopAccount::owns(id),offline=!AurexaShopAccount::capabilities()["payments_available"].asBoolean();getChild<LLButton>("buy")->setEnabled(!owned&&!offline);getChild<LLButton>("buy")->setLabel(owned?"Owned":offline?"Shop offline":AurexaShopAccount::linked()?"Buy L$"+item["price"].asString():"Connect to buy");getChild<LLButton>("use")->setEnabled(owned);getChild<LLTextBox>("price")->setText("L$"+item["price"].asString()+" · "+item["store_name"].asString()+"\nUnlocks in your decoration collection.");LLFloater::draw();if(auto image=artwork(id,!gSavedSettings.getBOOL("AurexaReducedMotion"))){const auto box=getChild<LLPanel>("preview")->getRect();const auto cell=image->getClipRegion();const F32 width=F32(image->getImage()->getWidth())*cell.getWidth(),height=F32(image->getImage()->getHeight())*cell.getHeight();const F32 scale=llmin(F32(box.getWidth())/llmax(1.f,width),F32(box.getHeight())/llmax(1.f,height));const S32 w=ll_round(width*scale),h=ll_round(height*scale);const S32 x=box.mLeft+(box.getWidth()-w)/2,y=box.mBottom+(box.getHeight()-h)/2;image->draw(LLRect(x,y+h,x+w,y),LLColor4::white);}}
+private:LLSD item;
+};
+}
+void AurexaShop::registerDetailUI(){LLFloaterReg::add("aurexa_shop_detail","floater_aurexa_shop_detail.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<ShopDetail>);}
+
+void AurexaShop::openAccount(bool create){if(auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop"))shop->marketplaceAction(AurexaShopAccount::linked()?"account_home":create?"create_account":"connect_account");}

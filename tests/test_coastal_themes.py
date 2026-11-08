@@ -8,14 +8,14 @@ KEYS=('cozy_breeze','dreem')
 def build(folder):
  p=Path(folder);(p/'stub.h').write_text(STUB)
  for name in ('llui.h','lluiimage.h','llrender2dutils.h'):(p/name).write_text('#include "stub.h"\n')
- for name in ('llaelocoastal.h','llaurexamacos.h','llaurexapremium.h','llaurexaatelier.h'):shutil.copyfile(UI/name,p/name)
+ for name in ('llaelocoastal.h','llaelomoonveil.h','llaurexarpstyle.h','llaurexamacos.h','llaurexapremium.h','llaurexaatelier.h'):shutil.copyfile(UI/name,p/name)
  (p/'test.cpp').write_text(r"""
 #include "llaurexapremium.h"
 #include <sstream>
 #include <cassert>
 int main(int argc,char**argv){
  assert(argc==4||argc==5);std::string s=argv[1];float t=std::stof(argv[2]);bool motion=std::string(argv[3])=="motion";
- assert(AurexaAtelier::supported(s));assert(AurexaPremium::light(s));
+ assert(AurexaAtelier::supported(s));assert(AurexaPremium::light(s)==(s!="moonveil"&&s!="roleplay_survival"));
  if(argc==5){AeloCoastal::login(s,LLRect(0,420,640,0),t,motion,1.f);return 0;}
  using namespace AurexaPremium;
  panel(s,LLRect(12,404,628,12),1.f);frame(s,LLRect(12,404,628,12),t,motion,1.f,false,false);
@@ -126,7 +126,7 @@ class CoastalTests(unittest.TestCase):
   for e in gallery:
    self.assertLessEqual(int(e.get('left','0'))+int(e.get('width','0')),int(gallery.get('width')))
    self.assertLessEqual(int(e.get('top','0'))+int(e.get('height','0')),int(gallery.get('height')))
-  self.assertEqual(sum(e.tag=='button' and e.get('name','').startswith('premium_') and e.get('name')!='premium_shop' for e in gallery),10)
+  self.assertEqual(sum(e.tag=='button' and e.get('name','').startswith('premium_') and e.get('name')!='premium_shop' for e in gallery.iter()),11)
  def test_ornamental_frames_leave_reading_center_transparent(self):
   masks=[]
   for key in KEYS:

@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelophotostudio.h"
 #include "llaeloflycam.h"
 #include "llaurexagem.h"
 #include "llaurexacameramotion.h"
@@ -4279,7 +4280,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
     gGL.matrixMode(LLRender::MM_MODELVIEW);
     gGL.loadMatrix(gGLModelView);
 
-    if (!gCubeSnapshot)
+    if (!gCubeSnapshot && !AeloPhoto::mattePass())
     {
         // debug displays
         renderHighlights();
@@ -7311,6 +7312,10 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         static LLCachedControl<F32> aurexa_strength(gSavedSettings, "AurexaGraphicsStrength", .8f);
         static LLCachedControl<F32> aurexa_tonemix(gSavedSettings, "AurexaGraphicsToneMix", .95f);
         static LLStaticHashedString aurexa_grade("aurexa_grade");
+        const bool cutout_grade=AeloPhoto::gradingCutout();
+        shader->uniform1i(LLStaticHashedString("aurexa_cutout"),cutout_grade?1:0);
+        shader->uniform1i(LLStaticHashedString("aurexa_black_background"),
+            AeloPhoto::isolatingSubjects()&&!cutout_grade&&!sReflectionRender&&!sShadowRender?1:0);
         const bool grade = aurexa_enabled && !gSnapshotNoPost && !(buildNoPost && gFloaterTools && gFloaterTools->isAvailable()) && !gSavedSettings.getBOOL("AurexaEffectsCompare");
         using AurexaGraphics::bounded;
         shader->uniform4f(aurexa_grade,
@@ -8146,6 +8151,20 @@ void LLPipeline::renderFinalize()
 
     gGL.setColorMask(true, true);
     glClearColor(0, 0, 0, 0);
+
+    // Linear floating-point matte capture bypasses exposure, grading, grain,
+    // bloom and DOF. The two passes must differ only in their background.
+    if (AeloPhoto::mattePass())
+    {
+        const auto rect=gViewerWindow->getWorldViewRectRaw();
+        glViewport(rect.mLeft,rect.mBottom,rect.getWidth(),rect.getHeight());
+        gCopyProgram.bind();
+        gCopyProgram.bindTexture(LLShaderMgr::DIFFUSE_MAP,&mRT->screen);
+        mScreenTriangleVB->setBuffer();
+        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES,0,3);
+        gCopyProgram.unbind();
+        return;
+    }
 
     static LLCachedControl<bool> has_hdr(gSavedSettings, "RenderHDREnabled", true);
     bool hdr = gGLManager.mGLVersion > 4.05f && has_hdr();
@@ -9012,6 +9031,8 @@ void LLPipeline::renderDeferredLighting()
 
         gGL.setColorMask(true, true);
     }
+
+    AeloPhoto::renderBackground();
 
     {  // render non-deferred geometry (alpha, fullbright, glow)
         LLGLDisable blend(GL_BLEND);

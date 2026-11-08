@@ -11,9 +11,9 @@ public:
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;
+    void selectTheme(const std::string& mode);
 private:
     bool mPremiumGallery=false;
-    void selectTheme(const std::string& mode);
     void refresh() override;
 };
 class LLFloaterAurexaDock final : public LLFloater

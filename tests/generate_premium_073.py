@@ -104,7 +104,7 @@ def label(im,style):
 def build(tmp):
  p=Path(tmp);(p/'stub.h').write_text(STUB)
  for n in ['llui.h','lluiimage.h','llrender2dutils.h']:(p/n).write_text('#include "stub.h"\n')
- shutil.copyfile(R/'source/indra/llui/llaelocoastal.h',p/'llaelocoastal.h');shutil.copyfile(R/'source/indra/llui/llaurexamacos.h',p/'llaurexamacos.h');shutil.copyfile(R/'source/indra/llui/llaurexapremium.h',p/'llaurexapremium.h');shutil.copyfile(R/'source/indra/llui/llaurexaatelier.h',p/'llaurexaatelier.h');(p/'main.cpp').write_text(MAIN)
+ shutil.copyfile(R/'source/indra/llui/llaelomoonveil.h',p/'llaelomoonveil.h');shutil.copyfile(R/'source/indra/llui/llaurexarpstyle.h',p/'llaurexarpstyle.h');shutil.copyfile(R/'source/indra/llui/llaelocoastal.h',p/'llaelocoastal.h');shutil.copyfile(R/'source/indra/llui/llaurexamacos.h',p/'llaurexamacos.h');shutil.copyfile(R/'source/indra/llui/llaurexapremium.h',p/'llaurexapremium.h');shutil.copyfile(R/'source/indra/llui/llaurexaatelier.h',p/'llaurexaatelier.h');(p/'main.cpp').write_text(MAIN)
  subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+tmp,str(p/'main.cpp'),'-o',str(p/'render')],check=True);return p/'render'
 def render(exe,style,mode,t=0,motion=True):
  W,H=(640,410) if mode=='scene' else (128,128)

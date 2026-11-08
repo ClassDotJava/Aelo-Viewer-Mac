@@ -8,7 +8,7 @@
 // No viewer/UI dependencies. Font-atlas alpha is the mask; this only changes
 // foreground RGB, never the glyph coverage, layout, hit testing or message data.
 namespace AurexaTextFX {
-enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha };
+enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha, Moonveil };
 struct Settings {
     Kind kind=Kind::None;
     float time=0.f, strength=1.f;
@@ -39,6 +39,7 @@ inline Kind kind(const std::string& style){
     if(style=="velvet_senpai")return Kind::Velvet;
     if(style=="static_hearts")return Kind::Static;
     if(style=="seaside_reverie")return Kind::Water;
+    if(style=="moonveil")return Kind::Moonveil;
     if(style=="mecha_pulse")return Kind::Mecha;
     return Kind::None;
 }
@@ -88,6 +89,10 @@ inline RGB ink(const Settings& s,float x,float y){
     case Kind::Mecha:
         base=s.dark?RGB{.48f,.94f,.89f}:RGB{.04f,.27f,.30f};
         amount=.95f*peak(wave(std::floor(x/4.f)*.64f-y*.33f-t*2.4f));break;
+    case Kind::Moonveil:
+        base=s.dark?RGB{.92f,.92f,.92f}:RGB{.16f,.16f,.16f};
+        shine=s.dark?RGB{1.f,1.f,1.f}:RGB{.40f,.40f,.40f};
+        amount=.45f*peak(wave(x*.075f+y*.13f-t*.5f));break;
     case Kind::None:break;
     }
     amount*=clamp(s.strength);
@@ -111,7 +116,12 @@ inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,flo
  const RGB rgb=ink(s,s.phase,top-bottom);
  const auto put=[&](float x,float y,float a){mesh.vertices[mesh.count++]={x,y,rgb,a};};
  const auto triangle=[&](float x0,float y0,float x1,float y1,float x2,float y2,float a){put(x0,y0,a);put(x1,y1,a*.65f);put(x2,y2,a*.65f);};
- if(s.kind==Kind::Water){
+ if(s.kind==Kind::Moonveil){
+  for(int n=0;n<12;++n){const float a=.5f+float(n)*.43f,b=a+.43f;
+   const float inner=radius*.67f;
+   triangle(cx+std::cos(a)*radius,cy+std::sin(a)*radius,cx+std::cos(b)*radius,cy+std::sin(b)*radius,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
+  }
+ }else if(s.kind==Kind::Water){
   for(int n=0;n<12;++n){const float a=float(n)*.5235987756f,b=float(n+1)*.5235987756f;
    const float outer=radius*(.7f+.3f*pulse),inner=outer*.62f;
    triangle(cx+std::cos(a)*outer,cy+std::sin(a)*outer,cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);

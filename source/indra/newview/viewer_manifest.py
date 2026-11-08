@@ -80,6 +80,7 @@ class ViewerManifest(LLManifest):
                 self.exclude("logcontrol-dev.xml")
                 self.path("*.ini")
                 self.path("*.xml")
+                self.path("aurexa*.json") # RP defaults, schemas and sticker metadata.
 
                 # include the entire shaders directory recursively
                 self.path("shaders")

@@ -25,6 +25,12 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaurexarp.h"
+#include "llaurexavisibility.h"
+#include "llaurexavisibilitypolicy.h"
+#include "llaurexarpobjects.h"
+#include "llaelophotostudio.h"
+#include "llaelobulkmesh.h"
 #include "llaeloflycam.h"
 #include "llaurexasound.h"
 #include "llaurexahelp.h"
@@ -1085,7 +1091,7 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
         // Make sure we get a corresponding mouseup event, even if the mouse leaves the window
         if (down)
             mWindow->captureMouse();
-        else
+        else if(!AeloFlycam::mouseLooking())
             mWindow->releaseMouse();
 
         // Indicate mouse was active
@@ -1094,7 +1100,7 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
         // Don't let the user move the mouse out of the window until mouse up.
         if( LLToolMgr::getInstance()->getCurrentTool()->clipMouseWhenDown() )
         {
-            mWindow->setMouseClipping(down);
+            mWindow->setMouseClipping(down || AeloFlycam::mouseLooking());
         }
 
         LLMouseHandler* mouse_captor = gFocusMgr.getMouseCapture();
@@ -1140,6 +1146,12 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
         {
             return true;
         }
+        // Modifier orbit passes through custom overlays; native modal/capture handling stays above.
+        if(down&&clicktype==CLICK_LEFT&&(mask&MASK_ALT)&&LLModalDialog::activeCount()==0){
+            if(AeloFlycam::navigating())return true;
+            auto* shop=LLFloaterReg::findInstance("aurexa_shop");const bool context=AeloPhoto::cameraMode()||AurexaVisibility::active()||AurexaRP::active()||(shop&&shop->getVisible());
+            if(AurexaVisibilityPolicy::altOrbit(true,false,context,false)){LLToolMgr::instance().setTransientTool(LLToolCamera::getInstance());is_toolmgr_action=true;return LLToolCamera::getInstance()->handleMouseDown(x,y,mask);}
+        }
         // Give the UI views a chance to process the click
 
         bool r= mRootView->handleAnyMouseClick(x, y, mask, clicktype, down) ;
@@ -1172,8 +1184,10 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
             }
     }
 
-    // UI gets first refusal; right-drag in the world controls Aelo flycam.
-    if(down && clicktype==CLICK_RIGHT && AeloFlycam::beginWorldLook(x,y,mask))return true;
+    // UI gets first refusal. World clicks resume free mouse-look without a pad.
+    if(down&&clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AurexaRPObjects::pick(x,y))return true;
+    if(down&&clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AeloPhoto::pickSubject(x,y,mask))return true;
+    if(down&&(clicktype==CLICK_RIGHT||clicktype==CLICK_LEFT)&&AeloFlycam::beginWorldLook(x,y,mask))return true;
 
     // Do not allow tool manager to handle mouseclicks if we have disconnected
     if(!gDisconnected && LLToolMgr::getInstance()->getCurrentTool()->handleAnyMouseClick( x, y, mask, clicktype, down ) )
@@ -1296,6 +1310,7 @@ bool LLViewerWindow::handleMiddleMouseDown(LLWindow *window,  LLCoordGL pos, MAS
 LLWindowCallbacks::DragNDropResult LLViewerWindow::handleDragNDrop( LLWindow *window, LLCoordGL pos, MASK mask, LLWindowCallbacks::DragNDropAction action, std::string data)
 {
     LLWindowCallbacks::DragNDropResult result = LLWindowCallbacks::DND_NONE;
+    if(data.rfind("aelo-files-v1\n",0)==0){if(action==LLWindowCallbacks::DNDA_STOP_TRACKING)return LLWindowCallbacks::DND_NONE;return AeloBulkMesh::drop(pos.mX,pos.mY,data,action==LLWindowCallbacks::DNDA_DROPPED)?LLWindowCallbacks::DND_COPY:LLWindowCallbacks::DND_NONE;}
 
     const bool prim_media_dnd_enabled = gSavedSettings.getBOOL("PrimMediaDragNDrop");
     const bool slurl_dnd_enabled = gSavedSettings.getBOOL("SLURLDragNDrop");
@@ -2971,21 +2986,9 @@ void LLViewerWindow::draw()
             stop_glerror();
         }
 
-        if (gAgent.getRegion() && gSavedSettings.getBOOL("AurexaCreatorPhotoGuides") && !gAgentCamera.cameraMouselook())
-        {
-            const S32 width=getWindowWidthScaled(), height=getWindowHeightScaled();
-            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-            const S32 sx=width/20,sy=height/20;
-            gl_rect_2d(sx,height-sy,width-sx,sy,LLColor4(1.f,1.f,1.f,.35f),false);
-            for(S32 part=1;part<=2;++part)
-            {
-                const S32 x=width*part/3, y=height*part/3;
-                gl_line_2d(x+1,0,x+1,height,LLColor4(0.f,0.f,0.f,.65f));
-                gl_line_2d(0,y+1,width,y+1,LLColor4(0.f,0.f,0.f,.65f));
-                gl_line_2d(x,0,x,height,LLColor4(1.f,1.f,1.f,.6f));
-                gl_line_2d(0,y,width,y,LLColor4(1.f,1.f,1.f,.6f));
-            }
-        }
+        AeloPhoto::drawGuides(getWindowWidthScaled(),getWindowHeightScaled());
+        AurexaRP::drawOverlay(getWindowWidthScaled(),getWindowHeightScaled());
+        AurexaVisibility::drawBadge(getWindowWidthScaled(),getWindowHeightScaled());
 
         // Draw all nested UI views.
         // No translation needed, this view is glued to 0,0
@@ -3093,7 +3096,20 @@ bool LLViewerWindow::handleKeyUp(KEY key, MASK mask)
 // Takes a single keydown event, usually when UI is visible
 bool LLViewerWindow::handleKey(KEY key, MASK mask)
 {
-    if(key==KEY_ESCAPE && AeloFlycam::active()){AeloFlycam::stop();return true;}
+    if(AeloPhoto::cameraMode() && LLModalDialog::activeCount()==0 && !gFocusMgr.getTopCtrl())
+    {
+        if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))
+        {
+            auto* focus=dynamic_cast<LLView*>(gFocusMgr.getKeyboardFocus());
+            const bool world_focus=!focus||!focus->isInVisibleChain()||focus==studio;
+            if((mask==MASK_NONE&&(key==KEY_ESCAPE||((key==KEY_RETURN||key==KEY_TAB)&&world_focus)))
+                ||(key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT)))
+                return studio->handleKeyHere(key,mask);
+        }
+    }
+    if(key==KEY_TAB&&mask==MASK_NONE&&!AeloPhoto::cameraMode()&&AeloFlycam::toggleMouseLook())return true;
+    if(key==KEY_ESCAPE && AeloFlycam::active() && !AeloPhoto::cameraMode()){AeloFlycam::stop();return true;}
+    if(key==KEY_ESCAPE&&AurexaRPObjects::picking()){AurexaRPObjects::cancelPick();return true;}
     if(AeloFlycam::handlesKey(key,mask))return true;
     // hide tooltips on keypress
     LLToolTipMgr::instance().blockToolTips();
@@ -3558,7 +3574,8 @@ void LLViewerWindow::moveCursorToCenter()
         break;
     }
 
-    if (mouse_warp)
+    // Explicit free look must recenter even when normal UI pointer warping is off.
+    if (mouse_warp || AeloFlycam::mouseLooking())
     {
         S32 x = getWorldViewWidthScaled() / 2;
         S32 y = getWorldViewHeightScaled() / 2;
@@ -3612,6 +3629,7 @@ void append_xui_tooltip(LLView* viewp, LLToolTip::Params& params)
 // event processing.
 void LLViewerWindow::updateUI()
 {
+    AeloPhoto::updateWorkspace();
     LLFloaterAurexaHelp::updateOnboarding();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
 
@@ -4266,12 +4284,14 @@ void LLViewerWindow::updateKeyboardFocus()
         // make sure floater visible order is in sync with tab order
         gFloaterView->syncFloaterTabOrder();
     }
+    AeloPhoto::updateWorkspace();
 }
 
 static LLTrace::BlockTimerStatHandle FTM_UPDATE_WORLD_VIEW("Update World View");
 void LLViewerWindow::updateWorldViewRect(bool use_full_window)
 {
     LL_RECORD_BLOCK_TIME(FTM_UPDATE_WORLD_VIEW);
+    use_full_window = use_full_window || AeloPhoto::cameraMode();
 
     // start off using whole window to render world
     LLRect new_world_rect = mWindowRectRaw;
@@ -5263,6 +5283,15 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         }
     }
 
+    const bool saved_ui=gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+    const bool saved_hud=LLPipeline::sShowHUDAttachments,saved_post=gSnapshotNoPost,saved_swap=gDisplaySwapBuffers;
+    struct SnapshotCleanup { std::function<void()> restore;~SnapshotCleanup(){restore();} } cleanup{[&,this](){
+        if(gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI)!=saved_ui)
+            LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+        LLPipeline::sShowHUDAttachments=saved_hud;gSnapshotNoPost=saved_post;gDisplaySwapBuffers=saved_swap;
+        updateWorldViewRect();setCursor(UI_CURSOR_ARROW);
+    }};
+
     // PRE SNAPSHOT
     gSnapshotNoPost = no_post;
     gDisplaySwapBuffers = false;
@@ -5334,9 +5363,9 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
     if (!keep_window_aspect || (image_width > window_width) || (image_height > window_height))
     {
         if ((image_width <= gGLManager.mGLMaxTextureSize && image_height <= gGLManager.mGLMaxTextureSize) &&
-            (image_width > window_width || image_height > window_height) && LLPipeline::sRenderDeferred && !show_ui)
+            (image_width > window_width || image_height > window_height || AeloPhoto::mattePass()) && LLPipeline::sRenderDeferred && !show_ui)
         {
-            U32 color_fmt = type == LLSnapshotModel::SNAPSHOT_TYPE_DEPTH ? GL_DEPTH_COMPONENT : GL_RGBA;
+            U32 color_fmt = type == LLSnapshotModel::SNAPSHOT_TYPE_DEPTH ? GL_DEPTH_COMPONENT : AeloPhoto::mattePass() ? GL_RGBA16F : GL_RGBA;
             if (scratch_space.allocate(image_width, image_height, color_fmt, true))
             {
                 original_width = gPipeline.mRT->deferredScreen.getWidth();
@@ -5361,6 +5390,11 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                     LLViewerCamera::getInstance()->setViewHeightInPixels( mWorldViewRectRaw.getHeight() );
                     LLViewerCamera::getInstance()->setAspect( getWorldViewAspectRatio() );
                     scratch_space.bindTarget();
+                    if (AeloPhoto::mattePass())
+                    {
+                        glClearColor(0.f,0.f,0.f,0.f);
+                        scratch_space.clear();
+                    }
                 }
                 else
                 {
@@ -5411,6 +5445,8 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         setBalanceVisible(true);
         return false;
     }
+
+    if(AeloPhoto::mattePass() && (!reset_deferred || !AeloPhoto::prepareRead(image_buffer_x,image_buffer_y))){restore_deferred();return false;}
 
     if (raw->isBufferInvalid())
     {
@@ -5489,7 +5525,8 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                     {
                         if (type == LLSnapshotModel::SNAPSHOT_TYPE_COLOR)
                         {
-                            glReadPixels(
+                            if(AeloPhoto::mattePass())AeloPhoto::readLine(subimage_x_offset,out_y+subimage_y_offset,read_width,output_buffer_offset/raw->getComponents());
+                            else glReadPixels(
                                      subimage_x_offset, out_y + subimage_y_offset,
                                      read_width, 1,
                                      GL_RGB, GL_UNSIGNED_BYTE,

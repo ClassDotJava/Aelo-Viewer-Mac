@@ -94,6 +94,10 @@ public:
     void onChange(EStatusType status, const LLSD& channelInfo, bool proximal) override;
 
     void draw() override;
+    bool handleMouseDown(S32,S32,MASK) override;
+    bool handleHover(S32,S32,MASK) override;
+    bool handleMouseUp(S32,S32,MASK) override;
+
     void reshape(S32 width, S32 height, bool called_from_parent = true) override;
     void updateAurexaLayout();
     void setAvatarId(const LLUUID& avatar_id) override;

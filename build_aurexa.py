@@ -31,7 +31,7 @@ def ui_build_fingerprint(source):
         path = source / name
         if path.is_file(): paths.append(path)
     # Camera state is shared across viewer objects; do not mix old layouts.
-    for name in ('llagentcamera.h', 'llfloatercamera.h', 'llaurexaworkspace.h', 'pipeline.h', 'llaurexacameramotion.h', 'llaurexapose.h', 'llaurexalivepreview.h', 'llaurexatools.h', 'llfloateraurexa.h'):
+    for name in ('llagentcamera.h', 'llfloatercamera.h', 'llaurexaworkspace.h', 'pipeline.h', 'llaurexacameramotion.h', 'llaurexapose.h', 'llaurexalivepreview.h', 'llaurexatools.h', 'llfloateraurexa.h', 'llaurexashop.h', 'llaelophotostudio.h', 'llfloatermodelpreview.h', 'llaelobulkmesh.h'):
         path = source / 'indra/newview' / name
         if path.is_file(): paths.append(path)
     if not paths or not (source / 'indra/llui/llbutton.h').is_file():
@@ -42,29 +42,35 @@ def ui_build_fingerprint(source):
         checksum.update(path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
     return checksum.hexdigest()
 
-def needs_ui_rebuild(stamp, fingerprint, force=False):
+def needs_ui_rebuild(stamp, fingerprint, force=False, incremental=False):
     if force:
         return True
     try:
         saved = json.loads(stamp.read_text(encoding='utf-8'))
-        return not isinstance(saved, dict) or saved.get('complete') is not True or saved.get('fingerprint') != fingerprint
+        if not isinstance(saved, dict) or not isinstance(saved.get('fingerprint'), str) or not saved['fingerprint']:
+            return True
+        # A compile failure does not invalidate correctly compiled objects. Only
+        # resume attempts that reached compilation after any required clean.
+        reusable = saved.get('complete') is True or saved.get('stage') == 'compiling'
+        return not reusable or (saved['fingerprint'] != fingerprint and not incremental)
     except (OSError, ValueError):
         return True
 
-def build_with_ui_guard(source, environment, cmake, autobuild, force=False):
+def build_with_ui_guard(source, environment, cmake, autobuild, force=False, incremental=False):
     build = source / 'build-vc170-64'
     stamp = build / 'aurexa-ui-build.json'
     fingerprint = ui_build_fingerprint(source)
-    clean = needs_ui_rebuild(stamp, fingerprint, force)
+    clean = needs_ui_rebuild(stamp, fingerprint, force, incremental)
     # A failed or interrupted rebuild must never produce a trusted layout stamp.
     # Mark every attempt incomplete before invoking the build tools.
-    stamp.write_text(json.dumps({'complete': False, 'fingerprint': fingerprint}) + '\n', encoding='utf-8')
+    stamp.write_text(json.dumps({'complete': False, 'fingerprint': fingerprint, 'stage': 'cleaning' if clean else 'compiling'}) + '\n', encoding='utf-8')
     if clean:
         print('\nREPAIR BUILD: recompiling all viewer targets with consistent UI headers.', flush=True)
         print('Keeping source, downloaded dependencies and Python setup. This build will take longer.', flush=True)
         run([cmake, '--build', build, '--config', 'Release', '--target', 'clean'], source, environment)
     else:
-        print('\nUI headers match the last successful build; using incremental compilation.', flush=True)
+        print('\nUsing incremental compilation; MSBuild will rebuild changed files and their dependents.', flush=True)
+    stamp.write_text(json.dumps({'complete': False, 'fingerprint': fingerprint, 'stage': 'compiling'}) + '\n', encoding='utf-8')
     run([autobuild, 'build', '--no-configure', '-A', '64', '-c', 'ReleaseOS'], source, environment)
     exe = build / 'newview/Release/secondlife-bin.exe'
     if not exe.is_file():
@@ -2362,7 +2368,9 @@ def main():
     parser.add_argument('--work-dir', type=Path, default=ROOT / 'build-work')
     parser.add_argument('--prepare-only', action='store_true', help='Download and patch source without compiling.')
     parser.add_argument('--configure-only', action='store_true', help='Generate the Visual Studio build without compiling.')
-    parser.add_argument('--clean-rebuild', action='store_true', help='Recompile all viewer targets while retaining downloaded dependencies.')
+    rebuild = parser.add_mutually_exclusive_group()
+    rebuild.add_argument('--clean-rebuild', action='store_true', help='Recompile all viewer targets while retaining downloaded dependencies.')
+    rebuild.add_argument('--incremental', action='store_true', help='Reuse a known build and let MSBuild rebuild changed files and dependencies, including header edits.')
     parser.add_argument('--installer', action='store_true', help='Build an Aurexa-branded Windows setup and matching source archive.')
     parser.add_argument('--jobs', type=int, default=1, help='Concurrent build projects (default: 1 for lower memory use)')
     args = parser.parse_args()
@@ -2428,7 +2436,7 @@ def main():
     if args.configure_only:
         print(f'\nOpen {source / "build-vc170-64/SecondLife.sln"} in Visual Studio 2022.')
         return
-    exe = build_with_ui_guard(source, environment, envdir / 'Scripts/cmake.exe', autobuild, args.clean_rebuild)
+    exe = build_with_ui_guard(source, environment, envdir / 'Scripts/cmake.exe', autobuild, args.clean_rebuild, args.incremental)
     if args.installer:
         from package_aurexa import build_installer
         build_installer(ROOT, source, work, python, environment, run, nsis)

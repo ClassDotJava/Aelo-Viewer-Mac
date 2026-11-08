@@ -97,11 +97,25 @@ def environment_for_build(environment,variables,envdir,jobs):
     result['PATH']=str(envdir/'bin')+os.pathsep+result.get('PATH','')
     return result
 
-def configure_flags(python):
-    return ['-DVIEWER_CHANNEL:STRING=Aelo Viewer','-DINSTALL_PROPRIETARY:BOOL=OFF',
+def configure_flags(python,compiler_cache=None):
+    flags=['-DVIEWER_CHANNEL:STRING=Aelo Viewer','-DINSTALL_PROPRIETARY:BOOL=OFF',
             '-DUSE_KDU:BOOL=OFF','-DUSE_OPENAL:BOOL=ON','-DUSE_DISCORD:BOOL=OFF',
             '-DBUGSPLAT_DB:STRING=','-DLL_TESTS:BOOL=OFF','-DPACKAGE:BOOL=OFF',
             '-DUSE_VELOPACK:BOOL=OFF','-DUNATTENDED:BOOL=ON','-DCMAKE_OSX_ARCHITECTURES:STRING=arm64;x86_64',*common.python_cmake_flags(python)]
+    flags.append('-DCMAKE_XCODE_ATTRIBUTE_COMPILATION_CACHE_ENABLE_CACHING:STRING='+('YES' if compiler_cache else 'NO'))
+    flags.append('-DCMAKE_XCODE_ATTRIBUTE_COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS:STRING='+('YES' if compiler_cache else 'NO'))
+    if compiler_cache:flags.append('-DCMAKE_XCODE_ATTRIBUTE_COMPILATION_CACHE_CAS_PATH:PATH='+Path(compiler_cache).as_posix())
+    return flags
+
+
+def compiler_cache_identity(environment):
+    """Toolchain/dependency namespace; the native compiler validates each input."""
+    developer=select_xcode(environment)
+    version=common.run(['xcodebuild','-version'],env=environment,capture=True)
+    sdk=common.run(['xcrun','--sdk','macosx','--show-sdk-path'],env=environment,capture=True)
+    data=dict(schema=1,developer=developer,version=version,sdk=sdk,
+              viewer=common.MANIFEST['viewer_commit'],variables=common.MANIFEST['variables_commit'])
+    return hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
 
 def build_fingerprint(source,toolchain):
     digest=hashlib.sha256(('aurexa-macos-v1\n'+toolchain+common.ui_build_fingerprint(source)).encode())
@@ -109,12 +123,14 @@ def build_fingerprint(source,toolchain):
         digest.update(path.name.encode()+b'\0'+path.read_bytes().replace(b'\r\n',b'\n'))
     return digest.hexdigest()
 
-def build_native(source,environment,envdir,fingerprint,force=False):
+def build_native(source,environment,envdir,fingerprint,force=False,incremental=False):
     build=source/BUILD_DIR;stamp=build/'aurexa-macos-build.json'
     stamp.parent.mkdir(parents=True,exist_ok=True)
-    clean=common.needs_ui_rebuild(stamp,fingerprint,force)
-    stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint})+'\n',encoding='utf-8')
+    clean=common.needs_ui_rebuild(stamp,fingerprint,force,incremental)
+    stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint,'stage':'cleaning' if clean else 'compiling'})+'\n',encoding='utf-8')
     if clean:common.run([envdir/'bin/cmake','--build',build,'--config','Release','--target','clean'],source,environment)
+    else:print('Using incremental compilation; Xcode will rebuild changed files and their dependents.',flush=True)
+    stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint,'stage':'compiling'})+'\n',encoding='utf-8')
     common.run([envdir/'bin/autobuild','build','--no-configure','-A','64','-c','ReleaseOS'],source,environment)
     app=build/'newview/Release/Aelo Viewer.app'
     from package_macos import validate_bundle
@@ -131,7 +147,10 @@ def main(argv=None):
     p.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
     modes=p.add_mutually_exclusive_group()
     for mode in ('prepare-only','configure-only','check-only','validate-kit'):modes.add_argument('--'+mode,action='store_true')
-    p.add_argument('--clean-rebuild',action='store_true')
+    rebuild=p.add_mutually_exclusive_group()
+    rebuild.add_argument('--clean-rebuild',action='store_true')
+    rebuild.add_argument('--incremental',action='store_true',help='Reuse a known build and let Xcode track changed files and dependencies')
+    p.add_argument('--compiler-cache-dir',type=Path,help='Enable Xcode 26 native compilation caching in this directory')
     p.add_argument('--sign-identity',help='Developer ID Application identity in your Mac keychain; omit for an ad-hoc test build')
     p.add_argument('--notary-profile',help='Existing notarytool keychain profile; requires Developer ID signing')
     args=p.parse_args(argv)
@@ -170,9 +189,11 @@ def main(argv=None):
     environment=environment_for_build(environment,variables,envdir,args.jobs)
     common.run([python,'-c','import llsd, runpy, sys; runpy.run_path(sys.argv[1], run_name="aurexa_probe")',
                 source/'indra/newview/viewer_manifest.py'],source,environment)
-    common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python)],source,environment)
+    cache=args.compiler_cache_dir.expanduser().resolve() if args.compiler_cache_dir else None
+    if cache:cache.mkdir(parents=True,exist_ok=True)
+    common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python,cache)],source,environment)
     if args.configure_only:print('Configured Xcode project in',source/BUILD_DIR);return
-    app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild)
+    app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild,args.incremental)
     from package_macos import package_release
     release=package_release(ROOT,source,work,app,common.run,environment,args.sign_identity,args.notary_profile)
     print('MAC BUILD COMPLETE:',release)
