@@ -15,10 +15,13 @@ struct ActivityCard
     std::string position, category, title, subtitle, icon, elapsed, background, source;
     bool setup = false;
     bool watchRequest = false;
+    bool watchJoin = false;
     std::string spotifyTrack, spotifyCover;
+    F32 spotifyProgress = -1.f;
     explicit operator bool() const { return !title.empty(); }
 };
 ActivityCard profileActivity(const LLUUID& subject);
+bool watchInPeople(const LLUUID& subject);
 enum class BadgeMark
 {
     None, Check, Star, Diamond, Heart,
@@ -54,7 +57,7 @@ public:
 
 private:
     void request(const std::string& action, LLSD body = LLSD::emptyMap(), bool quiet = false);
-    void publish();
+    void publish(bool shared = true);
     LLSD statusFields();
     LLSD layoutFields();
     void render(bool editFields);
@@ -68,6 +71,8 @@ private:
     U64 mRequest = 0;
     F64 mNextRead = 0., mActivityUntil = 0.;
     bool mBusy = false, mLinked = false;
+    bool mLocalLoaded = false;
+    U64 mStatusNotice = 0;
     U64 mSpotifyRequest = 0;
     bool mSpotifyBusy = false, mSpotifySharing = false;
 };

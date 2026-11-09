@@ -60,7 +60,12 @@ bool RPWatchTogether::allowed() const
     if (mAgent.isNull() || mAgent != gAgentID || mOrigin.empty()) return false;
     const auto url = mBrowser->getCurrentNavUrl();
     const auto base = mOrigin + "/";
-    return url == base || (url.size() > base.size() && url.compare(0, base.size(), base) == 0 && url[base.size()] == '#');
+    if (url == base || url.starts_with(base + "#")) return true;
+    const auto entry = base + "?entry=";
+    if (!url.starts_with(entry)) return false;
+    const auto fragment = url.find('#', entry.size());
+    const auto nonce = url.substr(entry.size(), fragment == std::string::npos ? fragment : fragment - entry.size());
+    return nonce.size() == 36 && LLUUID::validate(nonce);
 }
 void RPWatchTogether::send(const std::string& method, const LLSD& value)
 {
@@ -101,7 +106,7 @@ void RPWatchTogether::initialize()
     config["party"] = AurexaRP::active();
     config["mode"] = mMode;
     config["nameMode"] = gSavedSettings.getString("RPWatchTogetherNameMode");
-    if (modern||AurexaRP::active()) config["theme"] = theme();
+    config["theme"] = theme();
     mTheme = boost::json::serialize(LlsdToJson(config["theme"]));
     send("initialize", config);
     if(mPartyFocus) focusParty();
@@ -274,10 +279,10 @@ void RPWatchTogether::handleMediaEvent(LLPluginClassMedia* media, EMediaEvent ev
         return;
     }
     const bool activityNames = action == "activity-names";
-    if (!activityNames && !gSavedSettings.getBOOL("RPWatchTogetherV2Enabled")) return;
+    if (!activityNames && action != "pick-avatar" && action != "name-mode" && !gSavedSettings.getBOOL("RPWatchTogetherV2Enabled")) return;
     if ((path[1].asString() == "mode" || path[1].asString() == "pick-avatar") && media->getClickNavType() != "clicked") return;
     if (path[1].asString() == "mode") { mode(query["value"].asString()); return; }
-    if (path[1].asString() == "pick-avatar" && gSavedSettings.getBOOL("RPWatchTogetherNativeNamesEnabled"))
+    if (action == "pick-avatar")
     {
         const auto alive = mAlive; const auto generation = mGeneration;
         LLFloaterAvatarPicker::show([this, alive, generation](const uuid_vec_t& ids, const std::vector<LLAvatarName>&) {

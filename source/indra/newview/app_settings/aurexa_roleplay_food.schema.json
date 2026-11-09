@@ -21,6 +21,14 @@
         "type": "string",
         "maxLength": 36
       },
+      "asset": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "original": {
+        "type": "string",
+        "maxLength": 255
+      },
       "animation": {
         "type": "string",
         "maxLength": 36

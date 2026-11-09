@@ -5,6 +5,7 @@
 #include "llaurexashopapi.h"
 #include "llagent.h"
 #include "llbutton.h"
+#include "llfloaterreg.h"
 #include "llmediactrl.h"
 #include "lltextbox.h"
 #include "llui.h"
@@ -54,6 +55,17 @@ bool LLFloaterAeloWatchTogether::postBuild()
 void LLFloaterAeloWatchTogether::showParty()
 {
     if(mWatch) mWatch->focusParty();
+}
+
+void LLFloaterAeloWatchTogether::joinActivity(const LLUUID& host)
+{
+    mJoinHost = host;
+    if (!getVisible()) LLFloaterReg::showInstance("aelo_watch_together");
+    else
+    {
+        setFocus(true);
+        connect();
+    }
 }
 
 void LLFloaterAeloWatchTogether::status(const std::string& message)
@@ -107,7 +119,14 @@ void LLFloaterAeloWatchTogether::connect()
             // A one-use fragment handoff never exposes the shop bearer to page scripts,
             // URL queries, referrers, video providers, or other room participants.
             if (self->mWatch) self->mWatch->open(origin);
-            self->getChild<LLMediaCtrl>("watch_browser")->navigateTo(origin + "/#handoff=" + code);
+            auto destination = origin + "/#handoff=" + code;
+            if (self->mJoinHost.notNull())
+            {
+                destination = origin + "/?entry=" + LLUUID::generateNewID().asString() + "#handoff=" + code +
+                    "&join=" + self->mJoinHost.asString();
+            }
+            self->mJoinHost.setNull();
+            self->getChild<LLMediaCtrl>("watch_browser")->navigateTo(destination);
             self->status("Connected · create a private room or paste an invitation below.");
         });
 }
@@ -132,6 +151,7 @@ void LLFloaterAeloWatchTogether::draw()
 void LLFloaterAeloWatchTogether::onClose(bool app_quitting)
 {
     ++mGeneration; mBusy = false; mAwaitingAccount = false;
+    mJoinHost.setNull();
     if (mWatch) mWatch->close();
     getChild<LLButton>("watch_connect")->setEnabled(true);
     getChild<LLMediaCtrl>("watch_browser")->unloadMediaSource();

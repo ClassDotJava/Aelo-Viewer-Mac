@@ -43,7 +43,7 @@
     <check_box name="activity_consent" left="0" top="186" width="490" height="22" layout="topleft" label="Share my selected sources with their chosen audiences" />
     <text name="activity_privacy" left="0" top="211" width="490" height="34" layout="topleft" word_wrap="true" text_color="AurexaMuted"
           value="Aelo blocks apply to sharing. Second Life blocks stay on this device. Shared status contains only your selected text and viewer activity." />
-    <button name="activity_draft_save" left="0" top="249" width="119" height="28" layout="topleft" label="Save status" tool_tip="Save text privately without changing what other users see." />
+    <button name="activity_draft_save" left="0" top="249" width="119" height="28" layout="topleft" label="Save privately" tool_tip="Save this status on your device and pause sharing." />
     <button name="activity_publish" left="126" top="249" width="119" height="28" layout="topleft" label="Share activity" enabled="false" />
     <button name="activity_hide" left="252" top="249" width="108" height="28" layout="topleft" label="Stop sharing" enabled="false" />
     <button name="activity_delete" left="367" top="249" width="123" height="28" layout="topleft" label="Clear activity data" enabled="false" />
@@ -70,8 +70,9 @@
       <combo_box.item label="Pin · Spotify" value="spotify" />
     </combo_box>
     <check_box name="activity_local_spotify" left="0" top="384" width="239" height="22" layout="topleft" label="Show Spotify on my card (private)" control_name="AeloActivityLocalSpotify" />
-    <check_box name="activity_share_watch" left="246" top="384" width="244" height="22" layout="topleft" label="Share Watch Together activity" control_name="AeloActivityShareWatch" tool_tip="Uses your viewer activity audience. Shares no room details." />
-    <check_box name="activity_watch_requests" left="0" top="410" width="490" height="22" layout="topleft" label="Allow Aelo friends to request to join my watch party" tool_tip="Save the card layout to apply. Your Watch Together activity must also be shared with the friend." />
+    <check_box name="activity_share_watch" left="246" top="384" width="244" height="22" layout="topleft" label="Show Watch Together" tool_tip="Uses the selected viewer activity audience. Save with Share activity." />
+    <check_box name="activity_watch_requests" left="0" top="410" width="244" height="22" layout="topleft" label="Allow friend join requests" tool_tip="Save the card layout to apply." />
+    <check_box name="activity_watch_hide_room" left="246" top="410" width="244" height="22" layout="topleft" label="Hide the room name" />
     <text name="contacts_label" left="0" top="438" width="490" height="19" layout="topleft" font="SansSerifBold" text_color="AurexaText" value="Aelo friends, requests and blocks" />
     <name_list name="activity_contacts" left="0" top="462" width="360" height="48" layout="topleft" name_column_index="0" multi_select="false" no_items_msg="Send a request from someone’s profile Activity panel.">
       <name_list.columns name="name" width="340" />

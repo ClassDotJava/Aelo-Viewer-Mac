@@ -6,6 +6,7 @@
 #include "llviewertexturelist.h"
 #include "llimagepng.h"
 #include "llbase64.h"
+#include "rpsocial.h"
 
 void RPWatchNames::cancel()
 {
@@ -26,6 +27,8 @@ void RPWatchNames::request(const std::vector<LLUUID>& ids, Reply reply, bool por
                 row["avatar"] = avatar.asString();
                 row["display"] = name.getDisplayName(true).substr(0, 256);
                 row["username"] = name.getAccountName().substr(0, 256);
+                const auto badge = RPSocial::primaryBadge(avatar, RPSocial::BadgePlacement::Friends).mark;
+                row["verified"] = badge == RPSocial::BadgeMark::Check || badge >= RPSocial::BadgeMark::GlossBlue;
                 // Use an already-cached native icon only. No third-party image URL,
                 // private texture credentials or synchronous readback is exposed.
                 const auto* icon = portraits ? LLAvatarIconIDCache::instance().get(avatar) : nullptr;

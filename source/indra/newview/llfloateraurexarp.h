@@ -8,6 +8,18 @@ bool handleMouseDown(S32 x,S32 y,MASK mask) override;
 bool handleMouseUp(S32 x,S32 y,MASK mask) override;
 bool handleHover(S32 x,S32 y,MASK mask) override;
 void onMouseCaptureLost() override;
+bool handleDragAndDrop(S32 x,S32 y,MASK mask,bool drop,EDragAndDropType type,
+                       void* cargo,EAcceptance* accept,std::string& tooltip) override;
+private:
+void bindFoodLabeler();
+bool queueFoodLabel(const LLUUID& item);
+void showFoodLabel();
+void previewFoodLabel();
+void commitFoodLabel(bool save,bool eat);
+std::vector<LLSD> mFoodLabels;
+LLSD mDeletedFood;
+LLUUID mFoodLabelAccount;
+F64 mFoodDropHighlight=0.,mFoodUndoUntil=0.;
 private:void refreshZones();void selectZone();void bindZones();void refreshObjects();void bindFood();void renderFoodCards();void refreshFood();void selectObject();void selectFood();F64 mNext=0.,mFoodSearchAt=0.;bool mOptionsLoaded=false;LLSD mZoneSnapshot,mTemplates;std::vector<int> mFoodResults;int mFoodPage=0,mFoodSelection=-1;bool mFoodGrid=true;int mDraggedRecipe=-1;LLUUID mDragAvatar;bool mOverServing=false;
 };
 class LLFloaterAurexaRPHUD final:public LLFloater {

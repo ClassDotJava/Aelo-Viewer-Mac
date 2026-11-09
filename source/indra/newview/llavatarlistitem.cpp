@@ -36,6 +36,7 @@
 #include "llbutton.h"
 #include "llfloaterreg.h"
 #include "lltextutil.h"
+#include "llui.h"
 
 #include "llagent.h"
 #include "llavatarnamecache.h"
@@ -150,15 +151,25 @@ void LLAvatarListItem::draw()
 {
     const auto badge = mBadgeEligible ? RPSocial::primaryBadge(mAvatarId,RPSocial::BadgePlacement::Friends)
         : RPSocial::BadgeAppearance{};
-    if (mBadgeSpace != badge.space())
+    const bool watching = mBadgeEligible && RPSocial::watchInPeople(mAvatarId);
+    const S32 space = badge.space() + (watching ? 16 : 0);
+    if (mBadgeSpace != space)
     {
-        mBadgeSpace = badge.space();
+        mBadgeSpace = space;
         updateChildren();
     }
     LLPanel::draw();
     if (badge && mAvatarName->getVisible())
         RPSocial::drawNameBadge(badge, mAvatarName->getRect(),
             mAvatarName->getTextPixelWidth() + mAvatarName->getHPad(), getDrawContext().mAlpha);
+    if (watching && mAvatarName->getVisible())
+    {
+        const auto rect = mAvatarName->getRect();
+        const S32 left = llmin(rect.mRight, rect.mLeft + mAvatarName->getTextPixelWidth() + mAvatarName->getHPad());
+        const S32 x = left + badge.space() + 4;
+        const auto image = LLUI::getUIImage("Play_Off");
+        if (image) image->draw(x, rect.getCenterY() - 5, 10, 10, LLColor4(1.f, 1.f, 1.f, getDrawContext().mAlpha));
+    }
 }
 
 void LLAvatarListItem::handleVisibilityChange ( bool new_visibility )

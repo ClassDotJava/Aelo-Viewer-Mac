@@ -51,7 +51,9 @@ std::shared_ptr<SaveOrder> saveOrder;
 F64 nextCloud=0.;
 bool cloudBusy=false,cloudConflict=false;
 U64 cloudGeneration=0;
-std::string backedUp,pendingMutation,pendingDigest;
+std::string backedUp,pendingDigest;
+LLSD cloudBase,cloudPending,cloudPendingSnapshot;
+bool cloudSupportsDelta=false;
 constexpr std::array<const char*,10> backedUpOptions{{
     "offline","split_drink","energy","chat_warnings","preset","hud_colors","show_zones",
     "sanity_desaturation","sanity_vignette","collapse_requires_rest"}};
@@ -69,6 +71,8 @@ LLSD cloudSnapshot()
     {
         rule.erase("item");
         rule.erase("animation");
+        rule.erase("asset");
+        rule.erase("original");
         if(!rule["keyword"].asString().empty()) snapshot["recipes"].append(rule);
     }
     for(const auto& zone:llsd::inArray(saved["zones"]))
@@ -85,6 +89,30 @@ LLSD cloudSnapshot()
         if(!duplicate) snapshot["zones"].append(recipe);
     }
     return snapshot;
+}
+
+LLSD backupDelta(const LLSD& previous,const LLSD& current)
+{
+    LLSD changes=LLSD::emptyMap();
+    for(const auto* field:{"options","zones"})
+        if(previous[field]!=current[field]) changes[field]=current[field];
+    const auto& before=previous["recipes"];
+    const auto& after=current["recipes"];
+    if(before!=after)
+    {
+        S32 start=0, tail=0;
+        const S32 beforeCount=static_cast<S32>(before.size());
+        const S32 afterCount=static_cast<S32>(after.size());
+        const S32 size=std::min(beforeCount,afterCount);
+        while(start<size&&before[start]==after[start]) ++start;
+        while(tail<size-start&&before[beforeCount-tail-1]==after[afterCount-tail-1]) ++tail;
+        auto& recipes=changes["recipes"];
+        recipes["start"]=start;
+        recipes["remove"]=beforeCount-start-tail;
+        recipes["insert"]=LLSD::emptyArray();
+        for(S32 i=start;i<afterCount-tail;++i) recipes["insert"].append(after[i]);
+    }
+    return changes;
 }
 
 void cloudRequest(const std::string& action,const LLSD& payload,const std::function<void(const LLSD&)>& done)
@@ -118,19 +146,38 @@ void backupTick(F64 now)
     if(now<nextCloud||cloudBusy||cloudConflict||!AurexaRP::savedData()["options"]["cloud"].asBoolean()) return;
     nextCloud=now+30.;
     if(!AurexaShopAccount::linked()) return;
-    const auto snapshot=cloudSnapshot();
-    const auto digest=AurexaShopAPI::sha256(boost::json::serialize(LlsdToJson(snapshot)));
-    if(digest==backedUp) return;
-    if(digest!=pendingDigest||pendingMutation.empty())
+    if(!cloudPending.isMap())
     {
+        const auto snapshot=cloudSnapshot();
+        const auto digest=AurexaShopAPI::sha256(boost::json::serialize(LlsdToJson(snapshot)));
+        if(digest==backedUp) return;
+        const auto revision=AurexaRP::savedData()["cloud_revision"].asInteger();
+        if(revision>0&&!cloudBase.isMap())
+        {
+            cloudRequest("get",LLSD::emptyMap(),[revision](const LLSD& response){
+                if(!response["revision"].isInteger()) return;
+                if(response["revision"].asInteger()!=revision||!response["backup"].isMap())
+                {
+                    cloudConflict=true;
+                    AurexaRP::setStatus("A newer cloud backup exists. Restore it from Setup to resume backups.");
+                    return;
+                }
+                cloudBase=response["backup"];
+                cloudSupportsDelta=response["delta"].asInteger()==1;
+                nextCloud=0.;
+            });
+            return;
+        }
+        cloudPending=LLSD::emptyMap();
+        cloudPending["base_revision"]=revision;
+        cloudPending["mutation"]=LLUUID::generateNewID().asString();
+        const auto delta=cloudSupportsDelta&&cloudBase.isMap()?backupDelta(cloudBase,snapshot):LLSD();
+        if(delta.isMap()&&delta.size()) cloudPending["delta"]=delta;
+        else cloudPending["backup"]=snapshot;
+        cloudPendingSnapshot=snapshot;
         pendingDigest=digest;
-        pendingMutation=LLUUID::generateNewID().asString();
     }
-    LLSD payload;
-    payload["base_revision"]=AurexaRP::savedData()["cloud_revision"].asInteger();
-    payload["mutation"]=pendingMutation;
-    payload["backup"]=snapshot;
-    cloudRequest("put",payload,[digest](const LLSD& response){
+    cloudRequest("put",cloudPending,[](const LLSD& response){
         const auto now=LLFrameTimer::getElapsedSeconds();
         if(response["conflict"].asBoolean())
         {
@@ -145,9 +192,10 @@ void backupTick(F64 now)
         }
         if(!response["revision"].isInteger()) return;
         AurexaRP::data()["cloud_revision"]=response["revision"];
-        AurexaRP::data()["cloud_digest"]=digest;
-        backedUp=digest;
-        pendingMutation.clear();
+        AurexaRP::data()["cloud_digest"]=backedUp=pendingDigest;
+        if(cloudBase.isMap()) cloudBase=cloudPendingSnapshot;
+        cloudPending=cloudPendingSnapshot=LLSD();
+        pendingDigest.clear();
         nextCloud=now+300.;
         AurexaRP::save();
     });
@@ -323,7 +371,10 @@ void AurexaRP::restoreCloud()
         data()["cloud_revision"]=response["revision"].asInteger();
         const auto digest=AurexaShopAPI::sha256(boost::json::serialize(LlsdToJson(cloudSnapshot())));
         data()["cloud_digest"]=backedUp=digest;
-        pendingMutation.clear();
+        cloudBase=backup;
+        cloudSupportsDelta=response["delta"].asInteger()==1;
+        cloudPending=cloudPendingSnapshot=LLSD();
+        pendingDigest.clear();
         cloudConflict=false;
         nextCloud=LLFrameTimer::getElapsedSeconds()+300.;
         setStatus(llformat("Restored %d new recipes and %d zone templates. Existing recipes and placed zones were kept.",
@@ -341,7 +392,9 @@ void AurexaRP::deleteCloud()
         data().erase("cloud_revision");
         data().erase("cloud_digest");
         backedUp.clear();
-        pendingMutation.clear();
+        cloudBase=cloudPending=cloudPendingSnapshot=LLSD();
+        pendingDigest.clear();
+        cloudSupportsDelta=false;
         cloudConflict=false;
         setStatus("Cloud backup deleted. Your local Roleplay data is still available.");
         save();
@@ -425,8 +478,9 @@ void AurexaRP::update()
         ++accountGeneration;
         ++cloudGeneration;
         backedUp.clear();
-        pendingMutation.clear();
+        cloudBase=cloudPending=cloudPendingSnapshot=LLSD();
         pendingDigest.clear();
+        cloudSupportsDelta=false;
         cloudBusy=cloudConflict=false;
         nextCloud=now+30.;
         saveOrder=std::make_shared<SaveOrder>();

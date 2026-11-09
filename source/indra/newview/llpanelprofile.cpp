@@ -2724,6 +2724,9 @@ void LLPanelProfileSecondLife::draw()
         setText("profile_activity_title", activity.title);
         setText("profile_activity_subtitle", activity.subtitle);
         setText("profile_activity_elapsed", activity.elapsed);
+        auto* progress = cardPanel->getChild<LLUICtrl>("profile_activity_progress");
+        progress->setVisible(activity.spotifyProgress >= 0.f);
+        if (progress->getVisible()) progress->setValue(activity.spotifyProgress);
         setText("profile_activity_source", !activity.spotifyTrack.empty() ? "" : activity.source.empty() ? "A" : activity.source);
         art = cardPanel->getChild<LLPanel>("profile_activity_art");
         art->setVisible(!activity.icon.empty());
@@ -2731,7 +2734,9 @@ void LLPanelProfileSecondLife::draw()
         auto* join = cardPanel->getChild<LLButton>("profile_activity_join");
         spotify = cardPanel->getChild<LLButton>("profile_activity_spotify");
         spotify->setVisible(!activity.spotifyTrack.empty());
-        join->setVisible(activity.watchRequest && !spotify->getVisible());
+        join->setVisible((activity.watchRequest || activity.watchJoin) && !spotify->getVisible());
+        const std::string joinLabel = activity.watchJoin ? "Join room" : "Request to join";
+        if (join->getLabelUnselected() != joinLabel) join->setLabel(joinLabel);
         auto* category = cardPanel->getChild<LLTextBox>("profile_activity_category");
         LLRect categoryRect = category->getRect();
         const S32 right = cardPanel->getRect().getWidth() - ((join->getVisible() || spotify->getVisible()) ? 178 : 115);

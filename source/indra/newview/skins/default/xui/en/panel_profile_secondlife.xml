@@ -50,6 +50,7 @@ Account: [ACCTTYPE]
         <text name="profile_activity_title" left="86" top="32" right="-14" height="22" layout="topleft" follows="left|top|right" font="SansSerifLarge" text_color="AurexaText" use_ellipses="true" parse_urls="false" />
         <text name="profile_activity_subtitle" left="86" top="55" right="-14" height="17" layout="topleft" follows="left|top|right" text_color="AurexaMuted" use_ellipses="true" parse_urls="false" />
         <text name="profile_activity_elapsed" left="86" top="74" right="-14" height="17" layout="topleft" follows="left|top|right" font="SansSerifSmall" text_color="AurexaAccent" />
+        <progress_bar name="profile_activity_progress" left="86" top="79" right="-14" height="5" layout="topleft" follows="left|top|right" color_bar="AurexaAccent" visible="false" />
         <button name="profile_activity_options" right="-12" top="5" width="90" height="22" layout="topleft" follows="right|top" label="..." tool_tip="Activity settings and privacy" />
         <button name="profile_activity_join" right="-52" top="5" width="118" height="22" layout="topleft" follows="right|top" label="Request to join" visible="false" tool_tip="Ask your Aelo friend for permission to join their watch party." />
         <button name="profile_activity_spotify" right="-52" top="3" width="118" height="25" layout="topleft" follows="right|top" label="" visible="false" tool_tip="Open this track in Spotify." />

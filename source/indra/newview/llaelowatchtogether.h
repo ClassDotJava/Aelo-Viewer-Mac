@@ -11,6 +11,7 @@ public:
     ~LLFloaterAeloWatchTogether() override;
     bool postBuild() override;
     void showParty();
+    void joinActivity(const LLUUID& host);
     void onOpen(const LLSD& key) override;
     void onClose(bool app_quitting) override;
     void draw() override;
@@ -19,6 +20,7 @@ private:
     void connect();
     void status(const std::string& message);
     LLUUID mAgent;
+    LLUUID mJoinHost;
     U64 mGeneration = 0;
     bool mBusy = false;
     bool mAwaitingAccount = false;

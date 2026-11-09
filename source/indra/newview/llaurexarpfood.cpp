@@ -28,6 +28,12 @@ std::string lower(std::string value){LLStringUtil::toLower(value);return value;}
 LLSD matched(const LLUUID& item,const std::string& name){
  const auto label=lower(name);const auto& rules=AurexaRP::savedData()["food"];
  for(const auto& rule:llsd::inArray(rules))if(item.notNull()&&LLUUID(rule["item"].asString())==item)return rule;
+ if(const auto* inventory=gInventory.getLinkedItem(item))
+     for(const auto& rule:llsd::inArray(rules))
+         if(inventory->getAssetUUID().notNull()&&rule.has("asset")&&LLUUID(rule["asset"].asString())==inventory->getAssetUUID())
+             return rule;
+ for(const auto& rule:llsd::inArray(rules))
+     if(!label.empty()&&rule.has("original")&&lower(rule["original"].asString())==label)return rule;
  const LLSD* best=nullptr;
  size_t longest=0;
  for(const auto& rule:llsd::inArray(rules))
@@ -153,6 +159,9 @@ LLSD AurexaRPFood::clean(const LLSD& value)
     out["keyword"]=keyword;
     out["name"]=value["name"].asString().substr(0,80);
     out["item"]=item.notNull()?item.asString():"";
+    if(const LLUUID asset(value["asset"].asString());asset.notNull()) out["asset"]=asset.asString();
+    const auto original=value["original"].asString().substr(0,255);
+    if(!original.empty()) out["original"]=original;
     out["animation"]=animation.notNull()?animation.asString():"";
     out["drink"]=value["drink"].asBoolean();
     out["favorite"]=value["favorite"].asBoolean();
@@ -168,6 +177,27 @@ LLSD AurexaRPFood::clean(const LLSD& value)
     out["cooldown"]=std::clamp(value["cooldown"].asReal(),15.,3600.);
     out["daily_cap"]=value["daily_cap"].isDefined()?std::clamp(value["daily_cap"].asInteger(),1,30):6;
     return out;
+}
+
+bool AurexaRPFood::eatLabel(const LLSD& rule)
+{
+    if(!AurexaRP::active()||AurexaRP::paused())
+    {
+        AurexaRP::setStatus("Resume Roleplay needs before eating.");
+        return false;
+    }
+    const auto recipe=clean(rule);
+    if(recipe.isUndefined()) return false;
+    const LLUUID item(recipe["item"].asString());
+    if(item.isNull()||!gInventory.getItem(item)||!gInventory.isObjectDescendentOf(item,gInventory.getRootFolderID()))
+    {
+        AurexaRP::setStatus("Find this food in your inventory before eating.");
+        return false;
+    }
+    if(!applyRule(recipe,canonical(recipe))) return false;
+    AurexaRP::save();
+    AurexaRP::notice("Consumed "+recipe["name"].asString()+".");
+    return true;
 }
 
 LLSD AurexaRPFood::servingEffects(const std::string& key)

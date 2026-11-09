@@ -99,33 +99,74 @@
     </panel>
     <panel name="rp_food" label="Food &amp; Drink" width="724" height="486" layout="topleft">
       <scroll_container name="food_scroll" left="0" top="0" width="724" height="486" layout="topleft" follows="all" opaque="false">
-        <panel name="food_content" left="0" top="0" width="708" height="1210" layout="topleft" background_visible="false">
-          <text name="food_help" left="16" top="16" width="660" height="38" layout="topleft" word_wrap="true" text_color="AurexaText">Eat or drink from your worn items, or use a recipe at a serving spot in your Kitchen zone.</text>
-          <combo_box name="foods_worn" left="16" top="58" width="480" height="28" layout="topleft" />
-          <button name="consume" left="512" top="58" width="168" height="30" layout="topleft" label="Eat / drink" />
-          <scroll_list name="food_rules" left="16" top="156" width="664" height="153" layout="topleft" draw_heading="true">
+        <panel name="food_content" left="0" top="0" width="708" height="1584" layout="topleft" background_visible="false">
+          <panel name="food_labeler" left="16" top="12" width="664" height="372" layout="topleft" background_visible="false">
+            <text name="food_label_title" left="0" top="0" width="300" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText">Food Labeler</text>
+            <button name="food_label_undo" left="522" top="0" width="142" height="24" layout="topleft" label="Undo delete" visible="false" />
+            <button name="food_label_drop" left="0" top="28" width="664" height="42" layout="topleft" label="Drag food here from your inventory" tool_tip="Drop one or several of your inventory objects to label them." />
+            <line_editor name="food_label_uuid" left="0" top="80" width="318" height="26" layout="topleft" label="Label by UUID" max_length_chars="36" />
+            <button name="food_label_resolve" left="326" top="80" width="126" height="26" layout="topleft" label="Find in inventory" />
+            <button name="food_label_edit" left="460" top="80" width="204" height="26" layout="topleft" label="Edit selected library label" />
+            <combo_box name="food_label_worn_choice" left="0" top="113" width="318" height="26" layout="topleft" label="Select a worn or held object" />
+            <button name="food_label_worn" left="326" top="113" width="126" height="26" layout="topleft" label="Label worn item" />
+            <panel name="food_label_card" left="0" top="146" width="664" height="224" layout="topleft" visible="false" background_visible="false">
+              <icon name="food_label_thumbnail" left="12" top="6" width="45" height="45" layout="topleft" />
+              <text name="food_label_original" left="68" top="7" width="440" height="20" layout="topleft" use_ellipses="true" text_color="AurexaText" />
+              <text name="food_label_count" left="519" top="7" width="131" height="20" layout="topleft" halign="right" text_color="AurexaText" />
+              <line_editor name="food_label_name" left="68" top="32" width="375" height="27" layout="topleft" label="Food label" max_length_chars="80" />
+              <combo_box name="food_label_category" left="455" top="32" width="195" height="27" layout="topleft">
+                <combo_box.item label="Meal" value="meals" />
+                <combo_box.item label="Snack" value="snacks" />
+                <combo_box.item label="Drink" value="drinks" />
+                <combo_box.item label="Dessert" value="desserts" />
+                <combo_box.item label="Alcohol" value="alcohol" />
+                <combo_box.item label="Custom" value="custom" />
+              </combo_box>
+              <text name="food_label_effects" left="12" top="67" width="624" height="17" layout="topleft" text_color="AurexaText">Effects · the bars show your projected needs before serving modifiers</text>
+              <slider name="food_label_food" left="12" top="89" width="300" height="22" layout="topleft" label="Food" label_width="69" min_val="0" max_val="100" increment="1" decimal_digits="0" show_text="true" />
+              <progress_bar name="food_label_meter_food" left="80" top="113" width="181" height="4" layout="topleft" color_bar="AurexaAccent" />
+              <slider name="food_label_drink" left="337" top="89" width="300" height="22" layout="topleft" label="Drink" label_width="69" min_val="0" max_val="100" increment="1" decimal_digits="0" show_text="true" />
+              <progress_bar name="food_label_meter_drink" left="405" top="113" width="181" height="4" layout="topleft" color_bar="AurexaAccent" />
+              <slider name="food_label_health" left="12" top="123" width="300" height="22" layout="topleft" label="Health" label_width="69" min_val="-100" max_val="100" increment="1" decimal_digits="0" show_text="true" />
+              <progress_bar name="food_label_meter_health" left="80" top="147" width="181" height="4" layout="topleft" color_bar="AurexaAccent" />
+              <slider name="food_label_sanity" left="337" top="123" width="300" height="22" layout="topleft" label="Sanity" label_width="69" min_val="-100" max_val="100" increment="1" decimal_digits="0" show_text="true" />
+              <progress_bar name="food_label_meter_sanity" left="405" top="147" width="181" height="4" layout="topleft" color_bar="AurexaAccent" />
+              <slider name="food_label_energy" left="12" top="157" width="300" height="22" layout="topleft" label="Energy" label_width="69" min_val="-100" max_val="100" increment="1" decimal_digits="0" show_text="true" />
+              <progress_bar name="food_label_meter_energy" left="80" top="181" width="181" height="4" layout="topleft" color_bar="AurexaAccent" />
+              <slider name="food_label_hygiene" left="337" top="157" width="300" height="22" layout="topleft" label="Hygiene" label_width="69" min_val="-100" max_val="100" increment="1" decimal_digits="0" show_text="true" />
+              <progress_bar name="food_label_meter_hygiene" left="405" top="181" width="181" height="4" layout="topleft" color_bar="AurexaAccent" />
+              <button name="food_label_save" left="12" top="194" width="145" height="26" layout="topleft" label="Save" />
+              <button name="food_label_save_eat" left="168" top="194" width="173" height="26" layout="topleft" label="Save and eat now" />
+              <button name="food_label_eat" left="352" top="194" width="145" height="26" layout="topleft" label="Eat" />
+              <button name="food_label_skip" left="508" top="194" width="142" height="26" layout="topleft" label="Skip item" />
+            </panel>
+          </panel>
+          <text name="food_help" left="16" top="390" width="660" height="38" layout="topleft" word_wrap="true" text_color="AurexaText">Eat or drink from your worn items, or use a recipe at a serving spot in your Kitchen zone.</text>
+          <combo_box name="foods_worn" left="16" top="432" width="480" height="28" layout="topleft" />
+          <button name="consume" left="512" top="432" width="168" height="30" layout="topleft" label="Eat / drink" />
+          <scroll_list name="food_rules" left="16" top="530" width="664" height="153" layout="topleft" draw_heading="true">
             <scroll_list.columns name="keyword" label="Recipe" width="233" />
             <scroll_list.columns name="category" label="Category" width="99" />
             <scroll_list.columns name="food" label="Gain" width="76" />
             <scroll_list.columns name="cooldown" label="Cooldown" width="82" />
             <scroll_list.columns name="owned" label="Inventory" width="143" />
           </scroll_list>
-          <line_editor name="food_keyword" left="16" top="356" width="320" height="28" layout="topleft" label="Food name keyword" max_length_chars="80" />
-          <line_editor name="food_item" left="360" top="356" width="320" height="28" layout="topleft" label="Exact inventory UUID (optional)" max_length_chars="36" />
-          <spinner name="food_value" left="16" top="408" width="664" height="28" layout="topleft" label="Primary Food or Drink gain" label_width="240" min_val="0" max_val="100" initial_value="15" increment="1" />
-          <spinner name="food_health" left="16" top="452" width="664" height="28" layout="topleft" label="Health bonus" label_width="240" min_val="-100" max_val="100" initial_value="0" increment="1" />
-          <spinner name="food_sanity" left="16" top="496" width="664" height="28" layout="topleft" label="Sanity bonus" label_width="240" min_val="-100" max_val="100" initial_value="2" increment="1" />
-          <spinner name="food_cooldown" left="16" top="540" width="664" height="28" layout="topleft" label="Cooldown seconds" label_width="240" min_val="15" max_val="3600" initial_value="180" increment="1" />
-          <line_editor name="food_animation" left="16" top="580" width="664" height="28" layout="topleft" label="Custom eating animation UUID (optional)" max_length_chars="36" />
-          <button name="save_food" left="16" top="688" width="320" height="30" layout="topleft" label="Add / update food rule" />
-          <button name="remove_food" left="360" top="688" width="320" height="30" layout="topleft" label="Remove selected rule" />
-          <button name="import_food" left="16" top="730" width="320" height="30" layout="topleft" label="Import food JSON…" />
-          <button name="export_food" left="360" top="730" width="320" height="30" layout="topleft" label="Export food JSON…" />
-          <text name="food_footer" left="16" top="784" width="664" height="40" layout="topleft" word_wrap="true" text_color="AurexaText">Cooldowns, diminishing returns and daily limits apply to both automatic and manual use.</text>
-          <check_box name="food_drink" left="16" top="618" width="664" height="28" layout="topleft" label="Drink item · stock drinking animation can corroborate it" />
-          <button name="new_food" left="360" top="650" width="320" height="30" layout="topleft" label="Start a new food rule" />
-          <line_editor name="food_search" left="16" top="106" width="267" height="28" layout="topleft" max_length_chars="80" label="Search your library" />
-          <combo_box name="filter_category" left="295" top="106" width="152" height="28" layout="topleft">
+          <line_editor name="food_keyword" left="16" top="730" width="320" height="28" layout="topleft" label="Food name keyword" max_length_chars="80" />
+          <line_editor name="food_item" left="360" top="730" width="320" height="28" layout="topleft" label="Exact inventory UUID (optional)" max_length_chars="36" />
+          <spinner name="food_value" left="16" top="782" width="664" height="28" layout="topleft" label="Primary Food or Drink gain" label_width="240" min_val="0" max_val="100" initial_value="15" increment="1" />
+          <spinner name="food_health" left="16" top="826" width="664" height="28" layout="topleft" label="Health bonus" label_width="240" min_val="-100" max_val="100" initial_value="0" increment="1" />
+          <spinner name="food_sanity" left="16" top="870" width="664" height="28" layout="topleft" label="Sanity bonus" label_width="240" min_val="-100" max_val="100" initial_value="2" increment="1" />
+          <spinner name="food_cooldown" left="16" top="914" width="664" height="28" layout="topleft" label="Cooldown seconds" label_width="240" min_val="15" max_val="3600" initial_value="180" increment="1" />
+          <line_editor name="food_animation" left="16" top="954" width="664" height="28" layout="topleft" label="Custom eating animation UUID (optional)" max_length_chars="36" />
+          <button name="save_food" left="16" top="1062" width="320" height="30" layout="topleft" label="Add / update food rule" />
+          <button name="remove_food" left="360" top="1062" width="320" height="30" layout="topleft" label="Remove selected rule" />
+          <button name="import_food" left="16" top="1104" width="320" height="30" layout="topleft" label="Import food JSON…" />
+          <button name="export_food" left="360" top="1104" width="320" height="30" layout="topleft" label="Export food JSON…" />
+          <text name="food_footer" left="16" top="1158" width="664" height="40" layout="topleft" word_wrap="true" text_color="AurexaText">Cooldowns, diminishing returns and daily limits apply to both automatic and manual use.</text>
+          <check_box name="food_drink" left="16" top="992" width="664" height="28" layout="topleft" label="Drink item · stock drinking animation can corroborate it" />
+          <button name="new_food" left="360" top="1024" width="320" height="30" layout="topleft" label="Start a new food rule" />
+          <line_editor name="food_search" left="16" top="480" width="267" height="28" layout="topleft" max_length_chars="80" label="Search your library" />
+          <combo_box name="filter_category" left="295" top="480" width="152" height="28" layout="topleft">
             <combo_box.item label="All categories" value="all" />
             <combo_box.item label="Meals" value="meals" />
             <combo_box.item label="Snacks" value="snacks" />
@@ -134,18 +175,18 @@
             <combo_box.item label="Alcohol" value="alcohol" />
             <combo_box.item label="Custom" value="custom" />
           </combo_box>
-          <check_box name="food_favorites" left="459" top="106" width="105" height="28" layout="topleft" label="Favorites" />
-          <combo_box name="food_sort" left="575" top="106" width="105" height="28" layout="topleft">
+          <check_box name="food_favorites" left="459" top="480" width="105" height="28" layout="topleft" label="Favorites" />
+          <combo_box name="food_sort" left="575" top="480" width="105" height="28" layout="topleft">
             <combo_box.item label="Name" value="name" />
             <combo_box.item label="Recent" value="recent" />
             <combo_box.item label="Value" value="value" />
           </combo_box>
-          <button name="learn_food" left="16" top="836" width="207" height="28" layout="topleft" label="Learn a worn item" />
-          <button name="food_inventory" left="238" top="836" width="207" height="28" layout="topleft" label="Use inventory selection" />
-          <button name="food_preview" left="460" top="836" width="207" height="28" layout="topleft" label="Effects preview" />
-          <combo_box name="learn_choices" left="16" top="880" width="325" height="28" layout="topleft" />
-          <line_editor name="food_name" left="354" top="880" width="325" height="28" layout="topleft" max_length_chars="80" label="Display name" />
-          <combo_box name="food_category" left="16" top="924" width="185" height="28" layout="topleft">
+          <button name="learn_food" left="16" top="1210" width="207" height="28" layout="topleft" label="Learn a worn item" />
+          <button name="food_inventory" left="238" top="1210" width="207" height="28" layout="topleft" label="Use inventory selection" />
+          <button name="food_preview" left="460" top="1210" width="207" height="28" layout="topleft" label="Effects preview" />
+          <combo_box name="learn_choices" left="16" top="1254" width="325" height="28" layout="topleft" />
+          <line_editor name="food_name" left="354" top="1254" width="325" height="28" layout="topleft" max_length_chars="80" label="Display name" />
+          <combo_box name="food_category" left="16" top="1298" width="185" height="28" layout="topleft">
             <combo_box.item label="Meals" value="meals" />
             <combo_box.item label="Snacks" value="snacks" />
             <combo_box.item label="Drinks" value="drinks" />
@@ -153,17 +194,17 @@
             <combo_box.item label="Alcohol" value="alcohol" />
             <combo_box.item label="Custom" value="custom" />
           </combo_box>
-          <check_box name="food_favorite" left="218" top="924" width="320" height="28" layout="topleft" label="Favorite this recipe" />
-          <spinner name="food_secondary" left="16" top="971" width="322" height="28" layout="topleft" label_width="230" min_val="0" max_val="100" initial_value="0" increment="1" label="Other Food / Drink" />
-          <spinner name="food_energy" left="354" top="971" width="322" height="28" layout="topleft" label_width="230" min_val="-100" max_val="100" initial_value="0" increment="1" label="Energy" />
-          <spinner name="food_hygiene" left="16" top="1011" width="322" height="28" layout="topleft" label_width="230" min_val="-100" max_val="100" initial_value="0" increment="1" label="Hygiene" />
-          <spinner name="food_daily_cap" left="354" top="1011" width="322" height="28" layout="topleft" label_width="230" min_val="1" max_val="30" initial_value="6" increment="1" label="Daily cap" />
-          <line_editor name="serving_name" left="16" top="1060" width="325" height="28" layout="topleft" max_length_chars="80" label="Serving spot label" />
-          <button name="food_add_spot" left="354" top="1060" width="325" height="28" layout="topleft" label="Place spot with selected recipe" />
-          <combo_box name="serving_choices" left="16" top="1104" width="325" height="28" layout="topleft" />
-          <button name="food_serve" left="354" top="1104" width="158" height="28" layout="topleft" label="Use serving spot" />
-          <button name="food_remove_spot" left="522" top="1104" width="157" height="28" layout="topleft" label="Remove spot" />
-          <panel name="recipe_grid" left="16" top="156" width="664" height="153" layout="topleft" background_visible="false">
+          <check_box name="food_favorite" left="218" top="1298" width="320" height="28" layout="topleft" label="Favorite this recipe" />
+          <spinner name="food_secondary" left="16" top="1345" width="322" height="28" layout="topleft" label_width="230" min_val="0" max_val="100" initial_value="0" increment="1" label="Other Food / Drink" />
+          <spinner name="food_energy" left="354" top="1345" width="322" height="28" layout="topleft" label_width="230" min_val="-100" max_val="100" initial_value="0" increment="1" label="Energy" />
+          <spinner name="food_hygiene" left="16" top="1385" width="322" height="28" layout="topleft" label_width="230" min_val="-100" max_val="100" initial_value="0" increment="1" label="Hygiene" />
+          <spinner name="food_daily_cap" left="354" top="1385" width="322" height="28" layout="topleft" label_width="230" min_val="1" max_val="30" initial_value="6" increment="1" label="Daily cap" />
+          <line_editor name="serving_name" left="16" top="1434" width="325" height="28" layout="topleft" max_length_chars="80" label="Serving spot label" />
+          <button name="food_add_spot" left="354" top="1434" width="325" height="28" layout="topleft" label="Place spot with selected recipe" />
+          <combo_box name="serving_choices" left="16" top="1478" width="325" height="28" layout="topleft" />
+          <button name="food_serve" left="354" top="1478" width="158" height="28" layout="topleft" label="Use serving spot" />
+          <button name="food_remove_spot" left="522" top="1478" width="157" height="28" layout="topleft" label="Remove spot" />
+          <panel name="recipe_grid" left="16" top="530" width="664" height="153" layout="topleft" background_visible="false">
             <button name="recipe_card_0" left="0" top="0" width="215" height="44" layout="topleft" is_toggle="true" image_overlay_top_pad="9" image_overlay_bottom_pad="9" use_ellipses="true" />
             <button name="recipe_card_1" left="223" top="0" width="215" height="44" layout="topleft" is_toggle="true" image_overlay_top_pad="9" image_overlay_bottom_pad="9" use_ellipses="true" />
             <button name="recipe_card_2" left="446" top="0" width="215" height="44" layout="topleft" is_toggle="true" image_overlay_top_pad="9" image_overlay_bottom_pad="9" use_ellipses="true" />
@@ -174,12 +215,12 @@
             <button name="recipe_card_7" left="223" top="102" width="215" height="44" layout="topleft" is_toggle="true" image_overlay_top_pad="9" image_overlay_bottom_pad="9" use_ellipses="true" />
             <button name="recipe_card_8" left="446" top="102" width="215" height="44" layout="topleft" is_toggle="true" image_overlay_top_pad="9" image_overlay_bottom_pad="9" use_ellipses="true" />
           </panel>
-          <button name="food_view" left="16" top="317" width="105" height="28" layout="topleft" label="List" />
-          <button name="food_prev" left="404" top="317" width="80" height="28" layout="topleft" label="Previous" />
-          <text name="food_pages" left="493" top="320" width="85" height="20" layout="topleft" text_color="AurexaText" />
-          <button name="food_next" left="586" top="317" width="94" height="28" layout="topleft" label="Next" />
-          <button name="serving_drop" label="Drop recipe to place a spot" left="130" top="317" width="263" height="28" layout="topleft" is_toggle="true" />
-          <button name="food_category_spot" label="Place spot for the filtered category" left="16" top="1146" width="325" height="28" layout="topleft" />
+          <button name="food_view" left="16" top="691" width="105" height="28" layout="topleft" label="List" />
+          <button name="food_prev" left="404" top="691" width="80" height="28" layout="topleft" label="Previous" />
+          <text name="food_pages" left="493" top="694" width="85" height="20" layout="topleft" text_color="AurexaText" />
+          <button name="food_next" left="586" top="691" width="94" height="28" layout="topleft" label="Next" />
+          <button name="serving_drop" label="Drop recipe to place a spot" left="130" top="691" width="263" height="28" layout="topleft" is_toggle="true" />
+          <button name="food_category_spot" label="Place spot for the filtered category" left="16" top="1520" width="325" height="28" layout="topleft" />
         </panel>
       </scroll_container>
     </panel>

@@ -5,6 +5,7 @@
 #include "llaurexashop.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
+#include "llaurexarp.h"
 #include "llaelophotostudio.h"
 #include "llaelonowplaying.h"
 #include "llaurexapose.h"
@@ -24,9 +25,12 @@
 #include "lltoolmgr.h"
 #include "llviewercontrol.h"
 #include "llfloaterreg.h"
+#include "llaelowatchtogether.h"
 #include "llfloateravatarpicker.h"
 #include "llcorehttputil.h"
 #include "llcoros.h"
+#include "lldir.h"
+#include "workqueue.h"
 #include "llimagejpeg.h"
 #include "llimagepng.h"
 #include "llviewertexture.h"
@@ -42,6 +46,7 @@
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <mutex>
 #include <string_view>
 
 namespace
@@ -81,6 +86,7 @@ LLUUID publisher;
 U64 publishGeneration = 0;
 F64 nextHeartbeat = 0.;
 bool publisherUsesViewer = false, heartbeatPending = false;
+bool resumePublisher = false;
 LLUUID watchingSession;
 F64 watchingUntil = 0.;
 bool watchingHost = false;
@@ -90,18 +96,118 @@ bool watching()
     return watchingSession == gAgent.getSessionID() && LLFrameTimer::getElapsedSeconds() < watchingUntil;
 }
 
-bool shareWatching()
-{
-    return watching() && gSavedPerAccountSettings.getBOOL("AeloActivityShareWatch");
-}
-
-void setPublisher(const LLUUID& avatar, bool viewer = false)
+void setPublisher(const LLUUID& avatar, bool viewer = false, bool resume = false)
 {
     publisher = avatar;
     publisherUsesViewer = viewer;
     heartbeatPending = false;
-    nextHeartbeat = LLFrameTimer::getElapsedSeconds() + 25.;
+    resumePublisher = resume;
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    nextHeartbeat = resume ? 0. : now + 25.;
     ++publishGeneration;
+}
+
+struct ActivityDiskOrder
+{
+    std::mutex lock;
+    U64 submitted = 0;
+    U64 written = 0;
+};
+
+struct LocalActivityStatus
+{
+    LLUUID avatar, session;
+    LLSD data;
+    std::shared_ptr<ActivityDiskOrder> order;
+    bool loaded = false, loading = false, saving = false, syncing = false, readServer = false;
+    F64 next = 0.;
+    unsigned failures = 0;
+    U64 notice = 0;
+    std::string message;
+};
+
+LocalActivityStatus localStatus;
+U64 localStatusNotice = 0;
+
+bool shareWatching()
+{
+    const auto& preferences = static_cast<const LLSD&>(localStatus.data)["preferences"];
+    const bool enabled = preferences.has("watch_enabled") ? preferences["watch_enabled"].asBoolean() :
+        gSavedPerAccountSettings.getBOOL("AeloActivityShareWatch");
+    return watching() && enabled;
+}
+
+void statusNotice(const std::string& message)
+{
+    localStatus.message = message;
+    localStatus.notice = ++localStatusNotice;
+}
+
+std::string activityPath()
+{
+    return gDirUtilp->getExpandedFilename(LL_PATH_PER_SL_ACCOUNT, "aelo-activity-status.json");
+}
+
+void persistActivity()
+{
+    auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    const auto retry = [] {
+        localStatus.next = LLFrameTimer::getElapsedSeconds() + 5.;
+        statusNotice("Activity could not be saved on this device. Retrying…");
+        localStatus.data["disk_retry"] = true;
+    };
+    if (!main || !worker || !localStatus.order) { retry(); return; }
+    localStatus.saving = true;
+    const auto order = localStatus.order;
+    const auto sequence = ++order->submitted;
+    const auto file = activityPath();
+    const auto data = localStatus.data;
+    if (!main->postTo(worker, [order, sequence, file, data] {
+        std::lock_guard<std::mutex> lock(order->lock);
+        if (sequence <= order->written) return true;
+        if (!AurexaRP::writeJSON(file, data)) return false;
+        order->written = sequence;
+        return true;
+    }, [order, sequence, retry](bool ok) {
+        if (localStatus.order != order || sequence != order->submitted) return;
+        localStatus.saving = false;
+        if (!ok) retry();
+        else if (static_cast<const LLSD&>(localStatus.data)["pending"].isMap())
+            statusNotice("Saved on this device. Syncing when connected…");
+    })) { localStatus.saving = false; retry(); }
+}
+
+void loadActivity()
+{
+    const auto avatar = gAgent.getID(), session = gAgent.getSessionID();
+    if (localStatus.avatar != avatar || localStatus.session != session)
+    {
+        localStatus = LocalActivityStatus();
+        localStatus.avatar = avatar;
+        localStatus.session = session;
+        localStatus.order = std::make_shared<ActivityDiskOrder>();
+        setPublisher(LLUUID::null);
+    }
+    if (localStatus.loaded || localStatus.loading || avatar.isNull() || !gAgent.getRegion() ||
+        gSavedSettings.getString("PerAccountSettingsFile").empty()) return;
+    auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    if (!main || !worker) return;
+    const auto file = activityPath();
+    localStatus.loading = true;
+    if (!main->postTo(worker, [file, avatar] {
+        for (const auto* suffix : {"", ".bak", ".bak.2", ".bak.3"})
+        {
+            auto data = AurexaRP::readJSON(file + suffix, 16 * 1024);
+            if (data["version"].asInteger() == 1 && data["avatar"].asUUID() == avatar && data["preferences"].isMap())
+                return data;
+        }
+        return LLSD();
+    }, [avatar, session](const LLSD& data) {
+        if (avatar != localStatus.avatar || session != localStatus.session || session != gAgent.getSessionID()) return;
+        localStatus.loading = false;
+        localStatus.loaded = true;
+        if (data.isMap()) localStatus.data = data;
+    })) localStatus.loading = false;
 }
 
 std::string viewerActivity()
@@ -126,6 +232,14 @@ struct ActivityRead
     U64 request = 0;
 };
 std::map<LLUUID, ActivityRead> profileReads;
+struct WatchRow
+{
+    F64 next = 0., expires = 0., seen = 0.;
+};
+std::map<LLUUID, WatchRow> watchRows;
+F64 watchRowsNext = 0.;
+LLUUID watchRowsSession;
+std::string watchRowsToken;
 LLUUID profileSession;
 std::string profileToken;
 U64 profileRequest = 0;
@@ -144,6 +258,172 @@ constexpr std::array<const char*,4> cardFields = {"show", "icon", "subtitle", "e
 void clearProfileReads()
 {
     profileReads.clear();
+    watchRows.clear();
+}
+
+void updateWatchRows()
+{
+    const auto session = gAgent.getSessionID();
+    const auto token = AurexaShopAccount::token();
+    if (watchRowsSession != session || watchRowsToken != token)
+    {
+        watchRows.clear();
+        watchRowsNext = 0.;
+        watchRowsSession = session;
+        watchRowsToken = token;
+    }
+    const auto now = LLFrameTimer::getElapsedSeconds();
+    if (now < watchRowsNext || watchRows.empty() || token.empty() || gDisconnected ||
+        !gAgent.getRegion() || !gSavedSettings.getBOOL("RPActivityCardEnabled")) return;
+    watchRowsNext = now + 7.;
+    LLSD ids = LLSD::emptyArray();
+    for (auto it = watchRows.begin(); it != watchRows.end();)
+    {
+        if (now - it->second.seen > 35.)
+        {
+            it = watchRows.erase(it);
+            continue;
+        }
+        if (ids.size() < 32 && now >= it->second.next && !locallyMuted(it->first))
+        {
+            ids.append(it->first);
+            it->second.next = now + 16.;
+        }
+        ++it;
+    }
+    if (!ids.size()) return;
+    LLSD body;
+    body["avatars"] = ids;
+    AurexaShop::requestActivity("watch-people", body, [ids, session, token](const LLSD& result) {
+        if (gAgent.getSessionID() != session || AurexaShopAccount::token() != token ||
+            !result["avatars"].isArray() || result["avatars"].size() > ids.size()) return;
+        const F64 expiry = LLFrameTimer::getElapsedSeconds() + 20.;
+        for (const auto& requested : llsd::inArray(ids))
+        {
+            auto found = watchRows.find(requested.asUUID());
+            if (found == watchRows.end()) continue;
+            found->second.expires = 0.;
+            for (const auto& visible : llsd::inArray(result["avatars"]))
+                if (visible.asUUID() == found->first) { found->second.expires = expiry; break; }
+        }
+    });
+}
+
+bool currentActivitySession(const LLUUID& avatar, const LLUUID& session)
+{
+    return localStatus.avatar == avatar && localStatus.session == session &&
+        gAgent.getID() == avatar && gAgent.getSessionID() == session;
+}
+
+void acceptActivitySettings(const LLSD& result, bool saved)
+{
+    const LLSD& preferences = result["preferences"];
+    if (result["avatar"].asUUID() != localStatus.avatar || !preferences["revision"].isInteger()) return;
+    const LLSD previous = static_cast<const LLSD&>(localStatus.data)["preferences"];
+    const bool initialized = previous.isMap();
+    const auto revision = preferences["revision"].asInteger();
+    if (!saved && initialized && revision <= previous["revision"].asInteger()) return;
+    if (!saved && revision == 0 && !result["draft"].isMap()) return;
+    localStatus.data["version"] = 1;
+    localStatus.data["avatar"] = localStatus.avatar;
+    localStatus.data["preferences"] = preferences;
+    localStatus.data["draft"] = result["draft"];
+    localStatus.data["published"] = result["published"].asBoolean();
+    persistActivity();
+}
+
+void tickActivitySettings()
+{
+    loadActivity();
+    if (!localStatus.loaded || localStatus.saving || localStatus.syncing) return;
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (now < localStatus.next) return;
+    if (static_cast<const LLSD&>(localStatus.data)["disk_retry"].asBoolean())
+    {
+        localStatus.data.erase("disk_retry");
+        persistActivity();
+        return;
+    }
+    if (!gAgent.getRegion() || gDisconnected || !AurexaShop::socialAvailable() || !AurexaShopAccount::linked()) return;
+    const LLSD body = static_cast<const LLSD&>(localStatus.data)["pending"];
+    const bool save = body.isMap();
+    if (!save && localStatus.readServer) return;
+    const auto avatar = localStatus.avatar, session = localStatus.session;
+    localStatus.syncing = true;
+    AurexaShop::requestActivity(save ? "save" : "state", save ? body : LLSD::emptyMap(),
+        [avatar, session, body, save](const LLSD& result) {
+        if (!currentActivitySession(avatar, session)) return;
+        localStatus.syncing = false;
+        const auto pending = static_cast<const LLSD&>(localStatus.data)["pending"];
+        if (save && pending["mutation"].asString() != body["mutation"].asString())
+        {
+            if (!result.has("error") && result["avatar"].asUUID() == avatar && pending.isMap() &&
+                pending["revision"].asInteger() == body["revision"].asInteger() &&
+                result["preferences"]["revision"].asInteger() == body["revision"].asInteger() + 1)
+            {
+                localStatus.data["pending"]["revision"] = result["preferences"]["revision"];
+                acceptActivitySettings(result, true);
+            }
+            return;
+        }
+        if (!save && pending.isMap()) return;
+        if (result.has("error") || result["avatar"].asUUID() != avatar || !result["preferences"]["revision"].isInteger())
+        {
+            const int http = result["http_status"].asInteger();
+            if (save && http >= 400 && http < 500 && http != 401 && http != 429)
+            {
+                localStatus.data["unsynced"] = pending;
+                localStatus.data.erase("pending");
+                localStatus.readServer = false;
+                localStatus.next = 0.;
+                statusNotice(http == 409 ? "A newer status was saved on another device. Review your draft and save again." :
+                    "Activity was saved locally. Review your settings before syncing again.");
+                persistActivity();
+                return;
+            }
+            const F64 delay = F64(1U << std::min(++localStatus.failures, 6U));
+            localStatus.next = LLFrameTimer::getElapsedSeconds() + delay;
+            if (save) statusNotice("Saved on this device. Activity sync will retry…");
+            return;
+        }
+        localStatus.failures = 0;
+        localStatus.readServer = true;
+        if (save)
+        {
+            localStatus.data.erase("pending");
+            localStatus.data.erase("unsynced");
+            statusNotice("Activity saved.");
+            clearProfileReads();
+        }
+        acceptActivitySettings(result, save);
+        const bool published = result["published"].asBoolean() && result["preferences"]["consent"].asBoolean();
+        setPublisher(published ? avatar : LLUUID::null, result["preferences"]["viewer"].asBoolean(), published);
+    });
+}
+
+LLSD localActivityFields(const LLSD& remote)
+{
+    LLSD result = remote;
+    const LLSD& stored = localStatus.data;
+    const auto pending = stored["pending"].isMap() ? stored["pending"] : stored["unsynced"];
+    if (stored["preferences"].isMap() && (!remote["preferences"].isMap() ||
+        stored["preferences"]["revision"].asInteger() >= remote["preferences"]["revision"].asInteger()))
+    {
+        result["preferences"] = stored["preferences"];
+        result["draft"] = stored["draft"];
+    }
+    if (pending.isMap())
+    {
+        for (const auto* field : {"manual", "subtitle", "presence", "game", "clears"}) result["draft"][field] = pending[field];
+        for (const auto* field : {"audience", "manual_audience", "viewer", "manual_enabled", "consent", "watch_enabled", "watch_hide_room"})
+            result["preferences"][field] = pending[field];
+    }
+    if (result["draft"]["clears"].asInteger() > 0 && result["draft"]["clears"].asInteger() <= std::time(nullptr))
+    {
+        for (const auto* field : {"manual", "subtitle", "game", "clears"}) result["draft"].erase(field);
+        if (result["draft"]["presence"].asString() == "playing") result["draft"]["presence"] = "available";
+    }
+    return result;
 }
 
 bool spotifyAlphanumeric(std::string_view value)
@@ -199,7 +479,8 @@ void updateSpotify()
     spotifyRequest("poll", LLSD::emptyMap(), [](const LLSD& result) {
         if (result["connected"].isBoolean())
             gSavedPerAccountSettings.setBOOL("AeloActivitySpotifyConnected", result["connected"].asBoolean());
-        else nextSpotifyPoll = LLFrameTimer::getElapsedSeconds() + 45.;
+        if (result["testing_limited"].asBoolean() || !result["connected"].isBoolean())
+            nextSpotifyPoll = LLFrameTimer::getElapsedSeconds() + 45.;
     });
 }
 
@@ -290,6 +571,14 @@ RPSocial::ActivityCard makeActivityCard(const LLSD& activity, const LLSD& card, 
     output.background = card["background"].asString();
     output.category = chooseWatch ? "WATCH TOGETHER" : chooseManual ? (game ? "PLAYING" : "STATUS") : "VIEWER ACTIVITY";
     output.title = chooseWatch ? "Watching together" : chooseManual ? (game ? game->name : !manual.empty() ? manual : status) : viewer;
+    const auto& watchRoom = activity["watch"];
+    if (chooseWatch && watchRoom.isMap())
+    {
+        const auto name = watchRoom["name"].asString();
+        const auto video = watchRoom["video"].asString();
+        output.title = name.empty() ? (watchRoom["private"].asBoolean() && video.empty() ? "In a private room" : "Watching in Watch Together") : name;
+        if (cardField(card, "subtitle")) output.subtitle = video;
+    }
     if (output.title.empty()) return {};
     if (cardField(card, "subtitle") && chooseManual)
         output.subtitle = !subtitle.empty() ? subtitle : game ? manual : "";
@@ -362,6 +651,10 @@ RPSocial::ActivityCard connectedSpotifyCard(const LLSD& music, const LLSD& card)
         if (spotifyArtworkURL(url)) output.spotifyCover = url;
     }
     output.spotifyTrack = id;
+    const auto duration = music["duration_ms"].asInteger();
+    const auto progress = music["progress_ms"].asInteger();
+    if (duration > 0 && duration <= 86400000 && progress >= 0 && progress <= duration)
+        output.spotifyProgress = 100.f * F32(progress) / F32(duration);
     return output;
 }
 
@@ -394,15 +687,30 @@ std::string relationLabel(const std::string& relation)
 
 void RPSocial::watchActivity(bool active, bool host)
 {
+    const bool changed = watching() != active || watchingHost != (active && host);
     watchingSession = gAgent.getSessionID();
     const F64 now = LLFrameTimer::getElapsedSeconds();
     watchingUntil = active ? now + 15. : 0.;
     watchingHost = active && host;
+    if (changed && nextHeartbeat > now + 2.) nextHeartbeat = now + 2.;
+    if (active && !gSavedPerAccountSettings.getBOOL("AeloActivityWatchAsked"))
+    {
+        gSavedPerAccountSettings.setBOOL("AeloActivityWatchAsked", true);
+        LLSD args;
+        args["MESSAGE"] = "To share Watch Together, open your Activity settings, choose an audience, and enable Show Watch Together.";
+        LLNotificationsUtil::add("AurexaToolsNotice", args);
+    }
 }
 
 void RPSocial::requestWatch(const LLUUID& host)
 {
     if (host.isNull() || host == gAgent.getID() || locallyMuted(host)) return;
+    if (profileActivity(host).watchJoin)
+    {
+        if (auto* watch = LLFloaterReg::getTypedInstance<LLFloaterAeloWatchTogether>("aelo_watch_together"))
+            watch->joinActivity(host);
+        return;
+    }
     LLSD body;
     body["avatar"] = host;
     const auto session = gAgent.getSessionID();
@@ -550,6 +858,7 @@ RPSocial::ActivityCard RPSocial::profileActivity(const LLUUID& subject)
         if (!own)
         {
             live.watchRequest = response["watch_request"].isBoolean() && response["watch_request"].asBoolean();
+            live.watchJoin = response["watch_join"].isBoolean() && response["watch_join"].asBoolean();
             return live ? live : spotify;
         }
         const auto pin = card["pin"].asString();
@@ -589,8 +898,26 @@ RPSocial::ActivityCard RPSocial::profileActivity(const LLUUID& subject)
     return fallback ? fallback : setupCard(card);
 }
 
+bool RPSocial::watchInPeople(const LLUUID& subject)
+{
+    if (subject.isNull() || subject == gAgent.getID() || gDisconnected ||
+        watchRowsSession != gAgent.getSessionID() || watchRowsToken.empty() ||
+        !gSavedSettings.getBOOL("RPActivityCardEnabled") || locallyMuted(subject)) return false;
+    auto found = watchRows.find(subject);
+    if (found == watchRows.end())
+    {
+        if (watchRows.size() >= 160) return false;
+        found = watchRows.emplace(subject, WatchRow{}).first;
+    }
+    const auto now = LLFrameTimer::getElapsedSeconds();
+    found->second.seen = now;
+    return now < found->second.expires;
+}
+
 void RPSocial::update()
 {
+    tickActivitySettings();
+    updateWatchRows();
     updateSpotify();
     if (publisher.isNull()) return;
     if (publisher != gAgent.getID() || !gAgent.getRegion() || gDisconnected ||
@@ -605,17 +932,25 @@ void RPSocial::update()
     nextHeartbeat = now + 25.;
     LLSD body;
     body["activity"] = publisherUsesViewer ? viewerActivity() : "none";
-    body["watching"] = publisherUsesViewer && shareWatching();
+    const auto preferences = static_cast<const LLSD&>(localStatus.data)["preferences"];
+    const bool watchOptIn = preferences.has("watch_enabled") ? preferences["watch_enabled"].asBoolean() :
+        publisherUsesViewer && gSavedPerAccountSettings.getBOOL("AeloActivityShareWatch");
+    body["watching"] = watchOptIn && watching();
     body["watch_host"] = body["watching"].asBoolean() && watchingHost;
     const auto generation = publishGeneration;
-    AurexaShop::requestActivity("heartbeat", body, [generation](const LLSD& result) {
+    const bool resuming = resumePublisher;
+    AurexaShop::requestActivity(resuming ? "resume" : "heartbeat", body, [generation, resuming](const LLSD& result) {
         if (generation != publishGeneration) return;
         heartbeatPending = false;
-        if ((result.has("active") && !result["active"].asBoolean()) ||
-            result["http_status"].asInteger() == 401)
+        if (result["http_status"].asInteger() == 401)
         {
             setPublisher(LLUUID::null);
+            localStatus.readServer = false;
+            localStatus.next = LLFrameTimer::getElapsedSeconds() + 10.;
         }
+        else if (result["active"].asBoolean()) resumePublisher = false;
+        else if (result.has("active") && resuming) setPublisher(LLUUID::null);
+        else if (result.has("active")) { resumePublisher = true; nextHeartbeat = 0.; }
     });
 }
 
@@ -726,8 +1061,7 @@ bool LLFloaterRPSocial::postBuild()
         request("layout", body);
     });
     getChild<LLButton>("activity_draft_save")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        if (!mLinked) { status("Connect your shop account, then refresh before saving."); return; }
-        request("draft", statusFields());
+        publish(false);
     });
     getChild<LLButton>("activity_publish")->setClickedCallback([this](LLUICtrl*, const LLSD&) { publish(); });
     getChild<LLButton>("activity_hide")->setClickedCallback([this](LLUICtrl*, const LLSD&) { request("hide"); });
@@ -793,6 +1127,9 @@ void LLFloaterRPSocial::onOpen(const LLSD& key)
     ++mRequest;
     mBusy = mLinked = false;
     mData = LLSD();
+    loadActivity();
+    mLocalLoaded = localStatus.loaded;
+    mStatusNotice = localStatus.notice;
     mActivityUntil = 0.;
     ++mSpotifyRequest;
     mSpotifyBusy = false;
@@ -801,6 +1138,7 @@ void LLFloaterRPSocial::onOpen(const LLSD& key)
     childSetVisible("activity_spotify_panel", false);
     getChild<LLButton>("activity_spotify_open")->setLabel("Spotify");
     render(true);
+    if (mSubject == mAccount && !localStatus.message.empty()) status(localStatus.message);
     request("state");
 }
 
@@ -846,6 +1184,7 @@ void LLFloaterRPSocial::spotifySettings(const std::string& action, LLSD body)
         if (self->mSpotifySharing) gSavedPerAccountSettings.setBOOL("AeloShareSpotify", false);
         if (action != "state") clearProfileReads();
         self->getChild<LLCheckBoxCtrl>("activity_spotify_sharing")->setValue(self->mSpotifySharing);
+        self->getChild<LLCheckBoxCtrl>("activity_spotify_sharing")->setEnabled(result["sharing_available"].asBoolean());
         self->getChild<LLButton>("activity_spotify_connect")->setEnabled(available && !connected);
         self->getChild<LLButton>("activity_spotify_disconnect")->setEnabled(connected);
         auto* list = self->getChild<LLNameListCtrl>("activity_spotify_allow");
@@ -859,7 +1198,8 @@ void LLFloaterRPSocial::spotifySettings(const std::string& action, LLSD body)
             LLWeb::loadURLExternal(url);
             self->status("Finish in Spotify, then return here and click Refresh Spotify.");
         }
-        else self->status(!available ? "Your allow list is available. Aelo’s Spotify app still needs setup." :
+        else self->status(result["testing_limited"].asBoolean() ? "Spotify access is limited during testing. Ask the Aelo operator to add your Spotify account." :
+                          !available ? "Your allow list is available. Aelo’s Spotify app still needs setup." :
                           connected ? "Spotify connected. Sharing uses your allow list." :
                           "Connect Spotify to show current music and album art.");
     });
@@ -887,28 +1227,48 @@ LLSD LLFloaterRPSocial::layoutFields()
     return card;
 }
 
-void LLFloaterRPSocial::publish()
+void LLFloaterRPSocial::publish(bool shared)
 {
-    if (mSubject != mAccount || !mLinked) return;
-    if (!getChild<LLCheckBoxCtrl>("activity_consent")->getValue().asBoolean())
+    if (mSubject != mAccount || mAccount != gAgent.getID() || !localStatus.loaded) return;
+    const bool consent = getChild<LLCheckBoxCtrl>("activity_consent")->getValue().asBoolean();
+    if (shared && !consent)
     {
         status("Check the consent box before sharing.");
         return;
     }
     LLSD body = statusFields();
-    body["consent"] = true;
-    body["revision"] = mData["preferences"]["revision"];
+    if (body["presence"].asString() == "playing" && !findGame(body["game"].asString()))
+    {
+        status("Choose a game for Playing status.");
+        return;
+    }
+    body["consent"] = consent;
+    body["published"] = shared;
+    const auto settings = localActivityFields(mData);
+    const int revision = settings["preferences"]["revision"].asInteger();
+    body["revision"] = revision;
     body["audience"] = getChild<LLComboBox>("activity_audience")->getValue().asString();
     body["manual_enabled"] = getChild<LLCheckBoxCtrl>("activity_manual_enabled")->getValue().asBoolean();
     body["manual_audience"] = getChild<LLComboBox>("activity_manual_audience")->getValue().asString();
     const auto expiry = getChild<LLComboBox>("activity_clear_after")->getValue().asString();
-    const auto existing = mData["draft"]["clears"].asInteger();
+    const auto existing = settings["draft"]["clears"].asInteger();
     body["clears"] = expiry == "keep" ? (existing > std::time(nullptr) ? existing : 0) : statusExpiry(expiry);
     body["viewer"] = getChild<LLCheckBoxCtrl>("activity_viewer")->getValue().asBoolean();
-    body["activity"] = body["viewer"].asBoolean() ? viewerActivity() : "none";
-    body["watching"] = body["viewer"].asBoolean() && shareWatching();
-    body["watch_host"] = body["watching"].asBoolean() && watchingHost;
-    request("publish", body);
+    body["watch_enabled"] = getChild<LLCheckBoxCtrl>("activity_share_watch")->getValue().asBoolean();
+    body["watch_hide_room"] = getChild<LLCheckBoxCtrl>("activity_watch_hide_room")->getValue().asBoolean();
+    auto mutation = LLUUID::generateNewID().asString();
+    mutation.erase(std::remove(mutation.begin(), mutation.end(), '-'), mutation.end());
+    body["mutation"] = mutation;
+    if (!localStatus.data["preferences"].isMap()) localStatus.data["preferences"]["revision"] = revision;
+    localStatus.data["version"] = 1;
+    localStatus.data["avatar"] = mAccount;
+    localStatus.data["pending"] = body;
+    localStatus.data.erase("unsynced");
+    localStatus.next = LLFrameTimer::getElapsedSeconds() + .5;
+    if (!shared) setPublisher(LLUUID::null);
+    statusNotice("Saving activity on this device…");
+    status(localStatus.message);
+    persistActivity();
 }
 
 void LLFloaterRPSocial::request(const std::string& action, LLSD body, bool quiet)
@@ -922,7 +1282,14 @@ void LLFloaterRPSocial::request(const std::string& action, LLSD body, bool quiet
         status("Activity is hidden for this avatar in your viewer.");
         return;
     }
-    if (action == "hide" || action == "delete") setPublisher(LLUUID::null);
+    if (action == "hide" || action == "delete")
+    {
+        if (localStatus.syncing) { status("An activity save is still syncing. Try again shortly."); return; }
+        localStatus.data.erase("pending");
+        localStatus.data.erase("unsynced");
+        persistActivity();
+        setPublisher(LLUUID::null);
+    }
     mBusy = true;
     mNextRead = LLFrameTimer::getElapsedSeconds() + 12.;
     if (!quiet) status("Working…");
@@ -931,7 +1298,9 @@ void LLFloaterRPSocial::request(const std::string& action, LLSD body, bool quiet
     const auto handle = getHandle();
     const auto account = mAccount;
     const auto subject = mSubject;
-    AurexaShop::requestActivity(action, body, [handle, ticket, account, subject, action, quiet](const LLSD& result) {
+    const auto initialStatus = subject == account ? statusFields() : LLSD();
+    const auto initialCard = subject == account ? layoutFields() : LLSD();
+    AurexaShop::requestActivity(action, body, [handle, ticket, account, subject, action, quiet, initialStatus, initialCard](const LLSD& result) {
         if (account != gAgent.getID()) return;
         const bool success = !result.has("error") && result["avatar"].asUUID() == subject;
         if (success && action != "state") clearProfileReads();
@@ -962,8 +1331,11 @@ void LLFloaterRPSocial::request(const std::string& action, LLSD body, bool quiet
         }
         self->mLinked = true;
         self->mData = result;
+        if (subject == account && (action == "state" || action == "hide" || action == "delete") && localStatus.loaded)
+            acceptActivitySettings(result, action != "state");
         self->mActivityUntil = LLFrameTimer::getElapsedSeconds() + llclamp(result["activity"]["ttl"].asReal(), 0., 15.);
-        self->render(!quiet && subject == account && (action == "state" || action == "delete"));
+        const bool unedited = initialStatus == self->statusFields() && initialCard == self->layoutFields();
+        self->render(!quiet && subject == account && (action == "delete" || (action == "state" && unedited)));
         self->status(action == "publish" ? (result["preferences"]["manual_enabled"].asBoolean()
                         ? "Status saved and sharing preferences applied."
                         : "Status saved privately. Manual status sharing is off.") :
@@ -1008,12 +1380,15 @@ void LLFloaterRPSocial::render(bool editFields)
             mLinked && !locallyMuted(mSubject) ? relationLabel(mData["relation"].asString()) : "");
         return;
     }
-    for (const char* field : {"activity_publish", "activity_hide", "activity_delete"})
+    getChild<LLButton>("activity_publish")->setEnabled(localStatus.loaded);
+    getChild<LLButton>("activity_draft_save")->setEnabled(localStatus.loaded);
+    for (const char* field : {"activity_hide", "activity_delete"})
         getChild<LLButton>(field)->setEnabled(mLinked);
     if (!editFields) return;
-    const LLSD& preferences = mData["preferences"];
-    const LLSD& current = mData.has("draft") ? mData["draft"] : mData["activity"];
-    getChild<LLComboBox>("activity_audience")->setValue(mLinked ? preferences["audience"].asString() : "nobody");
+    const auto settings = localActivityFields(mData);
+    const LLSD& preferences = settings["preferences"];
+    const LLSD& current = settings["draft"].isMap() ? settings["draft"] : settings["activity"];
+    getChild<LLComboBox>("activity_audience")->setValue(preferences.has("audience") ? preferences["audience"].asString() : "nobody");
     getChild<LLComboBox>("activity_presence")->setValue(current.has("presence") ? current["presence"].asString() : "available");
     getChild<LLComboBox>("activity_game")->setValue(current["game"].asString());
     getChild<LLLineEditor>("activity_manual")->setText(current["manual"].asString());
@@ -1030,6 +1405,9 @@ void LLFloaterRPSocial::render(bool editFields)
     for (const char* field : cardFields)
         getChild<LLCheckBoxCtrl>(std::string("activity_card_") + field)->setValue(!card.has(field) || card[field].asBoolean());
     getChild<LLCheckBoxCtrl>("activity_viewer")->setValue(preferences["viewer"].asBoolean());
+    getChild<LLCheckBoxCtrl>("activity_share_watch")->setValue(preferences.has("watch_enabled") ?
+        preferences["watch_enabled"].asBoolean() : gSavedPerAccountSettings.getBOOL("AeloActivityShareWatch"));
+    getChild<LLCheckBoxCtrl>("activity_watch_hide_room")->setValue(preferences["watch_hide_room"].asBoolean());
     getChild<LLCheckBoxCtrl>("activity_consent")->setValue(preferences["consent"].asBoolean());
     auto* list = getChild<LLNameListCtrl>("activity_contacts");
     const auto selected = list->getSelectedValue();
@@ -1058,6 +1436,16 @@ void LLFloaterRPSocial::draw()
         return;
     }
     const bool own = mSubject == mAccount;
+    if (own && localStatus.loaded && !mLocalLoaded)
+    {
+        mLocalLoaded = true;
+        render(true);
+    }
+    if (own && localStatus.notice != mStatusNotice)
+    {
+        mStatusNotice = localStatus.notice;
+        status(localStatus.message);
+    }
     const bool muted = locallyMuted(mSubject);
     const auto now = LLFrameTimer::getElapsedSeconds();
     if (!own && !muted && now >= mNextRead) request("state", LLSD::emptyMap(), true);
