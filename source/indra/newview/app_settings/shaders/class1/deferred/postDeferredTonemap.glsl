@@ -46,6 +46,7 @@ uniform vec4 aurexa_fx; // vignette, grain, chromatic displacement, vibrance
 uniform vec4 aurexa_levels; // black, white, gamma, lifted blacks
 uniform vec2 aurexa_lut_params; // blend, animation seed
 uniform sampler2D aurexa_lut;
+uniform float aurexa_rp_desaturation;
 uniform vec4 aurexa_grade; // strength, contrast, saturation, warmth
 uniform int aurexa_cutout; // diffuseRect alpha is photo coverage only in this pass
 uniform int aurexa_black_background; // preserve the live isolation backdrop
@@ -127,6 +128,11 @@ void main()
 
 #endif
 
+    if (aurexa_rp_desaturation > 0.0)
+    {
+        float gray = dot(diff.rgb, vec3(0.2126, 0.7152, 0.0722));
+        diff.rgb = mix(diff.rgb, vec3(gray), aurexa_rp_desaturation);
+    }
     diff.rgb = clamp(diff.rgb, vec3(0.0), vec3(1.0)); // We should always be 0-1 past this point
 
     //debugExposure(diff.rgb);

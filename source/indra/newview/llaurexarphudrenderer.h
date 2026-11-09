@@ -1,9 +1,20 @@
 /** Independent layered HUD drawing. LGPL-2.1-only. */
 #pragma once
 #include "llaurexarpstats.h"
-#include <array>
+#include "v4color.h"
 #include <string>
 namespace AurexaRPHUDRenderer {
-struct Options{bool horizontal=false,compact=false,reduced=false;int columns=4;F32 scale=1,opacity=1;std::string frame="auto",fill="auto";std::array<std::string,4> icons{{"heart","food","drop","shield"}};};
-void draw(const AurexaRPStats::Values&,const AurexaRPStats::Values&,const std::array<F64,4>& flash,F64 now,F64 warning,F64 critical,const Options&);
+struct Options {
+    bool horizontal=false,compact=false,reduced=false,split=false,energy=false;
+    bool paused=false,collapsed=false;
+    int columns=1;
+    F32 scale=1,opacity=1;
+    F64 progress=0;
+    std::string frame="auto",fill="auto",interaction;
+    std::array<std::string,4> icons{{"heart","food","drop","shield"}};
+    std::array<LLColor4,4> fillOverrides;
+    std::array<bool,4> custom{};
+};
+void draw(const AurexaRPStats::Values& shown,const AurexaRPStats::Values& raw,
+          const AurexaRPStats::Values& flash,F64 now,F64 warning,F64 critical,const Options&);
 }

@@ -9,6 +9,7 @@
 #include "llaurexachatstyle.h"
 #include "llaurexachatfont.h"
 #include "llaurexashop.h"
+#include "rpsocial.h"
 #include "llchatentry.h"
 #include "llaurexaoverhead.h"
 #include "llagent.h"
@@ -63,6 +64,9 @@ public:
         p.mouse_opaque=false;p.text_color=LLUIColorTable::instance().getColor("AurexaText");
         p.text_readonly_color=LLUIColorTable::instance().getColor("AurexaText");
         mSender=LLUICtrlFactory::create<LLTextBox>(p);addChild(mSender);
+        p.name="aurexa_pack_text_time";
+        mTimestamp=LLUICtrlFactory::create<LLTextBox>(p);addChild(mTimestamp);
+        mTimestamp->setText(mEntry.chat.mTimeStr);
         p.name="aurexa_pack_text_body";p.mouse_opaque=true;p.font=LLFontGL::getFontSansSerif();p.wrap=true;p.use_ellipses=false;
         p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.max_text_length=65536;p.allow_scroll=false;p.read_only=true;
         mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
@@ -82,11 +86,12 @@ public:
             mBody->reshape(width-76,body_height);mBody->setOrigin(14,12);
             mSender->reshape(width-76,20);mSender->setOrigin(14,getRect().getHeight()-30);
             mSender->setVisible(!grouped);
+            mTimestamp->setVisible(!grouped&&!mEntry.chat.mTimeStr.empty());
         }
         const bool agent=mEntry.chat.mSourceType==CHAT_SOURCE_AGENT;
         const bool favorite=agent && AurexaSocial::favorite(mEntry.chat.mFromID);
+        mFavorite=favorite;
         std::string label=(favorite?"★ ":"")+mEntry.chat.mFromName;
-        if(!mEntry.chat.mTimeStr.empty())label+="  ·  "+mEntry.chat.mTimeStr;
         if(mSender->getText()!=label)mSender->setText(label);
         return getRect().getHeight();
     }
@@ -108,24 +113,46 @@ public:
         if(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT)
             AurexaSocial::nameColor(mEntry.chat.mFromID,LLAvatarTracker::instance().isBuddy(mEntry.chat.mFromID),ink);
         const bool favorite=mEntry.chat.mSourceType==CHAT_SOURCE_AGENT && AurexaSocial::favorite(mEntry.chat.mFromID);
-        if(favorite!=mFavorite)
+        if (favorite!=mFavorite)
         {
             mFavorite=favorite;
-            std::string label=(favorite?"★ ":"")+mEntry.chat.mFromName;
-            if(!mEntry.chat.mTimeStr.empty())label+="  ·  "+mEntry.chat.mTimeStr;
-            mSender->setText(label);
+            mSender->setText((favorite?"★ ":"")+mEntry.chat.mFromName);
         }
         if(AurexaShop::chatStyled())ink=AurexaShop::chatInk();
         else ink=(AurexaGlass::lightSurface()||AurexaGlass::kitty())?AurexaGlass::ink(ink):AurexaChat::floatingInk(ink);
-        if(!mHasInk || ink!=mInk){mInk=ink;mHasInk=true;mSender->setColor(ink);mSender->setReadOnlyColor(ink);}
+        if(!mHasInk || ink!=mInk)
+        {
+            mInk=ink;mHasInk=true;
+            for(auto* box:{mSender,mTimestamp}){box->setColor(ink);box->setReadOnlyColor(ink);}
+        }
+        const auto badge=!mGrouped&&mEntry.chat.mSourceType==CHAT_SOURCE_AGENT
+            ? RPSocial::primaryBadge(mEntry.chat.mFromID,RPSocial::BadgePlacement::Chat)
+            : RPSocial::BadgeAppearance{};
+        if (!mGrouped)
+        {
+            const S32 width=llmax(0,getRect().getWidth()-76);
+            const S32 timeWidth=mTimestamp->getVisible()
+                ? llmin(width/3,LLFontGL::getFontSansSerifSmall()->getWidth(mEntry.chat.mTimeStr)
+                    +2*mTimestamp->getHPad()+2) : 0;
+            const S32 nameWidth=llmax(0,width-(timeWidth?timeWidth+8:0)-badge.space());
+            if (mSender->getRect().getWidth()!=nameWidth) mSender->reshape(nameWidth,20);
+            if (timeWidth)
+            {
+                if (mTimestamp->getRect().getWidth()!=timeWidth) mTimestamp->reshape(timeWidth,20);
+                mTimestamp->setOrigin(14+width-timeWidth,getRect().getHeight()-30);
+            }
+        }
         AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT?mEntry.chat.mFromID:LLUUID::null,AurexaShop::chatStyled()?AurexaShop::chatSurface(mine).mV[0]<.5f:!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
-        LLPanel::draw();LLUI::popMatrix();
+        LLPanel::draw();
+        if(badge)
+            RPSocial::drawNameBadge(badge,mSender->getRect(),mSender->getTextPixelWidth()+mSender->getHPad(),getDrawContext().mAlpha);
+        LLUI::popMatrix();
         if(llmax(20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())++revision;
     }
     U64 serial() const {return mEntry.serial;}
 private:
     Message mEntry;
-    LLTextBox *mSender=nullptr,*mBody=nullptr;
+    LLTextBox *mSender=nullptr,*mTimestamp=nullptr,*mBody=nullptr;
     LLColor4 mInk,mBodyInk;bool mHasInk=false;
     S32 mWidth=0;bool mGrouped=false,mFavorite=false;std::string mFont;
 };

@@ -30,6 +30,7 @@
 #include "llaurexavisibilitypolicy.h"
 #include "llaurexarpobjects.h"
 #include "llaelophotostudio.h"
+#include "rpposer.h"
 #include "llaelobulkmesh.h"
 #include "llaeloflycam.h"
 #include "llaurexasound.h"
@@ -1088,6 +1089,13 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
             LL_INFOS() << "ViewerWindow " << buttonname << " mouse " << buttonstatestr << " at " << x << "," << y << LL_ENDL;
         }
 
+        // An explicit Alt-click takes over from the optional free-look capture.
+        if (down && (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT) && (mask & MASK_ALT) && AeloPhoto::cameraMode() &&
+            LLModalDialog::activeCount()==0 && !gFocusMgr.getTopCtrl() && AeloFlycam::mouseLooking())
+        {
+            AeloFlycam::setMouseLook(false);
+        }
+
         // Make sure we get a corresponding mouseup event, even if the mouse leaves the window
         if (down)
             mWindow->captureMouse();
@@ -1127,7 +1135,7 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
                 LLViewerEventRecorder::instance().logMouseEvent(std::string(buttonstatestr),std::string(buttonname));
 
             }
-            else if (down && clicktype == CLICK_RIGHT)
+            else if (down && clicktype == CLICK_RIGHT && !RPPoser::protectsScene())
             {
                 handlePieMenu(x, y, mask);
                 r = true;
@@ -1138,7 +1146,7 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
                 // Just close menus.
                 gMenuHolder->hideMenus();
             }
-            return r;
+            return r || RPPoser::protectsScene();
         }
 
         // Mark the click as handled and return if we aren't within the root view to avoid spurious bugs
@@ -1147,9 +1155,9 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
             return true;
         }
         // Modifier orbit passes through custom overlays; native modal/capture handling stays above.
-        if(down&&clicktype==CLICK_LEFT&&(mask&MASK_ALT)&&LLModalDialog::activeCount()==0){
+        if(down&&clicktype==CLICK_LEFT&&(mask&MASK_ALT)&&LLModalDialog::activeCount()==0&&!AeloPhoto::cameraMode()){
             if(AeloFlycam::navigating())return true;
-            auto* shop=LLFloaterReg::findInstance("aurexa_shop");const bool context=AeloPhoto::cameraMode()||AurexaVisibility::active()||AurexaRP::active()||(shop&&shop->getVisible());
+            auto* shop=LLFloaterReg::findInstance("aurexa_shop");const bool context=RPPoser::protectsScene()||AurexaVisibility::active()||AurexaRP::active()||(shop&&shop->getVisible());
             if(AurexaVisibilityPolicy::altOrbit(true,false,context,false)){LLToolMgr::instance().setTransientTool(LLToolCamera::getInstance());is_toolmgr_action=true;return LLToolCamera::getInstance()->handleMouseDown(x,y,mask);}
         }
         // Give the UI views a chance to process the click
@@ -1184,10 +1192,33 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
             }
     }
 
+    // Keep both halves of unclaimed studio clicks out of click-to-walk,
+    // click-to-teleport and world tools. Pose and camera capture were handled above.
+    if (AeloPhoto::cameraMode() || RPPoser::protectsScene())
+    {
+        if (AeloPhoto::cameraMode() && down &&
+            (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT) && (mask & MASK_ALT) &&
+            !gDisconnected && LLModalDialog::activeCount() == 0 && !gFocusMgr.getTopCtrl() &&
+            LLToolMgr::instance().getCurrentTool() == LLToolCamera::getInstance())
+        {
+            is_toolmgr_action = true;
+            return LLToolCamera::getInstance()->handleMouseDown(x, y, mask);
+        }
+        if (down && clicktype == CLICK_LEFT && !(mask & MASK_ALT) &&
+            AeloPhoto::pickSubject(x, y, mask)) return true;
+        if (down && AeloPhoto::cameraMode() && !AurexaPose::movementLocked() &&
+            (clicktype == CLICK_LEFT || clicktype == CLICK_RIGHT) &&
+            AeloFlycam::beginWorldLook(x, y, mask)) return true;
+        return true;
+    }
+
     // UI gets first refusal. World clicks resume free mouse-look without a pad.
+    if(clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AurexaRPZones::pointer(x,y,down))return true;
     if(down&&clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AurexaRPObjects::pick(x,y))return true;
     if(down&&clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AeloPhoto::pickSubject(x,y,mask))return true;
     if(down&&(clicktype==CLICK_RIGHT||clicktype==CLICK_LEFT)&&AeloFlycam::beginWorldLook(x,y,mask))return true;
+
+    if(down&&clicktype==CLICK_LEFT&&mask==MASK_NONE) AurexaRPZones::touch(x,y);
 
     // Do not allow tool manager to handle mouseclicks if we have disconnected
     if(!gDisconnected && LLToolMgr::getInstance()->getCurrentTool()->handleAnyMouseClick( x, y, mask, clicktype, down ) )
@@ -2988,6 +3019,7 @@ void LLViewerWindow::draw()
 
         AeloPhoto::drawGuides(getWindowWidthScaled(),getWindowHeightScaled());
         AurexaRP::drawOverlay(getWindowWidthScaled(),getWindowHeightScaled());
+        if(!gAgentCamera.cameraMouselook()) AurexaRPZones::draw();
         AurexaVisibility::drawBadge(getWindowWidthScaled(),getWindowHeightScaled());
 
         // Draw all nested UI views.
@@ -3109,6 +3141,8 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     }
     if(key==KEY_TAB&&mask==MASK_NONE&&!AeloPhoto::cameraMode()&&AeloFlycam::toggleMouseLook())return true;
     if(key==KEY_ESCAPE && AeloFlycam::active() && !AeloPhoto::cameraMode()){AeloFlycam::stop();return true;}
+    if(key==KEY_ESCAPE&&AurexaRPZones::setupActive()){AurexaRPZones::cancel();return true;}
+    if(mask==MASK_CONTROL&&(key=='Z'||key=='Y')&&AurexaRPZones::undo(key=='Y'))return true;
     if(key==KEY_ESCAPE&&AurexaRPObjects::picking()){AurexaRPObjects::cancelPick();return true;}
     if(AeloFlycam::handlesKey(key,mask))return true;
     // hide tooltips on keypress
@@ -3471,7 +3505,13 @@ void LLViewerWindow::handleScrollWheel(S32 clicks)
     if(top_ctrl == 0
         && getWorldViewRectScaled().pointInRect(mCurrentMousePoint.mX, mCurrentMousePoint.mY)
         && gAgentCamera.isInitialized())
+    {
+        if (AeloPhoto::cameraMode() && AeloFlycam::controlsCamera())
+        {
+            AeloPhoto::takeNativeCamera();
+        }
         gAgentCamera.handleScrollWheel(clicks);
+    }
 
     return;
 }
@@ -3954,12 +3994,18 @@ void LLViewerWindow::updateUI()
                 }
             }
 
-            if (!handled)
+            if (!handled && RPPoser::protectsScene())
+            {
+                // Scene tools can continue steering during hover after a world click.
+                setCursor(UI_CURSOR_ARROW);
+            }
+            else if (!handled)
             {
                 LLTool *tool = LLToolMgr::getInstance()->getCurrentTool();
 
                 if(mMouseInWindow && tool)
                 {
+                    if(AurexaRPZones::drawing()&&!(mask&MASK_ALT)) AurexaRPZones::hover(x,y);
                     handled = tool->handleHover(x, y, mask);
                 }
             }
@@ -4061,7 +4107,7 @@ void LLViewerWindow::updateUI()
     {   // just have tools handle hover when UI is turned off
         LLTool *tool = LLToolMgr::getInstance()->getCurrentTool();
 
-        if(mMouseInWindow && tool)
+        if(mMouseInWindow && tool && !RPPoser::protectsScene())
         {
             handled = tool->handleHover(x, y, mask);
         }
@@ -4775,13 +4821,40 @@ LLViewerObject* LLViewerWindow::cursorIntersect(S32 mouse_x, S32 mouse_y, F32 de
     }
     else // check ALL objects
     {
-        found = gPipeline.lineSegmentIntersectInHUD(mh_start, mh_end, pick_transparent,
-                                                    face_hit, intersection, uv, normal, tangent);
+        // Studio camera clicks target the world even with a HUD in front of the avatar.
+        const bool studioCameraPick = AeloPhoto::cameraMode() &&
+            gFocusMgr.getMouseCapture() == LLToolCamera::getInstance();
+        const bool studioWorldPick = studioCameraPick ||
+            (AeloPhoto::cameraMode() && !LLPipeline::sShowHUDAttachments);
+        if (!studioWorldPick)
+        {
+            found = gPipeline.lineSegmentIntersectInHUD(mh_start, mh_end, pick_transparent,
+                                                        face_hit, intersection, uv, normal, tangent);
+        }
 
         if (!found) // if not found in HUD, look in world:
         {
             found = gPipeline.lineSegmentIntersectInWorld(mw_start, mw_end, pick_transparent, pick_rigged, pick_unselectable, pick_reflection_probe,
                                                           face_hit, gltf_node_hit, gltf_primitive_hit, intersection, uv, normal, tangent);
+            if (studioCameraPick && !pick_rigged && pick_unselectable && intersection &&
+                isAgentAvatarValid() && !AeloPhoto::hideObject(gAgentAvatarp) &&
+                found != gAgentAvatarp && (!found || found->getAvatar() != gAgentAvatarp))
+            {
+                // Only consider self mesh in front of the native hit. Use the
+                // avatar as the focus object so the orbit uses its actual hit
+                // point instead of the attachment's unskinned object bounds.
+                const LLVector4a& limit = found ? *intersection : mw_end;
+                LLVector4a self_hit;
+                if (gAgentAvatarp->lineSegmentIntersectRiggedAttachments(
+                        mw_start, limit, -1, pick_transparent, true, true, nullptr, &self_hit))
+                {
+                    found = gAgentAvatarp;
+                    *intersection = self_hit;
+                    if (face_hit) *face_hit = -1;
+                    if (gltf_node_hit) *gltf_node_hit = -1;
+                    if (gltf_primitive_hit) *gltf_primitive_hit = -1;
+                }
+            }
             if (found && !pick_transparent)
             {
                 gDebugRaycastIntersection = *intersection;

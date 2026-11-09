@@ -91,7 +91,7 @@ private:
 public:
     void            changeCameraToDefault();
     void            changeCameraToMouselook(bool animate = true);
-    void            changeCameraToThirdPerson(bool animate = true);
+    void            changeCameraToThirdPerson(bool animate = true, bool levelAvatar = true);
     void            changeCameraToCustomizeAvatar(); // Trigger transition animation
     void            changeCameraToFollow(bool animate = true);  // Ventrella
     bool            cameraThirdPerson() const       { return (mCameraMode == CAMERA_MODE_THIRD_PERSON && mLastCameraMode == CAMERA_MODE_THIRD_PERSON); }
@@ -103,6 +103,21 @@ public:
     void            updateCamera();                 // Call once per frame to update camera location/orientation
     F32             getAurexaRoll() const { return mAurexaRollDegrees; }
     void            setAurexaRoll(F32 degrees);
+    struct PhotoView
+    {
+        LLVector3d position, viewFocus, avatarPosition, focus, focusTarget;
+        LLVector3d focusOffset, focusOffsetTarget, pan, focusObjectPosition;
+        LLVector3 up, avatarForward, focusObjectOffset, lag;
+        LLQuaternion focusObjectRotation;
+        LLUUID focusObject, trackingTarget;
+        std::string trackingBone, trackingStatus;
+        ECameraMode mode = CAMERA_MODE_THIRD_PERSON;
+        F32 zoom = 1.f, distance = 0.f, targetDistance = 0.f;
+        F32 fov = 1.f, currentFovZoom = 0.f, targetFovZoom = 0.f, roll = 0.f;
+        bool focusOnAvatar = false, allowFollow = false, trackFocus = false, animating = false;
+    };
+    PhotoView       capturePhotoView() const;
+    bool            restorePhotoView(const PhotoView& view);
     bool            startAurexaTracking(const LLUUID& id, const std::string& bone);
     void            stopAurexaTracking(const std::string& reason = "Tracking stopped.");
     bool            isAurexaTracking() const { return mAurexaTrackID.notNull(); }
@@ -238,6 +253,7 @@ public:
     void            updateFocusOffset();
     void            validateFocusObject();
     void            setFocusGlobal(const LLPickInfo& pick);
+    void            setPhotoFocus(const LLPickInfo& pick);
     void            setFocusGlobal(const LLVector3d &focus, const LLUUID &object_id = LLUUID::null);
     void            setFocusOnAvatar(bool focus, bool animate, bool reset_axes = true);
     void            setCameraPosAndFocusGlobal(const LLVector3d& pos, const LLVector3d& focus, const LLUUID &object_id);

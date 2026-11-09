@@ -1,2 +1,5 @@
-<?xml version='1.0' encoding='utf-8'?>
-<floater name="aurexa_rp_hud" title="Roleplay needs" width="300" height="234" can_resize="false" can_minimize="false" can_close="false" save_rect="true" layout="topleft" auto_focus="false" />
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_rp_hud" title="Roleplay" width="304" height="264" can_resize="false" can_minimize="false" can_close="false" save_rect="true" layout="topleft" auto_focus="false" background_visible="false">
+  <button name="hud_dashboard" label="Dashboard" tool_tip="Open Roleplay Dashboard" left="122" top="8" width="84" height="22" follows="right|top" layout="topleft" />
+  <button name="hud_density" label="Compact" tool_tip="Toggle compact needs bars" left="212" top="8" width="77" height="22" follows="right|top" layout="topleft" />
+</floater>

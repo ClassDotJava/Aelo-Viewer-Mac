@@ -34,6 +34,7 @@ void beforeUpdate(LLVOAvatar& av);
 bool afterUpdate(LLVOAvatar& av);
 bool included(const std::string& name);
 void checkpoint();
+void checkpoint(const LLSD& previous);
 void undo(bool redo = false);
 void edit(const LLVector3& values);
 LLVector3 values();

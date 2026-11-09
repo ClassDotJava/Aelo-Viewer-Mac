@@ -294,6 +294,7 @@ set(viewer_SOURCE_FILES
     llaeloflycam.cpp
     llaelonowplaying.cpp
     llaurexashop.cpp
+    rpsocial.cpp
     llaurexatheme.cpp
     llaurexaao.cpp
     llaurexaobjectpreview.cpp
@@ -1028,6 +1029,7 @@ set(viewer_HEADER_FILES
     llaurexapose.h
     llaurexaalpha.h
     llfloateraurexapose.h
+    rpsocial.h
     llaurexaexperiencepolicy.h
     llaurexatools.h
     llaurexatoolspolicy.h

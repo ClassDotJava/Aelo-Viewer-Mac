@@ -20,6 +20,7 @@ Account: [ACCTTYPE]
     <loading_indicator name="image_upload_indicator" top="54" left="54" height="24" width="24" follows="left|top" layout="topleft" visible="false" />
   </panel>
   <menu_button layout="topleft" follows="right|top" left="512" top="28" height="32" width="40" label="..." halign="center" name="agent_actions_menu" tool_tip="Profile actions" />
+  <button name="aelo_activity" left="408" top="28" width="96" height="32" label="Activity" layout="topleft" follows="right|top" tool_tip="View Aelo badges and activity" />
   <text name="aelo_role" left="184" top="168" width="364" height="20" layout="topleft" follows="left|top|right" text_color="AurexaText" font="SansSerifBold" use_ellipses="true" visible="false" />
   <panel name="online_layout" follows="left|top" layout="topleft" height="20" visible="false" left="184" top="190" width="260">
     <icon name="online_icon" image_name="Profile_Friend_Online" layout="topleft" follows="left|top" top="0" left="5" height="10" width="10" />
@@ -38,7 +39,22 @@ Account: [ACCTTYPE]
     <icon tool_tip="Friend can not edit my objects" mouse_opaque="true" name="cant_edit_objects" image_name="Profile_Perm_Objects_Disabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-1" height="24" width="24" />
   </panel>
   <line_editor name="user_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" top="292" left="32" height="22" follows="left|top|right" layout="topleft" width="516" text_color="AurexaMuted" text_readonly_color="AurexaMuted" />
-  <layout_stack name="main_stack" top="330" left="32" right="-32" bottom="-148" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="12">
+  <layout_stack name="main_stack" top="320" left="32" right="-32" bottom="-148" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="8">
+    <layout_panel name="activity_above" height="100" min_height="100" layout="topleft" auto_resize="false" user_resize="false" visible="false">
+      <panel name="profile_activity_card" left="0" width="516" top="0" height="100" follows="all" layout="topleft" background_visible="false" mouse_opaque="false">
+        <text name="profile_activity_category" left="14" top="9" right="-115" height="17" layout="topleft" follows="left|top|right" font="SansSerifSmall" text_color="AurexaMuted" use_ellipses="true" />
+        <panel name="profile_activity_art" left="14" top="31" width="60" height="60" follows="left|top" layout="topleft" background_visible="false" mouse_opaque="false">
+          <text name="profile_activity_icon" left="0" top="13" width="60" height="29" layout="topleft" font="SansSerifHuge" halign="center" valign="center" text_color="AurexaText" />
+          <text name="profile_activity_source" left="42" top="42" width="16" height="16" layout="topleft" font="SansSerifSmall" halign="center" valign="center" text_color="AurexaText" value="A" />
+        </panel>
+        <text name="profile_activity_title" left="86" top="32" right="-14" height="22" layout="topleft" follows="left|top|right" font="SansSerifLarge" text_color="AurexaText" use_ellipses="true" parse_urls="false" />
+        <text name="profile_activity_subtitle" left="86" top="55" right="-14" height="17" layout="topleft" follows="left|top|right" text_color="AurexaMuted" use_ellipses="true" parse_urls="false" />
+        <text name="profile_activity_elapsed" left="86" top="74" right="-14" height="17" layout="topleft" follows="left|top|right" font="SansSerifSmall" text_color="AurexaAccent" />
+        <button name="profile_activity_options" right="-12" top="5" width="90" height="22" layout="topleft" follows="right|top" label="..." tool_tip="Activity settings and privacy" />
+        <button name="profile_activity_join" right="-52" top="5" width="118" height="22" layout="topleft" follows="right|top" label="Request to join" visible="false" tool_tip="Ask your Aelo friend for permission to join their watch party." />
+        <button name="profile_activity_spotify" right="-52" top="3" width="118" height="25" layout="topleft" follows="right|top" label="" visible="false" tool_tip="Open this track in Spotify." />
+      </panel>
+    </layout_panel>
     <layout_panel name="about_panel" follows="all" layout="topleft" height="128" auto_resize="true" user_resize="false" min_height="86">
       <text name="aurexa_about_label" left="14" top="10" width="400" height="18" layout="topleft" font="SansSerifBold" text_color="AurexaMuted" follows="left|top|right">ABOUT</text>
       <text_editor name="sl_description_edit" trusted_content="false" always_show_icons="true" commit_on_focus_lost="false" enabled="false" top="32" left="10" right="-10" bottom="-8" follows="all" layout="topleft" bg_readonly_color="Transparent" border_visible="false" font="SansSerif" h_pad="4" max_length="65000" parse_urls="true" word_wrap="true" text_color="AurexaText" text_readonly_color="AurexaText" bg_visible="false" />
@@ -47,10 +63,12 @@ Account: [ACCTTYPE]
       <button name="save_description_changes" label="Save" top="0" height="30" width="84" enabled="false" follows="top|right" layout="topleft" right="-114" />
       <button name="discard_description_changes" label="Discard" top="0" height="30" width="102" enabled="false" follows="top|right" layout="topleft" right="-12" />
     </layout_panel>
+    <layout_panel name="activity_below" height="100" min_height="100" layout="topleft" auto_resize="false" user_resize="false" visible="false" />
     <layout_panel name="groups_panel" follows="all" layout="topleft" height="140" auto_resize="true" user_resize="false" min_height="112">
       <text name="group_label" value="Groups &amp; communities" top="10" left="14" right="-1" height="20" follows="left|top|right" layout="topleft" font="SansSerifBold" text_color="AurexaText" />
       <group_list name="group_list" top="38" left="8" right="-8" bottom="-8" follows="all" layout="topleft" border_visible="false" color="Transparent" for_agent="false" profile_cards="true" no_items_msg="No public groups to show." no_filtered_items_msg="No matching groups." opaque="false" />
     </layout_panel>
+    <layout_panel name="activity_bottom" height="100" min_height="100" layout="topleft" auto_resize="false" user_resize="false" visible="false" />
     <layout_panel name="aurexa_details" height="260" min_height="230" auto_resize="true" user_resize="false" layout="topleft" visible="false">
       <layout_stack name="image_stack" top="40" left="14" right="-14" bottom="-12" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="6">
         <layout_panel name="basics_panel" follows="all" layout="topleft" height="40" auto_resize="false" user_resize="false">

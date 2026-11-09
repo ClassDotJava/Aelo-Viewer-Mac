@@ -883,6 +883,33 @@
   <texture name="AurexaGlassRadioOn" file_name="aurexa/GlassRadioOn.png" preload="true" />
   <texture name="AurexaSpeechSurface" file_name="aurexa/SpeechSurface.png" preload="true" scale.left="24" scale.bottom="24" scale.right="104" scale.top="104" />
   <texture name="AurexaNameSurface" file_name="aurexa/NameSurface.png" preload="true" scale.left="24" scale.bottom="24" scale.right="104" scale.top="104" />
+  <texture name="AeloAccountBadgeCheck" file_name="aurexa/AccountBadgeCheck.png" preload="true" />
+  <texture name="AeloSpotifyWordmark" file_name="aurexa/SpotifyWordmark.png" preload="false" />
+  <texture name="AeloAccountBadgeStar" file_name="aurexa/AccountBadgeStar.png" preload="true" />
+  <texture name="AeloAccountBadgeDiamond" file_name="aurexa/AccountBadgeDiamond.png" preload="true" />
+  <texture name="AeloAccountBadgeHeart" file_name="aurexa/AccountBadgeHeart.png" preload="true" />
+  <texture name="AeloBadgeArt_gloss-blue" file_name="aurexa/badge-art/gloss-blue.png" preload="false" />
+  <texture name="AeloBadgeArt_piano-black" file_name="aurexa/badge-art/piano-black.png" preload="false" />
+  <texture name="AeloBadgeArt_brushed-silver" file_name="aurexa/badge-art/brushed-silver.png" preload="false" />
+  <texture name="AeloBadgeArt_liquid-gold" file_name="aurexa/badge-art/liquid-gold.png" preload="false" />
+  <texture name="AeloBadgeArt_graphite-chrome" file_name="aurexa/badge-art/graphite-chrome.png" preload="false" />
+  <texture name="AeloBadgeArt_pearl-opal" file_name="aurexa/badge-art/pearl-opal.png" preload="false" />
+  <texture name="AeloBadgeArt_ice-blue-check" file_name="aurexa/badge-art/ice-blue-check.png" preload="false" />
+  <texture name="AeloBadgeArt_sapphire-cut" file_name="aurexa/badge-art/sapphire-cut.png" preload="false" />
+  <texture name="AeloBadgeArt_diamond-cut" file_name="aurexa/badge-art/diamond-cut.png" preload="false" />
+  <texture name="AeloBadgeArt_matte-black" file_name="aurexa/badge-art/matte-black.png" preload="false" />
+  <texture name="AeloBadgeArt_cobalt-glass" file_name="aurexa/badge-art/cobalt-glass.png" preload="false" />
+  <texture name="AeloBadgeArt_pink-crown" file_name="aurexa/badge-art/pink-crown.png" preload="false" />
+  <texture name="AeloBadgeArt_mercury-blue" file_name="aurexa/badge-art/mercury-blue.png" preload="false" />
+  <texture name="AeloBadgeArt_prism-glass" file_name="aurexa/badge-art/prism-glass.png" preload="false" />
+  <texture name="AeloBadgeArt_midnight-orbit" file_name="aurexa/badge-art/midnight-orbit.png" preload="false" />
+  <texture name="AeloBadgeArt_glacier-crystal" file_name="aurexa/badge-art/glacier-crystal.png" preload="false" />
+  <texture name="AeloBadgeArt_pink-plush" file_name="aurexa/badge-art/pink-plush.png" preload="false" />
+  <texture name="AeloBadgeArt_lime-spark" file_name="aurexa/badge-art/lime-spark.png" preload="false" />
+  <texture name="AeloBadgeArt_quilted-noir" file_name="aurexa/badge-art/quilted-noir.png" preload="false" />
+  <texture name="AeloBadgeArt_pink-pave" file_name="aurexa/badge-art/pink-pave.png" preload="false" />
+  <texture name="AeloBadgeArt_violet-jelly" file_name="aurexa/badge-art/violet-jelly.png" preload="false" />
+  <texture name="AeloBadgeArt_stellar-chrome" file_name="aurexa/badge-art/stellar-chrome.png" preload="false" />
   <texture name="AurexaSpeechPointer" file_name="aurexa/SpeechPointer.png" preload="true" />
   <texture name="AurexaDock_aboutland" file_name="aurexa/dock/aboutland.png" preload="true" />
   <texture name="AurexaDock_appearance" file_name="aurexa/dock/appearance.png" preload="true" />

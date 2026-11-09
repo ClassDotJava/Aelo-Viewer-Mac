@@ -28,6 +28,7 @@
 #include "llaurexastickers.h"
 #include "llpanelprofile.h"
 #include "llaurexashop.h"
+#include "rpsocial.h"
 #include "llaurexasocial.h"
 #include "llvoavatar.h"
 #include "llaurexaprofiledraw.h"
@@ -49,6 +50,7 @@
 #include "lllineeditor.h"
 #include "llloadingindicator.h"
 #include "llmenubutton.h"
+#include "lllayoutstack.h"
 #include "lltabcontainer.h"
 #include "lltextbox.h"
 #include "lltexteditor.h"
@@ -922,6 +924,21 @@ bool LLPanelProfileSecondLife::postBuild()
             return;
         }
         AurexaStickers::open();
+    });
+    getChild<LLButton>("aelo_activity")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        if (getAvatarId().notNull() && AurexaShop::socialAvailable())
+            LLFloaterReg::showInstance("rp_activity", LLSD(getAvatarId()));
+    });
+    getChild<LLButton>("profile_activity_options")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        if (getAvatarId().notNull() && AurexaShop::socialAvailable())
+            LLFloaterReg::showInstance("rp_activity", LLSD(getAvatarId()));
+    });
+    getChild<LLButton>("profile_activity_join")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        RPSocial::requestWatch(getAvatarId());
+    });
+    getChild<LLButton>("profile_activity_spotify")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        const auto card = RPSocial::profileActivity(getAvatarId());
+        if (!card.spotifyTrack.empty()) LLWeb::loadURLExternal("https://open.spotify.com/track/" + card.spotifyTrack);
     });
     getChild<LLButton>("aurexa_toggle_details")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         auto* details = getChild<LLPanel>("aurexa_details");
@@ -2658,21 +2675,167 @@ void LLPanelProfileSecondLife::updateAurexaLayout()
 void LLPanelProfileSecondLife::draw()
 {
     const auto role=AurexaShop::roleLabel(getAvatarId());
+    childSetVisible("aelo_activity", AurexaShop::socialAvailable());
+    getChild<LLButton>("aelo_activity")->setLabel(getSelfProfile() ? "Edit Activity" : "Activity");
+    const auto activity = RPSocial::profileActivity(getAvatarId());
+    auto* stack = getChild<LLLayoutStack>("main_stack");
+    auto* cardPanel = getChild<LLPanel>("profile_activity_card");
+    const bool editingAbout = getChild<LLView>("about_buttons_panel")->getVisible();
+    auto* activeSlot = activity && !editingAbout && !getChild<LLView>("aurexa_details")->getVisible()
+        ? getChild<LLLayoutPanel>("activity_" + activity.position) : nullptr;
+    if (activeSlot && cardPanel->getParent() != activeSlot)
+    {
+        cardPanel->getParent()->removeChild(cardPanel);
+        activeSlot->addChild(cardPanel);
+    }
+    bool activityLayoutChanged = false;
+    for (const char* name : {"activity_above", "activity_below", "activity_bottom"})
+    {
+        auto* slot = getChild<LLLayoutPanel>(name);
+        const bool visible = slot == activeSlot;
+        if (slot->getVisible() != visible)
+        {
+            slot->setVisible(visible);
+            activityLayoutChanged = true;
+        }
+    }
+    if (activityLayoutChanged)
+    {
+        getChild<LLLayoutPanel>("about_panel")->setMinDim(activeSlot ? 54 : 86);
+        getChild<LLLayoutPanel>("groups_panel")->setMinDim(activeSlot ? 60 : 112);
+        stack->updateLayout();
+    }
+    LLView* art = nullptr;
+    LLView* spotify = nullptr;
+    LLUIImagePtr cover;
+    LLRect coverRect;
+    if (activeSlot)
+    {
+        if (cardPanel->getRect() != activeSlot->getLocalRect())
+            cardPanel->setShape(activeSlot->getLocalRect());
+        auto setText = [cardPanel](const char* name, const std::string& text) {
+            auto* label = cardPanel->getChild<LLTextBox>(name);
+            if (label->getText() != text) label->setText(text);
+            label->setVisible(!text.empty());
+        };
+        cover = RPSocial::spotifyArtwork(activity.spotifyCover);
+        setText("profile_activity_icon", cover ? "" : activity.icon);
+        setText("profile_activity_category", activity.category);
+        setText("profile_activity_title", activity.title);
+        setText("profile_activity_subtitle", activity.subtitle);
+        setText("profile_activity_elapsed", activity.elapsed);
+        setText("profile_activity_source", !activity.spotifyTrack.empty() ? "" : activity.source.empty() ? "A" : activity.source);
+        art = cardPanel->getChild<LLPanel>("profile_activity_art");
+        art->setVisible(!activity.icon.empty());
+        auto* options = cardPanel->getChild<LLButton>("profile_activity_options");
+        auto* join = cardPanel->getChild<LLButton>("profile_activity_join");
+        spotify = cardPanel->getChild<LLButton>("profile_activity_spotify");
+        spotify->setVisible(!activity.spotifyTrack.empty());
+        join->setVisible(activity.watchRequest && !spotify->getVisible());
+        auto* category = cardPanel->getChild<LLTextBox>("profile_activity_category");
+        LLRect categoryRect = category->getRect();
+        const S32 right = cardPanel->getRect().getWidth() - ((join->getVisible() || spotify->getVisible()) ? 178 : 115);
+        if (categoryRect.mRight != right)
+        {
+            categoryRect.mRight = right;
+            category->setShape(categoryRect);
+        }
+        const std::string label = activity.setup ? "Set up" : "...";
+        if (options->getLabelUnselected() != label) options->setLabel(label);
+        LLRect optionsRect = options->getRect();
+        const S32 buttonWidth = activity.setup ? 90 : 32;
+        if (optionsRect.getWidth() != buttonWidth)
+        {
+            optionsRect.mLeft = optionsRect.mRight - buttonWidth;
+            options->setShape(optionsRect);
+        }
+        for (const char* name : {"profile_activity_title", "profile_activity_subtitle", "profile_activity_elapsed"})
+        {
+            auto* text = cardPanel->getChild<LLTextBox>(name);
+            LLRect textRect = text->getRect();
+            const S32 left = activity.icon.empty() ? 14 : 86;
+            if (textRect.mLeft != left)
+            {
+                textRect.mLeft = left;
+                text->setShape(textRect);
+            }
+        }
+    }
     getChild<LLTextBox>("aelo_role")->setText(role);
     getChild<LLTextBox>("aelo_role")->setVisible(!role.empty());
+    const auto badge = RPSocial::primaryBadge(AurexaShop::accountBadges(getAvatarId()),RPSocial::BadgePlacement::Profile);
+    auto* displayName = getChild<LLLineEditor>("display_name");
+    const auto nameRect = displayName->getRect();
+    const S32 nameWidth = llmax(0, mCanSeeOnlineIcon->getRect().mLeft - nameRect.mLeft - 11
+        - badge.space());
+    if (nameRect.getWidth() != nameWidth) displayName->reshape(nameWidth, nameRect.getHeight());
     LLColor4 nameInk=LLUIColorTable::instance().getColor("AurexaText").get();
     AurexaShop::nameEffect(getAvatarId(),nameInk,AurexaGlass::lightSurface()||AurexaGlass::kitty());
-    getChild<LLLineEditor>("display_name")->setReadOnlyFgColor(nameInk);
+    displayName->setReadOnlyFgColor(nameInk);
     AurexaShop::drawCardBackground(getAvatarId(),this);
+    if (activeSlot)
+    {
+        const LLRect cardRect = profileRelative(activeSlot,this);
+        profileCard(cardRect);
+        LLRect decorationRect = cardRect;
+        decorationRect.stretch(-1);
+        AurexaShop::drawActivityBackground(getAvatarId(), decorationRect, activity.background);
+        if (art && art->getVisible())
+        {
+            const auto accent = profileColor("AurexaAccent");
+            const auto surface = profileSurface();
+            const LLRect artRect = profileRelative(art,this);
+            if (cover && cover->getWidth() > 0 && cover->getHeight() > 0)
+            {
+                const F32 scale = llmin(F32(artRect.getWidth()) / cover->getWidth(),
+                                        F32(artRect.getHeight()) / cover->getHeight());
+                const S32 width = llmax(1, ll_round(cover->getWidth() * scale));
+                const S32 height = llmax(1, ll_round(cover->getHeight() * scale));
+                const S32 left = artRect.getCenterX() - width / 2;
+                const S32 bottom = artRect.getCenterY() - height / 2;
+                coverRect = LLRect(left,bottom+height,left+width,bottom);
+            }
+            else
+            {
+                AurexaProfileDraw::rounded(artRect, 11.f,
+                    AurexaProfileDraw::mix(surface, accent, .46f),
+                    AurexaProfileDraw::mix(surface, accent, .18f));
+                auto* source = art->getChild<LLTextBox>("profile_activity_source");
+                if (source->getVisible())
+                    AurexaProfileDraw::rounded(profileRelative(source,this), 9.f, surface, surface);
+            }
+        }
+    }
     for(const char* name:{"about_panel","groups_panel","aurexa_details","settings_panel"})
     {
         auto* card=getChild<LLView>(name);
         if(card->getVisible()) profileCard(profileRelative(card,this));
     }
     LLPanel::draw();
+    if (badge && !displayName->getText().empty())
+    {
+        S32 leftPad=0, rightPad=0;
+        displayName->getTextPadding(&leftPad,&rightPad);
+        RPSocial::drawNameBadge(badge,profileRelative(displayName,this),
+            displayName->getFont()->getWidth(displayName->getText())+leftPad,getDrawContext().mAlpha);
+    }
     AurexaShop::drawProfile(getAvatarId(),this,nullptr,mSecondLifePicLayout);
     AurexaShop::drawCardFrame(getAvatarId(),this);
     AurexaStickers::draw(getAvatarId(),this);
+    if (cover && coverRect.isValid())
+        AurexaProfileDraw::rounded(coverRect,4.f,LLColor4::white,LLColor4::white,
+            cover->getImage(),cover->getClipRegion());
+    if (spotify && spotify->getVisible())
+    {
+        const LLRect box = profileRelative(spotify,this);
+        const LLColor4 background(.08f,.08f,.08f,1.f);
+        AurexaProfileDraw::rounded(box, 5.f, background, background);
+        if (auto logo = LLUI::getUIImage("AeloSpotifyWordmark"); logo && logo->getWidth() > 0)
+        {
+            const S32 height = ll_round(76.f * logo->getHeight() / logo->getWidth());
+            logo->draw(box.getCenterX()-38, box.getCenterY()-height/2, 76, height);
+        }
+    }
 }
 
 bool LLPanelProfileSecondLife::handleMouseDown(S32 x,S32 y,MASK mask){return AurexaStickers::mouseDown(getAvatarId(),this,x,y,mask)||LLPanel::handleMouseDown(x,y,mask);}

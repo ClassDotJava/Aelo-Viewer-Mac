@@ -106,6 +106,7 @@
 #include "llaurexaao.h"
 #include "llaurexatheme.h"
 #include "llaurexashop.h"
+#include "rpsocial.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
 #include "llaelobulkmesh.h"
@@ -358,6 +359,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("AurexaRP.Enabled", [](LLUICtrl*,const LLSD&){return AurexaRP::enabled();});
     LLFloaterReg::add("aurexa_onboarding", "floater_aurexa_onboarding.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaOnboarding>);
     LLFloaterReg::add("aurexa_stickers", "floater_aurexa_stickers.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaStickers>);
+    LLFloaterReg::add("rp_activity", "floater_rp_activity.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterRPSocial>);
     LLFloaterReg::add("aurexa_roleplay", "floater_aurexa_roleplay.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRP>);
     LLFloaterReg::add("aurexa_rp_hud", "floater_aurexa_rp_hud.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRPHUD>);
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaAO.Toggle", &LLAurexaAO::toolbarClick);

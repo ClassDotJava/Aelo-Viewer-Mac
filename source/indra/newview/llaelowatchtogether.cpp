@@ -51,6 +51,11 @@ bool LLFloaterAeloWatchTogether::postBuild()
     return true;
 }
 
+void LLFloaterAeloWatchTogether::showParty()
+{
+    if(mWatch) mWatch->focusParty();
+}
+
 void LLFloaterAeloWatchTogether::status(const std::string& message)
 {
     getChild<LLTextBox>("watch_status")->setText(message);

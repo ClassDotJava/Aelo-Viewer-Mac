@@ -2085,7 +2085,8 @@ LLViewerObject* LLVOAvatar::lineSegmentIntersectRiggedAttachments(const LLVector
                     ++attachment_iter)
             {
                 LLViewerObject* attached_object = attachment_iter->get();
-                if (AeloPhoto::hideObject(attached_object)) continue;
+                if (!attached_object || attached_object->isHUDAttachment() ||
+                    AeloPhoto::hideObject(attached_object)) continue;
 
                 if (attached_object->lineSegmentIntersect(start, local_end, face, pick_transparent, pick_rigged, pick_unselectable, face_hit, &local_intersection, tex_coord, normal, tangent))
                 {
@@ -3658,6 +3659,7 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
             {
                 addNameTagLine(av_name.getDisplayName(), name_tag_color, LLFontGL::NORMAL,
                     LLFontGL::getFontSansSerifBold(), true);
+                if (!av_name.getDisplayName().empty()) mNameText->markLastAccountName(mVisibleChat);
             }
             // Suppress SLID display if display name matches exactly (ugh)
             if (show_usernames && !av_name.isDisplayNameDefault())
@@ -3666,6 +3668,8 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
                 LLColor4 username_color = name_tag_color * 0.83f;
                 addNameTagLine(av_name.getUserName(), username_color, LLFontGL::NORMAL,
                     LLFontGL::getFontSansSerifSmall(), true);
+                if ((!show_display_names || av_name.getDisplayName().empty()) && !av_name.getUserName().empty())
+                    mNameText->markLastAccountName(mVisibleChat);
             }
         }
         else
@@ -3673,6 +3677,7 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
             const LLFontGL* font = LLFontGL::getFontSansSerif();
             std::string full_name = LLCacheName::buildFullName( firstname->getString(), lastname->getString() );
             addNameTagLine(full_name, name_tag_color, LLFontGL::NORMAL, font, true);
+            if (!full_name.empty()) mNameText->markLastAccountName(mVisibleChat);
         }
 
         if (!aelo_music.empty()) addNameTagLine(aelo_music,name_tag_color,LLFontGL::NORMAL,LLFontGL::getFontSansSerif());

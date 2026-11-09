@@ -2,6 +2,8 @@
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraurexapose.h"
 #include "llaurexapose.h"
+#include "rpposer.h"
+#include "rpposergizmo.h"
 #include "llvoavatar.h"
 #include "llvoavatarself.h"
 #include "llagent.h"
@@ -31,8 +33,8 @@
 #include <cmath>
 #include <map>
 namespace {
-struct Point {F32 x=0.f,y=0.f;};
-F32 distance(Point a,Point b){F32 x=a.x-b.x,y=a.y-b.y;return x*x+y*y;}
+using RPPoser::Point;
+F32 distance(Point a,Point b){return RPPoser::distanceSquared(a,b);}
 bool covered(S32 x,S32 y){
  if(!gFloaterView)return false;
  for(auto* view:*gFloaterView->getChildList())if(auto* f=dynamic_cast<LLFloater*>(view))if(f->getVisible()){
@@ -61,22 +63,25 @@ std::string boneLabel(const std::string& name) {
 class PoseCanvas final:public LLPanel {
 public:
  struct Params:public LLInitParam::Block<Params,LLPanel::Params>{};
- PoseCanvas(const Params& p,bool world):LLPanel(p),mWorld(world){}
+ PoseCanvas(const Params& p,bool world,bool studio=false):LLPanel(p),mWorld(world),mStudio(studio){}
  void draw() override {
   LLPanel::draw();rebuild();const auto& s=AurexaPose::session();auto* av=AurexaPose::avatar();
   const LLColor4 accent=LLUIColorTable::instance().getColor("AurexaAccent");
   const LLColor4 ink=LLUIColorTable::instance().getColor("AurexaText");
-  if(av)for(const auto& e:mPoints){
-   auto* joint=av->getJoint(e.first);if(!joint)continue;
-   auto parent=joint->getParent();if(parent){auto p=mPoints.find(parent->getName());if(p!=mPoints.end())gl_line_2d(ll_round(e.second.x),ll_round(e.second.y),ll_round(p->second.x),ll_round(p->second.y),accent);}
-   F32 radius=e.first==s.selected?7.f:4.f;
-   gGL.color4f(0.f,0.f,0.f,.85f);gl_circle_2d(e.second.x,e.second.y,radius+2.f,16,true);
-   LLColor4 fill=e.first==s.selected?accent:(mWorld?LLColor4::white:ink);
-   gGL.color4fv(fill.mV);gl_circle_2d(e.second.x,e.second.y,radius,16,true);
+  if(av)for(size_t i=0;i<mPointCount;++i){
+   const auto& entry=mPoints[i];
+   if(auto* parent=entry.joint->getParent())if(const auto* p=findPoint(parent->getName()))
+    gl_line_2d(ll_round(entry.point.x),ll_round(entry.point.y),ll_round(p->point.x),ll_round(p->point.y),accent);
+   const bool selected=entry.joint->getName()==s.selected;
+   const F32 radius=selected?7.f:4.f;
+   gGL.color4f(0.f,0.f,0.f,.85f);gl_circle_2d(entry.point.x,entry.point.y,radius+2.f,16,true);
+   const LLColor4 fill=selected?accent:(mWorld?LLColor4::white:ink);
+   gGL.color4fv(fill.mV);gl_circle_2d(entry.point.x,entry.point.y,radius,16,true);
   }
-  auto point=mPoints.find(s.selected);if(point==mPoints.end())return;
-  Point center=gFocusMgr.getMouseCapture()==this?mCenter:controlCenter(point->second);
-  if(distance(center,point->second)>1.f)gl_line_2d(ll_round(point->second.x),ll_round(point->second.y),ll_round(center.x),ll_round(center.y),accent);
+  const auto* selected=findPoint(s.selected);if(!selected)return;
+  const Point center=gFocusMgr.getMouseCapture()==this?mCenter:controlCenter(selected->point);
+  if(distance(center,selected->point)>1.f)gl_line_2d(ll_round(selected->point.x),ll_round(selected->point.y),ll_round(center.x),ll_round(center.y),accent);
+  if(mProjected){drawProjected(center);return;}
   for(S32 i=0;i<3;++i){
    LLColor4 color(i==0?1.f:.3f,i==1?1.f:.3f,i==2?1.f:.3f,1.f);
    Point label=mAxes[i];
@@ -96,25 +101,45 @@ public:
    LLFontGL::getFontSansSerifSmall()->renderUTF8(labels[i],0,ll_round(label.x),ll_round(label.y),s.move?LLColor4::black:color,LLFontGL::HCENTER,LLFontGL::VCENTER,LLFontGL::BOLD,LLFontGL::NO_SHADOW);
   }
  }
- bool handleMouseDown(S32 x,S32 y,MASK) override {
+ bool handleMouseDown(S32 x,S32 y,MASK mask) override {
+  if(RPPoser::enabled()&&(mask&MASK_ALT))return false;
   rebuild();if(mWorld && covered(x,y))return false;
+  if(mWorld&&!canvasVisible())return false;
   Point p{static_cast<F32>(x),static_cast<F32>(y)};auto& s=AurexaPose::session();
-  auto selected=mPoints.find(s.selected);
-  if(selected!=mPoints.end()){
-   Point center=controlCenter(selected->second);
+  const auto* selected=findPoint(s.selected);
+  if(selected){
+   const Point center=controlCenter(selected->point);
+   if(mProjected&&beginProjectedDrag(p,center,*selected->joint))return true;
    F32 radius=std::sqrt(distance(p,center));
-   for(S32 i=0;i<3;++i)if(s.move?distance(p,mAxes[i])<144.f:std::abs(radius-ringRadius(i))<6.f){
+   for(S32 i=0;!mProjected&&i<3;++i)if(s.move?distance(p,mAxes[i])<144.f:std::abs(radius-ringRadius(i))<6.f){
     mAxis=i;mLast=p;mCenter=center;mValues=AurexaPose::values();mBone=s.selected;mTarget=s.target;mMove=s.move;
     AurexaPose::checkpoint();gFocusMgr.setMouseCapture(this);return true;
    }
   }
-  F32 best=144.f;std::string pick;
-  for(const auto& e:mPoints){F32 d=distance(p,e.second);if(d<best){best=d;pick=e.first;}}
-  if(pick.empty())return !mWorld;s.selected=pick;return true;
+  F32 best=144.f;LLJoint* pick=nullptr;
+  for(size_t i=0;i<mPointCount;++i){const auto& entry=mPoints[i];const F32 d=distance(p,entry.point);if(d<best){best=d;pick=entry.joint;}}
+  if(!pick)return !mWorld;
+  s.selected=pick->getName();
+  return true;
  }
  bool handleHover(S32 x,S32 y,MASK mask) override {
+  if(mProjectedDrag)return projectedHover(x,y,mask);
+  if(gFocusMgr.getMouseCapture()!=this){
+   if(mProjected&&(!mWorld||!covered(x,y))){
+    const Point point{static_cast<F32>(x),static_cast<F32>(y)};
+    mHoveredAxis=(mask&MASK_ALT)?-1:hitProjected(point,mProjectedCenter,mHoverPhase);
+    if(mHoveredAxis>=0){
+     gViewerWindow->setCursor(UI_CURSOR_HAND);
+     return true;
+    }
+   }
+   mHoveredAxis=-1;
+   return false;
+  }
+  return handleLegacyHover(x,y,mask);
+ }
+ bool handleLegacyHover(S32 x,S32 y,MASK mask) {
   auto& s=AurexaPose::session();
-  if(gFocusMgr.getMouseCapture()!=this){setToolTip(std::string(s.move?"Drag X, Y or Z up/right to move that local axis. Hold Shift for fine control.":"Drag around a labeled ring to rotate that joint. X: roll, Y: pitch, Z: yaw. Hold Shift for fine control."));return false;}
   if(s.selected!=mBone || s.target!=mTarget || s.move!=mMove){gFocusMgr.setMouseCapture(nullptr);return true;}
   Point p{static_cast<F32>(x),static_cast<F32>(y)};
   F32 factor=(s.fine || (mask & MASK_SHIFT))?.1f:1.f;
@@ -129,36 +154,259 @@ public:
   }
   mLast=p;AurexaPose::edit(mValues);return true;
  }
- bool handleMouseUp(S32,S32,MASK) override {if(gFocusMgr.getMouseCapture()!=this)return false;gFocusMgr.setMouseCapture(nullptr);return true;}
+ bool handleMouseUp(S32,S32,MASK) override {
+  if(gFocusMgr.getMouseCapture()!=this)return false;
+  if(mProjectedDrag)finishProjectedDrag(true);
+  gFocusMgr.setMouseCapture(nullptr);
+  return true;
+ }
+ void onMouseCaptureLost() override {
+  if(mProjectedDrag)finishProjectedDrag(false);
+  LLPanel::onMouseCaptureLost();
+ }
 private:
+ struct JointPoint {LLJoint* joint=nullptr;Point point;};
+ const JointPoint* findPoint(const std::string& name) const {
+  const auto end=mPoints.begin()+mPointCount;
+  const auto point=std::lower_bound(mPoints.begin(),end,name,[](const JointPoint& entry,const std::string& key){return entry.joint->getName()<key;});
+  return point!=end&&point->joint->getName()==name?&*point:nullptr;
+ }
+ bool canvasVisible() const {
+  if(mStudio)return RPPoser::enabled()&&AeloPhoto::cameraMode();
+  return !mWorld||!RPPoser::enabled()||!AeloPhoto::cameraMode();
+ }
  Point controlCenter(Point p) const {
-  if(!mWorld){p.x=llclamp(p.x,76.f,static_cast<F32>(getRect().getWidth())-76.f);p.y=llclamp(p.y,76.f,static_cast<F32>(getRect().getHeight())-76.f);}
+  if(!mWorld||mProjected){
+   const LLRect bounds=mWorld?gViewerWindow->getWorldViewRectScaled():getLocalRect();
+   const F32 margin=llmin(72.f,.5f*F32(llmin(bounds.getWidth(),bounds.getHeight())));
+   p.x=llclamp(p.x,F32(bounds.mLeft)+margin,F32(bounds.mRight)-margin);
+   p.y=llclamp(p.y,F32(bounds.mBottom)+margin,F32(bounds.mTop)-margin);
+  }
   return p;
  }
  static F32 ringRadius(S32 axis){return 30.f+static_cast<F32>(axis)*17.f;}
  void rebuild(){
-  mPoints.clear();auto& s=AurexaPose::session();auto* av=AurexaPose::avatar();if(!av || (mWorld && !s.handles))return;
+  mPointCount=0;mProjected=false;
+  auto& s=AurexaPose::session();
+  auto* av=AurexaPose::avatar();
+  if(!av||!canvasVisible()||(mWorld&&!s.handles))return;
+  mProjected=RPPoser::enabled()&&s.target==gAgent.getID();
+  const auto& camera=LLViewerCamera::instance();
+  const auto worldBounds=gViewerWindow->getWorldViewRectScaled();
   for(const auto& e:s.bones)if(AurexaPose::included(e.first))if(auto* j=av->getJoint(e.first)){
-   LLCoordGL screen;if(LLViewerCamera::getInstance()->projectPosAgentToScreen(j->getWorldPosition(),screen,false)){
-    if(mWorld && (covered(screen.mX,screen.mY) || !gViewerWindow->getWorldViewRectScaled().pointInRect(screen.mX,screen.mY)))continue;
-    mPoints[e.first]=Point{static_cast<F32>(screen.mX),static_cast<F32>(screen.mY)};
-   }
+   if(mPointCount==mPoints.size())break;
+   const LLVector3 position=j->getWorldPosition();
+   if((position-camera.getOrigin())*camera.getAtAxis()<=camera.getNear())continue;
+   LLCoordGL screen;
+   const bool visible=camera.projectPosAgentToScreen(position,screen,false);
+   const bool selected=mProjected&&e.first==s.selected;
+   if(!visible&&(!selected||!mWorld||screen.mX<worldBounds.mLeft-64||screen.mX>worldBounds.mRight+64||
+      screen.mY<worldBounds.mBottom-64||screen.mY>worldBounds.mTop+64))continue;
+   if(mWorld&&covered(screen.mX,screen.mY))continue;
+   mPoints[mPointCount++]={j,{F32(screen.mX),F32(screen.mY)}};
   }
-  if(!mWorld && !mPoints.empty()){
-   F32 left=mPoints.begin()->second.x,right=left,bottom=mPoints.begin()->second.y,top=bottom;
-   for(const auto& p:mPoints){left=llmin(left,p.second.x);right=llmax(right,p.second.x);bottom=llmin(bottom,p.second.y);top=llmax(top,p.second.y);}
+  if(!mWorld&&mPointCount){
+   F32 left=mPoints[0].point.x,right=left,bottom=mPoints[0].point.y,top=bottom;
+   for(size_t i=0;i<mPointCount;++i){const auto p=mPoints[i].point;left=llmin(left,p.x);right=llmax(right,p.x);bottom=llmin(bottom,p.y);top=llmax(top,p.y);}
    F32 scale=llmin((getRect().getWidth()-96.f)/llmax(1.f,right-left),(getRect().getHeight()-96.f)/llmax(1.f,top-bottom));
-   for(auto& p:mPoints){p.second.x=(p.second.x-(left+right)*.5f)*scale+getRect().getWidth()*.5f;p.second.y=(p.second.y-(bottom+top)*.5f)*scale+getRect().getHeight()*.5f;}
+   for(size_t i=0;i<mPointCount;++i){auto& p=mPoints[i].point;p.x=(p.x-(left+right)*.5f)*scale+getRect().getWidth()*.5f;p.y=(p.y-(bottom+top)*.5f)*scale+getRect().getHeight()*.5f;}
   }
-  auto point=mPoints.find(s.selected);if(point==mPoints.end())return;
-  Point center=controlCenter(point->second);
+  const auto* point=findPoint(s.selected);if(!point){mProjected=false;return;}
+  const Point center=controlCenter(point->point);
+  if(mProjected){
+   mProjectedCenter=center;
+   buildProjected(*point->joint,camera);
+   return;
+  }
   mAxes[0]={center.x+42.f,center.y};
   mAxes[1]={center.x,center.y+42.f};
   mAxes[2]={center.x-30.f,center.y-30.f};
  }
- bool mWorld,mMove=false;S32 mAxis=0;Point mLast,mCenter;LLVector3 mValues;LLUUID mTarget;std::string mBone;
- std::map<std::string,Point> mPoints;Point mAxes[3];
+ void buildProjected(LLJoint& joint,const LLViewerCamera& camera){
+  const LLQuaternion rotation=joint.getWorldRotation();
+  for(S32 axis=0;axis<3;++axis){
+   LLVector3 direction;
+   direction.mV[axis]=1.f;
+   mWorldAxes[axis]=direction*rotation;
+   const LLVector3& world=mWorldAxes[axis];
+   mProjectedAxes[axis]={{-(world*camera.getLeftAxis()),world*camera.getUpAxis()},world*camera.getAtAxis()};
+  }
+  const bool move=AurexaPose::session().move;
+  for(S32 axis=0;axis<3;++axis){
+   if(move){
+    mAxes[axis]=mProjectedAxes[axis].screen*56.f;
+    continue;
+   }
+   auto& ring=mRings[axis];
+   ring.build(mProjectedAxes[(axis+1)%3],mProjectedAxes[(axis+2)%3],49.f+4.f*F32(axis));
+   // Keep labels away from the pivot and separate edge-on axis labels.
+   const F32 angle=F32(axis)*2.0943951f;
+   const Point direction{std::cos(angle),std::sin(angle)};
+   F32 best=-1.e20f;
+   for(const Point point:ring.points){
+    F32 score=RPPoser::dot(point,direction)+.35f*std::sqrt(RPPoser::dot(point,point));
+    for(S32 previous=0;previous<axis;++previous)if(distance(point,mAxes[previous])<324.f)score-=150.f;
+    if(score>best){best=score;mAxes[axis]=point;}
+   }
+  }
+ }
+ S32 hitProjected(Point cursor,Point center,F32& phase) const {
+  const Point relative=cursor-center;
+  S32 axis=-1;
+  F32 best=100.f;
+  for(S32 i=0;i<3;++i){
+   if(AurexaPose::session().move&&RPPoser::dot(mAxes[i],mAxes[i])<36.f)continue;
+   const F32 d=distance(relative,mAxes[i]);
+   if(d<best){best=d;axis=i;}
+  }
+  if(AurexaPose::session().move)return axis;
+  if(axis>=0){mRings[axis].distanceTo(mAxes[axis],phase);return axis;}
+  best=36.f;
+  for(S32 i=0;i<3;++i){
+   F32 candidate=0.f;
+   const F32 d=mRings[i].distanceTo(relative,candidate);
+   if(d<best){best=d;axis=i;phase=candidate;}
+  }
+  return axis;
+ }
+ void drawProjected(Point center) const {
+  const bool move=AurexaPose::session().move;
+  const LLColor4 colors[]={{1.f,.35f,.4f,1.f},{.35f,.9f,.5f,1.f},{.35f,.65f,1.f,1.f}};
+  const S32 highlighted=mProjectedDrag?mAxis:mHoveredAxis;
+  gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+  gGL.begin(LLRender::LINES);
+  for(S32 axis=0;axis<3;++axis){
+   if(move){
+    gGL.color4fv(colors[axis].mV);
+    gGL.vertex2f(center.x,center.y);
+    gGL.vertex2f(center.x+mAxes[axis].x,center.y+mAxes[axis].y);
+   }else{
+    const auto& ring=mRings[axis];
+    for(S32 i=0;i<RPPoser::RotationRing::segments;++i){
+     LLColor4 color=colors[axis];
+     if(axis!=highlighted&&ring.depth[i]+ring.depth[i+1]>0.f)color.mV[VALPHA]=.43f;
+     gGL.color4fv(color.mV);
+     gGL.vertex2f(center.x+ring.points[i].x,center.y+ring.points[i].y);
+     gGL.vertex2f(center.x+ring.points[i+1].x,center.y+ring.points[i+1].y);
+    }
+   }
+  }
+  gGL.end();
+  const char* labels[]={"X","Y","Z"};
+  for(S32 axis=0;axis<3;++axis){
+   if(move&&RPPoser::dot(mAxes[axis],mAxes[axis])<36.f)continue;
+   const Point label=center+mAxes[axis];
+   gGL.color4f(0.f,0.f,0.f,.85f);
+   gl_circle_2d(label.x,label.y,axis==highlighted?12.f:9.f,20,true);
+   LLFontGL::getFontSansSerifSmall()->renderUTF8(labels[axis],0,ll_round(label.x),ll_round(label.y),colors[axis],
+       LLFontGL::HCENTER,LLFontGL::VCENTER,LLFontGL::BOLD,LLFontGL::NO_SHADOW);
+  }
+  if(mProjectedDrag){
+   const LLColor4 text=LLUIColorTable::instance().getColor("AurexaText");
+   LLFontGL::getFontSansSerifSmall()->renderUTF8(mReadout,0,ll_round(center.x),ll_round(center.y-68.f),text,
+       LLFontGL::HCENTER,LLFontGL::VCENTER,LLFontGL::BOLD,LLFontGL::DROP_SHADOW_SOFT);
+  }
+ }
+ bool beginProjectedDrag(Point cursor,Point center,LLJoint& joint){
+  F32 phase=0.f;
+  const S32 axis=hitProjected(cursor,center,phase);
+  if(axis<0)return false;
+  auto& session=AurexaPose::session();
+  const auto bone=session.bones.find(session.selected);
+  if(bone==session.bones.end())return false;
+  mAxis=axis;mLast=cursor;mCenter=center;mMove=session.move;mBone=session.selected;mTarget=session.target;
+  mGeneration=session.generation;
+  mBefore=AurexaPose::snapshot();
+  mInitialRotation=bone->second.rotation;
+  mInitialOffset=bone->second.offset;
+  mDragAxis=mWorldAxes[axis];
+  if(auto* parent=joint.getParent())mDragAxis=mDragAxis*~parent->getWorldRotation();
+  mDragAxis.normalize();
+  mDragRing=mRings[axis];mDragScreen=mAxes[axis];mPhase=phase;mDragAmount=0.f;
+  mReadout=mMove?"0.000 m":"0.0 deg";
+  mProjectedDrag=true;
+  gFocusMgr.setMouseCapture(this);
+  return true;
+ }
+ bool projectedHover(S32 x,S32 y,MASK mask){
+  auto& session=AurexaPose::session();
+  auto bone=session.bones.find(mBone);
+  if(session.target!=mTarget||session.generation!=mGeneration||session.selected!=mBone||
+     session.move!=mMove||bone==session.bones.end()||!canvasVisible()){
+   gFocusMgr.setMouseCapture(nullptr);
+   return true;
+  }
+  const Point point{F32(x),F32(y)};
+  const Point delta=point-mLast;
+  mLast=point;
+  const F32 sensitivity=session.fine?.1f:1.f;
+  if(mMove){
+   const F32 length=std::sqrt(RPPoser::dot(mDragScreen,mDragScreen));
+   if(length<6.f)return true;
+   mDragAmount=llclamp(mDragAmount+RPPoser::dot(delta,mDragScreen)/length*.002f*sensitivity,-2.f,2.f);
+   LLVector3 offset=mInitialOffset+mDragAxis*mDragAmount;
+   for(F32& component:offset.mV)component=llclamp(component,-2.f,2.f);
+   bone->second.offset=offset;
+   mReadout=llformat("%.3f m",F64(mDragAmount));
+  }else{
+   const F32 radians=mDragRing.dragRadians(mPhase,delta)*sensitivity;
+   mPhase=std::remainder(mPhase+radians,RPPoser::RotationRing::turn);
+   mDragAmount=std::remainder(mDragAmount+radians,RPPoser::RotationRing::turn);
+   F32 angle=mDragAmount*RAD_TO_DEG;
+   if(mask&MASK_SHIFT){
+    static LLCachedControl<F32> snap(gSavedSettings,"RPPoserSnapAngle");
+    const F32 interval=llclamp(F32(snap),1.f,90.f);
+    angle=std::round(angle/interval)*interval;
+   }
+   bone->second.rotation=mInitialRotation*LLQuaternion(angle*DEG_TO_RAD,mDragAxis);
+   bone->second.rotation.normalize();
+   mReadout=llformat("%.1f deg",F64(angle));
+  }
+  return true;
+ }
+ void finishProjectedDrag(bool commit){
+  auto& session=AurexaPose::session();
+  if(session.target==mTarget&&session.generation==mGeneration){
+   if(auto bone=session.bones.find(mBone);bone!=session.bones.end()){
+    if(commit){
+     if(bone->second.rotation!=mInitialRotation||bone->second.offset!=mInitialOffset)AurexaPose::checkpoint(mBefore);
+    }else{
+     bone->second.rotation=mInitialRotation;
+     bone->second.offset=mInitialOffset;
+    }
+   }
+  }
+  mBefore=LLSD();
+  mProjectedDrag=false;
+ }
+ bool mWorld,mStudio,mMove=false,mProjected=false,mProjectedDrag=false;
+ S32 mAxis=0,mHoveredAxis=-1;
+ Point mLast,mCenter,mProjectedCenter,mDragScreen;
+ LLVector3 mValues,mDragAxis,mInitialOffset;
+ LLQuaternion mInitialRotation;
+ LLUUID mTarget;
+ std::string mBone,mReadout;
+ LLSD mBefore;
+ U32 mGeneration=0;
+ F32 mPhase=0.f,mDragAmount=0.f,mHoverPhase=0.f;
+ std::array<JointPoint,512> mPoints{};
+ size_t mPointCount=0;
+ Point mAxes[3];
+ LLVector3 mWorldAxes[3];
+ RPPoser::ProjectedAxis mProjectedAxes[3];
+ RPPoser::RotationRing mRings[3],mDragRing;
 };
+}
+LLHandle<LLView> RPPoser::addStudioCanvas(){
+ auto* root=gViewerWindow->getRootView();
+ PoseCanvas::Params params;
+ params.name="snapshot_pose_handles";
+ params.rect=root->getLocalRect();
+ params.follows.flags=FOLLOWS_ALL;
+ params.mouse_opaque=false;
+ auto* canvas=new PoseCanvas(params,true,true);
+ root->addChildInBack(canvas);
+ return canvas->getHandle();
 }
 LLFloaterAurexaPose::~LLFloaterAurexaPose(){end();}
 void LLFloaterAurexaPose::end(){

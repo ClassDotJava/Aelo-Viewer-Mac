@@ -55,18 +55,20 @@
       </panel>
       <panel name="tab_posing" label="Pose" width="500" height="530" layout="topleft">
         <scroll_container name="posing_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
-          <panel name="posing_content" left="0" top="0" width="484" height="520" layout="topleft" background_visible="false">
+          <panel name="posing_content" left="0" top="0" width="484" height="554" layout="topleft" background_visible="false">
             <text name="pose_help" left="16" top="16" width="452" height="68" layout="topleft" value="Pose your own avatar inside Camera Mode. Changes are local. Sessions already open in Pose Studio remain yours when this camera window closes." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <button name="pose_start" left="16" top="100" width="216" height="30" layout="topleft" label="Pose my avatar" label_shadow="false" />
             <button name="pose_stop" left="252" top="100" width="216" height="30" layout="topleft" label="End camera pose" label_shadow="false" />
-            <combo_box name="pose_bone" left="16" top="150" width="452" height="30" layout="topleft" label="Choose a joint after starting a pose" />
-            <slider name="pose_x" left="16" top="204" width="452" height="28" layout="topleft" label="Rotate X · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
-            <slider name="pose_y" left="16" top="250" width="452" height="28" layout="topleft" label="Rotate Y · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
-            <slider name="pose_z" left="16" top="296" width="452" height="28" layout="topleft" label="Rotate Z · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
-            <button name="pose_undo" left="16" top="348" width="216" height="30" layout="topleft" label="Undo pose change" label_shadow="false" />
-            <button name="pose_reset" left="252" top="348" width="216" height="30" layout="topleft" label="Reset selected joint" label_shadow="false" />
-            <check_box name="freeze_avatars" left="16" top="398" width="452" height="28" layout="topleft" label="Freeze avatar animations locally" />
-            <button name="advanced_pose" left="16" top="448" width="452" height="30" layout="topleft" label="Advanced posing / pose library…" label_shadow="false" />
+            <combo_box name="pose_bone" left="16" top="146" width="452" height="30" layout="topleft" label="Choose a joint after starting a pose" />
+            <button name="pose_rotate" left="16" top="190" width="216" height="30" layout="topleft" label="Rotate joint" label_shadow="false" />
+            <button name="pose_move" left="252" top="190" width="216" height="30" layout="topleft" label="Move joint" label_shadow="false" />
+            <slider name="pose_x" left="16" top="238" width="452" height="28" layout="topleft" label="Rotate X · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
+            <slider name="pose_y" left="16" top="284" width="452" height="28" layout="topleft" label="Rotate Y · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
+            <slider name="pose_z" left="16" top="330" width="452" height="28" layout="topleft" label="Rotate Z · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
+            <button name="pose_undo" left="16" top="382" width="216" height="30" layout="topleft" label="Undo pose change" label_shadow="false" />
+            <button name="pose_reset" left="252" top="382" width="216" height="30" layout="topleft" label="Reset selected joint" label_shadow="false" />
+            <check_box name="freeze_avatars" left="16" top="432" width="452" height="28" layout="topleft" label="Freeze avatar animations locally" />
+            <button name="advanced_pose" left="16" top="482" width="452" height="30" layout="topleft" label="Advanced posing / pose library…" label_shadow="false" />
           </panel>
         </scroll_container>
       </panel>

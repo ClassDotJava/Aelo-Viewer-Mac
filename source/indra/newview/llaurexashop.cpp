@@ -19,6 +19,8 @@
 #include "llaurexasocial.h"
 #include "llcallingcard.h"
 #include "llaurexaprofiledraw.h"
+#include "rpsocial.h"
+#include "llviewernetwork.h"
 #include "llagent.h"
 #include "llvoavatar.h"
 #include "llviewertexture.h"
@@ -176,7 +178,7 @@ void art(const std::string& item,const LLRect& rect,bool cover=false,F32 opacity
   else image->draw(rect,tint);
  }
 }
-struct Cached { LLSD equipped,style,music,stickers; std::string role; F64 musicUntil=0,expires=0, touched=0, presenceUntil=0, effectRefresh=0; U64 serial=0; bool pending=false; };
+struct Cached { LLSD equipped,style,music,stickers,badges; std::string role; F64 musicUntil=0,expires=0, touched=0, presenceUntil=0, effectRefresh=0,badgesAt=0; U64 serial=0; bool pending=false; };
 std::map<std::string,Cached> profiles;
 U64 profileSerial=0;
 LLRect relative(LLView* view,LLView* parent) {
@@ -204,12 +206,53 @@ LLSD profileItems(const LLUUID& avatar,bool effects=false) {
    auto it=profiles.find(key);if(it==profiles.end() || it->second.serial!=serial)return;
    it->second.pending=false;it->second.expires=LLFrameTimer::getElapsedSeconds()+60.0;
    it->second.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.0;
+   it->second.badgesAt=LLFrameTimer::getElapsedSeconds();
+   it->second.badges=(!data.has("error")&&LLUUID(data["avatar"].asString())==avatar)?data["aelo_badges"]:LLSD();
    it->second.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
    if(!data.has("error") && LLUUID(data["avatar"].asString())==avatar){registerArt(data["decorations"]);it->second.equipped=data["equipped"];it->second.stickers=data["stickers"];it->second.role=data["role"].asString();it->second.style=data["role_style"];it->second.music=data["music"];it->second.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);}else {it->second.equipped=LLSD();it->second.stickers=LLSD();it->second.role.clear();it->second.style=LLSD();it->second.music=LLSD();it->second.musicUntil=0.;it->second.presenceUntil=0.;}
   });
  }
  return now<entry.expires?entry.equipped:LLSD();
 }
+}
+bool AurexaShop::socialAvailable(){
+ return LLGridManager::getInstance()->isInProductionGrid();
+}
+LLSD AurexaShop::accountBadges(const LLUUID& avatar, bool profileOpen){
+ if(avatar.isNull()||!socialAvailable())return LLSD();
+ const auto key=endpoint()+"/profiles/"+avatar.asString();
+ const auto known=profiles.find(key);
+ // Names in busy views share the profile cache. Only an open profile or an
+ // account known to have a badge needs the faster revocation refresh.
+ const bool hadBadge=known!=profiles.end()&&known->second.badges.isArray()&&known->second.badges.size()>0;
+ profileItems(avatar,profileOpen||hadBadge);
+ const auto it=profiles.find(key);
+ if(it==profiles.end()||!it->second.badges.isArray())return LLSD();
+ const F64 age=LLFrameTimer::getElapsedSeconds()-it->second.badgesAt;
+ LLSD active;
+ for(const auto& badge:llsd::inArray(it->second.badges)){
+  if(active.size()>=12)break;
+  const auto label=badge["label"].asString();
+  if(badge["issuer"].asString()=="Aelo"&&!label.empty()&&label.size()<=192&&
+     age<llclamp(badge["ttl"].asReal(),0.,30.))active.append(badge);
+ }
+ return active;
+}
+void AurexaShop::requestActivity(const std::string& action,const LLSD& body,std::function<void(LLSD)> done){
+ const auto base=endpoint(),token=stored()["token"].asString();
+ const auto agent=gAgent.getID();
+ if(base.empty()||token.empty()||agent.isNull()||!gAgent.getRegion()||!socialAvailable()){
+  LLSD error;error["error"]="Connect Decoration Shop to use activity sharing.";error["http_status"]=401;done(error);return;
+ }
+ fetch(base,"/v1/activity/"+action,token,body,[base,token,agent,done](LLSD result){
+  if(base!=endpoint()||agent!=gAgent.getID()||!socialAvailable()||token!=stored()["token"].asString()){
+   LLSD error;error["error"]="The linked account changed. Reload activity to continue.";done(error);return;
+  }
+  const auto status=result["http_status"].asInteger();
+  if(status>=500||status==0)
+   result["error"]="The activity service is unavailable. Try again.";
+  done(result);
+ });
 }
 namespace {
 std::string activeChat;LLUUID experienceOwner;F64 nextExperience=0.;
@@ -237,6 +280,7 @@ void updatePresence(){
   auto& cache=profiles[base+"/profiles/"+agent.asString()];
   cache.equipped=data["equipped"];cache.role=data["role"].asString();cache.style=data["role_style"];cache.music=data["music"];cache.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);cache.expires=LLFrameTimer::getElapsedSeconds()+60.;
   cache.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.;
+  cache.badges=data["aelo_badges"];cache.badgesAt=LLFrameTimer::getElapsedSeconds();
   cache.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
   cache.pending=false;cache.serial=++profileSerial;
  });
@@ -244,6 +288,7 @@ void updatePresence(){
 }
 void AurexaShop::updateExperience(){
  AeloMusic::update();
+ RPSocial::update();
  syncThemes();
  if(experienceOwner!=gAgentID){experienceOwner=gAgentID;activeChat.clear();gSavedSettings.setString("AurexaActivePremiumTheme","");nextExperience=0.;AurexaTheme::apply();}
  const F64 now=LLFrameTimer::getElapsedSeconds();if(now<nextExperience || gAgentID.isNull())return;nextExperience=now+1.;
@@ -370,6 +415,14 @@ void AurexaShop::drawCardBackground(const LLUUID& avatar,LLView* panel) {
  // Theme-adaptive wash; strong shapes live at the margins. Native text surfaces
  // are drawn afterwards and keep their original high-contrast theme colors.
  art(equipped["card"].asString(),panel->getLocalRect(),false,.24f);
+}
+void AurexaShop::drawActivityBackground(const LLUUID& avatar, const LLRect& rect, const std::string& style)
+{
+ if ((style!="profile" && style!="collection") || !gSavedSettings.getBOOL("AurexaProfileDecorations")) return;
+ const auto equipped=profileItems(avatar);
+ const auto theme=collection(equipped["theme"].asString());
+ const std::string item=style=="profile" ? equipped["card"].asString() : theme.empty() ? "" : theme+"_card";
+ if (!item.empty()) art(item,rect,true,.22f);
 }
 void AurexaShop::drawCardFrame(const LLUUID& avatar,LLView* panel) {
  if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;

@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexathemepalette.h"
 #include "llaurexarp.h"
+#include "llaurexaprofiledraw.h"
 #include "llviewercontrol.h"
 #include "lluicolortable.h"
 #include "lldir.h"
@@ -31,11 +32,14 @@ std::string AurexaThemePalette::key(){
  return "dashboard";
 }
 void AurexaThemePalette::refresh(){
- ensure();Palette next;const auto entry=manifests[key()];const auto tokens=entry["palette"];
- if(!gSavedSettings.getBOOL("AurexaRoleplayActive")){
+ ensure();Palette next;const auto theme=key();const auto entry=manifests[theme];const auto tokens=entry["palette"];
   next.surface=LLUIColorTable::instance().getColor("AurexaControl").get();next.accent=LLUIColorTable::instance().getColor("AurexaSelected").get();next.text=LLUIColorTable::instance().getColor("AurexaText").get();next.muted=LLUIColorTable::instance().getColor("AurexaMuted").get();
- }
- color(tokens["surface"],next.surface);color(tokens["frame"],next.frame);color(tokens["text"],next.text);color(tokens["muted"],next.muted);color(tokens["accent"],next.accent);
+ const auto control=next.surface, selected=next.accent;
+ color(tokens["surface"],next.surface);color(tokens["frame"],next.frame);
+ color(tokens["text"],next.text);color(tokens["muted"],next.muted);color(tokens["accent"],next.accent);
+ next.surface=AurexaProfileDraw::mix(next.surface,control,.35f);
+ if(theme=="dashboard"||theme=="modern"||theme=="glass"||theme=="white_matte")
+     next.accent=AurexaProfileDraw::mix(next.accent,selected,.65f);
  const char* names[]={"health","food","hygiene","sanity"};for(int i=0;i<4;++i)color(tokens[names[i]],next.fills[i]);
  if((tokens["gloss"].isReal()||tokens["gloss"].isInteger())&&std::isfinite(tokens["gloss"].asReal()))next.gloss=F32(std::clamp(tokens["gloss"].asReal(),0.,1.));
  const auto font=tokens["font"].asString();if(font=="SansSerif"||font=="Monospace"||font=="AurexaGothic"||font=="AurexaCafe")next.font=font;

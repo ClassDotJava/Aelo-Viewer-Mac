@@ -9,21 +9,72 @@
   ],
   "properties": {
     "version": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "avatar": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
     },
     "stats": {
-      "type": "array",
-      "items": {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 100
-      },
-      "minItems": 4,
-      "maxItems": 4
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "object",
+          "required": [
+            "health",
+            "food",
+            "hygiene",
+            "sanity",
+            "drink",
+            "energy"
+          ],
+          "properties": {
+            "health": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "food": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "hygiene": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "sanity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "drink": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "energy": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "hud_position": {
       "type": "array",
@@ -36,8 +87,10 @@
       "maxItems": 2
     },
     "food": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Aurexa RP food rules",
       "type": "array",
-      "maxItems": 128,
+      "maxItems": 2000,
       "items": {
         "type": "object",
         "required": [
@@ -82,6 +135,43 @@
             "type": "number",
             "minimum": 15,
             "maximum": 3600
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "category": {
+            "enum": [
+              "meals",
+              "snacks",
+              "drinks",
+              "desserts",
+              "alcohol",
+              "custom"
+            ]
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "daily_cap": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "secondary": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "hygiene": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "energy": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
           }
         },
         "additionalProperties": false
@@ -182,6 +272,60 @@
         },
         "additionalProperties": false
       }
+    },
+    "checkpoint": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "options": {
+      "type": "object"
+    },
+    "history": {
+      "type": "array",
+      "maxItems": 144
+    },
+    "collapsed_at": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "zones": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object"
+      }
+    },
+    "zone_cooldowns": {
+      "type": "object",
+      "maxProperties": 128
+    },
+    "food_daily": {
+      "type": "object"
+    },
+    "shared_meals": {
+      "type": "array",
+      "maxItems": 128
+    },
+    "shared_meal_budget": {
+      "type": "object"
+    },
+    "cloud_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cloud_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "zone_templates": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object"
+      }
+    },
+    "offline_eligible": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false

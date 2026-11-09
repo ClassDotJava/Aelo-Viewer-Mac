@@ -4,18 +4,19 @@
 #include "v3math.h"
 namespace AeloFlycam {
 bool active();
-bool start(bool navigate=true);
+bool start(bool navigate=true, bool preserveAvatar=false);
 bool navigating();void setNavigation(bool enabled);
+bool controlsCamera();
 bool handlesKey(KEY key, MASK mask);
 bool beginWorldLook(S32 x, S32 y, MASK mask);
 bool mouseLooking();void setMouseLook(bool enabled);bool toggleMouseLook();
-void stop();
+void stop(bool resetView=true);
 void input(F32 forward,F32 left,F32 up,F32 yaw,F32 pitch);
 void look(F32 dx,F32 dy);
 void orbit(F32 yaw,F32 pitch,F32 zoom=0.f);
 LLSD capture();
 bool restore(const LLSD& state);
-F32 fieldOfView();
+F32 fieldOfView(F32 defaultFov, F32 nativeZoom);
 F32 focalDistance();
 void update(LLVector3& position,LLVector3& focus,LLVector3& up);
 }

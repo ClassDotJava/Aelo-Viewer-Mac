@@ -866,7 +866,7 @@ F32 LLAgentCamera::getAgentHUDTargetZoom()
 void LLAgentCamera::cameraOrbitAround(const F32 radians)
 {
     LLObjectSelectionHandle selection = LLSelectMgr::getInstance()->getSelection();
-    if (selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
+    if (!AeloPhoto::cameraMode() && selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
     {
         // do nothing for hud selection
     }
@@ -890,7 +890,7 @@ void LLAgentCamera::cameraOrbitAround(const F32 radians)
 void LLAgentCamera::cameraOrbitOver(const F32 angle)
 {
     LLObjectSelectionHandle selection = LLSelectMgr::getInstance()->getSelection();
-    if (selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
+    if (!AeloPhoto::cameraMode() && selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
     {
         // do nothing for hud selection
     }
@@ -1008,7 +1008,7 @@ void LLAgentCamera::cameraOrbitIn(const F32 meters)
 
         mCameraZoomFraction = (mTargetCameraDistance - meters) / camera_offset_dist;
 
-        if (!gSavedSettings.getBOOL("FreezeTime") && mCameraZoomFraction < MIN_ZOOM_FRACTION && meters > 0.f)
+        if (!AeloPhoto::cameraMode() && !gSavedSettings.getBOOL("FreezeTime") && mCameraZoomFraction < MIN_ZOOM_FRACTION && meters > 0.f)
         {
             // No need to animate, camera is already there.
             changeCameraToMouselook(false);
@@ -1545,7 +1545,8 @@ void LLAgentCamera::updateCamera()
         return;
 
     // Change FOV
-    LLViewerCamera::getInstance()->setView(AeloFlycam::active()?AeloFlycam::fieldOfView():LLViewerCamera::getInstance()->getDefaultFOV() / (1.f + mCameraCurrentFOVZoomFactor));
+    LLViewerCamera::instance().setView(AeloFlycam::fieldOfView(
+        LLViewerCamera::instance().getDefaultFOV(), 1.f + mCameraCurrentFOVZoomFactor));
 
     // follow camera when in customize mode
     if (cameraCustomizeAvatar())
@@ -2132,7 +2133,7 @@ void LLAgentCamera::handleScrollWheel(S32 clicks)
         if (!mFollowCam.getPositionLocked()) // not if the followCam position is locked in place
         {
             mFollowCam.zoom(clicks);
-            if (mFollowCam.isZoomedToMinimumDistance())
+            if (!AeloPhoto::cameraMode() && mFollowCam.isZoomedToMinimumDistance())
             {
                 changeCameraToMouselook(false);
             }
@@ -2149,7 +2150,7 @@ void LLAgentCamera::handleScrollWheel(S32 clicks)
             return;
         }
 
-        if (selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
+        if (!AeloPhoto::cameraMode() && selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
         {
             F32 zoom_factor = (F32)pow(0.8, -clicks);
             cameraZoomIn(zoom_factor);
@@ -2358,7 +2359,7 @@ void LLAgentCamera::changeCameraToFollow(bool animate)
 //-----------------------------------------------------------------------------
 // changeCameraToThirdPerson()
 //-----------------------------------------------------------------------------
-void LLAgentCamera::changeCameraToThirdPerson(bool animate)
+void LLAgentCamera::changeCameraToThirdPerson(bool animate, bool levelAvatar)
 {
     if (LLViewerJoystick::getInstance()->getOverrideCamera())
     {
@@ -2405,8 +2406,8 @@ void LLAgentCamera::changeCameraToThirdPerson(bool animate)
         gAgent.clearControlFlags(AGENT_CONTROL_MOUSELOOK);
     }
 
-    // Remove any pitch from the avatar
-    if (!isAgentAvatarValid() || !gAgentAvatarp->getParent())
+    // Normal camera transitions level the avatar. Studio transitions leave it alone.
+    if (levelAvatar && (!isAgentAvatarValid() || !gAgentAvatarp->getParent()))
     {
         at_axis = gAgent.getFrameAgent().getAtAxis();
         at_axis.mV[VZ] = 0.f;
@@ -2578,6 +2579,14 @@ void LLAgentCamera::setFocusObject(LLViewerObject* object)
 //-----------------------------------------------------------------------------
 // setFocusGlobal()
 //-----------------------------------------------------------------------------
+void LLAgentCamera::setPhotoFocus(const LLPickInfo& pick)
+{
+    // Start the native Alt-click transition from the last rendered flycam frame.
+    mCameraVirtualPositionAgent = getCameraPositionAgent();
+    mFocusGlobal = gAgent.getPosGlobalFromAgent(LLViewerCamera::instance().getPointOfInterest());
+    setFocusGlobal(pick);
+}
+
 void LLAgentCamera::setFocusGlobal(const LLPickInfo& pick)
 {
     LLViewerObject* objectp = gObjectList.findObject(pick.mObjectID);
@@ -2685,6 +2694,129 @@ void LLAgentCamera::setFocusGlobal(const LLVector3d& focus, const LLUUID &object
 //-----------------------------------------------------------------------------
 // setCameraPosAndFocusGlobal()
 //-----------------------------------------------------------------------------
+LLAgentCamera::PhotoView LLAgentCamera::capturePhotoView() const
+{
+    const auto& camera = LLViewerCamera::instance();
+    PhotoView view;
+    view.position = getCameraPositionGlobal();
+    view.viewFocus = gAgent.getPosGlobalFromAgent(camera.getPointOfInterest());
+    view.up = camera.getUpAxis();
+    view.avatarPosition = gAgent.getPositionGlobal();
+    view.avatarForward = gAgent.getFrameAgent().getAtAxis();
+    view.focus = mFocusGlobal;
+    view.focusTarget = mFocusTargetGlobal;
+    view.focusOffset = mCameraFocusOffset;
+    view.focusOffsetTarget = mCameraFocusOffsetTarget;
+    view.pan = mPanFocusDiff;
+    view.lag = mCameraLag;
+    if (mFocusObject.notNull())
+    {
+        view.focusObject = mFocusObject->getID();
+        view.focusObjectPosition = gAgent.getPosGlobalFromAgent(mFocusObject->getRenderPosition());
+        view.focusObjectRotation = mFocusObject->getRenderRotation();
+    }
+    view.focusObjectOffset = mFocusObjectOffset;
+    view.trackingTarget = mAurexaTrackID;
+    view.trackingBone = mAurexaTrackBone;
+    view.trackingStatus = mAurexaTrackStatus;
+    view.mode = mCameraMode;
+    view.zoom = mCameraZoomFraction;
+    view.distance = mCurrentCameraDistance;
+    view.targetDistance = mTargetCameraDistance;
+    view.fov = camera.getView();
+    view.currentFovZoom = mCameraCurrentFOVZoomFactor;
+    view.targetFovZoom = mCameraFOVZoomFactor;
+    view.roll = mAurexaRollDegrees;
+    view.focusOnAvatar = mFocusOnAvatar;
+    view.allowFollow = mAllowChangeToFollow;
+    view.trackFocus = mTrackFocusObject;
+    view.animating = mCameraAnimating;
+    return view;
+}
+
+bool LLAgentCamera::restorePhotoView(const PhotoView& view)
+{
+    if (!gAgent.getRegion() || !gViewerWindow || !isAgentAvatarValid() ||
+        LLViewerJoystick::instance().getOverrideCamera() ||
+        !view.position.isFinite() || !view.viewFocus.isFinite() ||
+        !std::isfinite(view.fov) || view.fov <= 0.f)
+    {
+        return false;
+    }
+
+    LLViewerObject* focusObject = gObjectList.findObject(view.focusObject);
+    if (focusObject && focusObject->isDead()) focusObject = nullptr;
+    const bool avatarMoved = (view.avatarPosition - gAgent.getPositionGlobal()).lengthSquared() > .0001 ||
+        (view.avatarForward - gAgent.getFrameAgent().getAtAxis()).lengthSquared() > .0001f;
+    const bool focusMoved = view.focusObject.notNull() && (!focusObject ||
+        (view.trackFocus && ((view.focusObjectPosition -
+        gAgent.getPosGlobalFromAgent(focusObject->getRenderPosition())).lengthSquared() > .0001 ||
+        view.focusObjectRotation != focusObject->getRenderRotation())));
+    const bool followUnavailable = view.mode == CAMERA_MODE_FOLLOW &&
+        !LLFollowCamMgr::getInstance()->getActiveFollowCamParams();
+    const bool fixedView = view.animating || focusMoved || followUnavailable ||
+        (avatarMoved && (view.focusOnAvatar || view.mode != CAMERA_MODE_THIRD_PERSON));
+    const ECameraMode mode = fixedView ? CAMERA_MODE_THIRD_PERSON : view.mode;
+
+    if (mode != mCameraMode)
+    {
+        if (mode == CAMERA_MODE_MOUSELOOK) changeCameraToMouselook(false);
+        else if (mode == CAMERA_MODE_FOLLOW) changeCameraToFollow(false);
+        else changeCameraToThirdPerson(false, false);
+    }
+    if (mCameraMode != mode) return false;
+
+    clearGeneralKeys();
+    stopCameraAnimation();
+    mCameraZoomFraction = view.zoom;
+    mCurrentCameraDistance = view.distance;
+    mTargetCameraDistance = view.targetDistance;
+    mCameraLag = view.lag;
+    mFocusOnAvatar = !fixedView && view.focusOnAvatar;
+    mAllowChangeToFollow = !fixedView && view.allowFollow;
+    mTrackFocusObject = !fixedView && view.trackFocus;
+    mFocusObject = fixedView ? nullptr : focusObject;
+    mFocusObjectOffset = fixedView ? LLVector3::zero : view.focusObjectOffset;
+    mFocusGlobal = fixedView ? view.viewFocus : view.focus;
+    mFocusTargetGlobal = fixedView ? view.viewFocus : view.focusTarget;
+    mCameraFocusOffset = view.focusOffset;
+    mCameraFocusOffsetTarget = view.focusOffsetTarget;
+    mPanFocusDiff = fixedView ? LLVector3d::zero : view.pan;
+    mCameraCurrentFOVZoomFactor = view.currentFovZoom;
+    mCameraFOVZoomFactor = view.targetFovZoom;
+    mAurexaRollDegrees = view.roll;
+    mAurexaTrackID = fixedView ? LLUUID::null : view.trackingTarget;
+    mAurexaTrackBone = fixedView ? std::string() : view.trackingBone;
+    mAurexaTrackStatus = mAurexaTrackID.notNull() ? view.trackingStatus : "Tracking off.";
+    for (S32 axis = 0; axis < 3; ++axis)
+    {
+        mAurexaTrackSpring[axis].reset(mFocusTargetGlobal.mdV[axis] - mPanFocusDiff.mdV[axis]);
+    }
+
+    LLVector3d position = view.position;
+    bool constrained = false;
+    constrainCameraPositionGlobal(position, constrained);
+    if (fixedView)
+    {
+        // The regular native camera can hold a world point after the avatar moves.
+        // Its focus offset is measured before native FOV compensation.
+        mCameraCurrentFOVZoomFactor = view.currentFovZoom;
+        mCameraFOVZoomFactor = view.currentFovZoom;
+        mCameraFocusOffset = (position - view.viewFocus) / (1.0 + mCameraFOVZoomFactor);
+        mCameraFocusOffsetTarget = mCameraFocusOffset;
+    }
+    mCameraUpVector = view.up;
+    setCameraSmoothingLastPositionGlobal(position);
+    mCameraSmoothingLastPositionAgent = position - gAgent.getPositionGlobal();
+    mCameraSmoothingStop = true;
+    mAurexaMotionValid = false;
+    auto& camera = LLViewerCamera::instance();
+    camera.updateCameraLocation(gAgent.getPosAgentFromGlobal(position), view.up,
+                                gAgent.getPosAgentFromGlobal(view.viewFocus));
+    camera.setView(view.fov);
+    return true;
+}
+
 void LLAgentCamera::setCameraPosAndFocusGlobal(const LLVector3d& camera_pos, const LLVector3d& focus, const LLUUID &object_id)
 {
     const auto* target=gObjectList.findObject(object_id);

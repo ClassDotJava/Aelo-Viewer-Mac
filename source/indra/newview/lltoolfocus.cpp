@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
 #include "llaurexavisibility.h"
+#include "rpposer.h"
 
 // File includes
 #include "lltoolfocus.h"
@@ -63,6 +64,11 @@ bool gCameraBtnOrbit = false;
 bool gCameraBtnPan = false;
 
 const S32 SLOP_RANGE = 4;
+
+namespace
+{
+bool localStudioGesture = false;
+}
 
 //
 // Camera - shared functionality
@@ -119,8 +125,8 @@ bool LLToolCamera::handleMouseDown(S32 x, S32 y, MASK mask)
     // Ensure a mouseup
     setMouseCapture(true);
 
-    // call the base class to propogate info to sim
-    LLTool::handleMouseDown(x, y, mask);
+    localStudioGesture = (mask & MASK_ALT) && (AeloPhoto::cameraMode() || RPPoser::protectsScene());
+    if (!localStudioGesture) LLTool::handleMouseDown(x, y, mask);
 
     mAccumX = 0;
     mAccumY = 0;
@@ -143,7 +149,12 @@ bool LLToolCamera::handleMouseDown(S32 x, S32 y, MASK mask)
 
     gViewerWindow->hideCursor();
 
-    gViewerWindow->pickAsync(x, y, mask, pickCallback, /*bool pick_transparent*/ false, /*bool pick_rigged*/ (AeloPhoto::cameraMode()||AurexaVisibility::active()||gSavedSettings.getBOOL("AurexaRoleplayActive")), /*bool pick_unselectable*/ true);
+    // Photo Studio uses the native world pick with a self-mesh fallback.
+    // Other workspaces retain their existing rigged picking.
+    const bool pick_rigged = !AeloPhoto::cameraMode() &&
+        (localStudioGesture || AurexaVisibility::active() || gSavedSettings.getBOOL("AurexaRoleplayActive"));
+    gViewerWindow->pickAsync(x, y, mask, pickCallback, false,
+        pick_rigged, true);
 
     return true;
 }
@@ -215,21 +226,12 @@ void LLToolCamera::pickCallback(const LLPickInfo& pick_info)
     else if (pick_info.mKeyMask & MASK_ALT ||
             (LLToolMgr::getInstance()->getCurrentTool()->getName() == "Camera"))
     {
-        LLViewerObject* hit_obj = pick_info.getObject();
-        if (hit_obj)
+        if (!hit_obj || !hit_obj->isHUDAttachment())
         {
-            // ...clicked on a world object, so focus at its position
-            if (!hit_obj->isHUDAttachment())
-            {
-                gAgentCamera.setFocusOnAvatar(false, ANIMATE);
-                gAgentCamera.setFocusGlobal(pick_info);
-            }
-        }
-        else if (!pick_info.mPosGlobal.isExactlyZero())
-        {
-            // Hit the ground
+            const bool handoff=localStudioGesture && AeloPhoto::takeNativeCamera();
             gAgentCamera.setFocusOnAvatar(false, ANIMATE);
-            gAgentCamera.setFocusGlobal(pick_info);
+            if (handoff) gAgentCamera.setPhotoFocus(pick_info);
+            else gAgentCamera.setFocusGlobal(pick_info);
         }
 
         bool zoom_tool = gCameraBtnZoom && (LLToolMgr::getInstance()->getBaseTool() == LLToolCamera::getInstance());
@@ -268,7 +270,9 @@ void LLToolCamera::releaseMouse()
     // Need to tell the sim that the mouse button is up, since this
     // tool is no longer working and cursor is visible (despite actual
     // mouse button status).
-    LLTool::handleMouseUp(mMouseUpX, mMouseUpY, mMouseUpMask);
+    if (localStudioGesture) mClickPickPending = false;
+    else LLTool::handleMouseUp(mMouseUpX, mMouseUpY, mMouseUpMask);
+    localStudioGesture = false;
 
     gViewerWindow->showCursor();
 
@@ -339,6 +343,10 @@ bool LLToolCamera::handleMouseUp(S32 x, S32 y, MASK mask)
 
 bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
 {
+    const bool photoAlt=localStudioGesture && AeloPhoto::cameraMode();
+    if (localStudioGesture && !photoAlt) mask |= MASK_ALT;
+    const bool orbitButton=!photoAlt && gCameraBtnOrbit;
+    const bool panButton=!photoAlt && gCameraBtnPan;
     S32 dx = gViewerWindow->getCurrentMouseDX();
     S32 dy = gViewerWindow->getCurrentMouseDY();
 
@@ -368,7 +376,7 @@ bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
             return true;
         }
 
-        if (gCameraBtnOrbit ||
+        if (orbitButton ||
             mask == MASK_ORBIT ||
             mask == (MASK_ALT | MASK_ORBIT))
         {
@@ -391,7 +399,7 @@ bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
             }
             LL_DEBUGS("UserInput") << "hover handled by LLToolFocus [active]" << LL_ENDL;
         }
-        else if (   gCameraBtnPan ||
+        else if (   panButton ||
                     mask == MASK_PAN ||
                     mask == (MASK_PAN | MASK_ALT) )
         {
@@ -419,7 +427,7 @@ bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
             }
             LL_DEBUGS("UserInput") << "hover handled by LLToolPan" << LL_ENDL;
         }
-        else if (gCameraBtnZoom)
+        else if (photoAlt || gCameraBtnZoom)
         {
             // Zoom tool
             if (hasMouseCapture())
@@ -453,13 +461,13 @@ bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
         }
     }
 
-    if (gCameraBtnOrbit ||
+    if (orbitButton ||
         mask == MASK_ORBIT ||
         mask == (MASK_ALT | MASK_ORBIT))
     {
         gViewerWindow->setCursor(UI_CURSOR_TOOLCAMERA);
     }
-    else if (   gCameraBtnPan ||
+    else if (   panButton ||
                 mask == MASK_PAN ||
                 mask == (MASK_PAN | MASK_ALT) )
     {

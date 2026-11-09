@@ -13,7 +13,7 @@ void RPWatchNames::cancel()
     mConnections.clear();
 }
 
-void RPWatchNames::request(const std::vector<LLUUID>& ids, Reply reply)
+void RPWatchNames::request(const std::vector<LLUUID>& ids, Reply reply, bool portraits)
 {
     mConnections.erase(std::remove_if(mConnections.begin(), mConnections.end(),
         [](const auto& c) { return !c.connected(); }), mConnections.end());
@@ -21,14 +21,14 @@ void RPWatchNames::request(const std::vector<LLUUID>& ids, Reply reply)
     for (const auto& id : ids)
     {
         mConnections.push_back(LLAvatarNameCache::get(id,
-            [reply](const LLUUID& avatar, const LLAvatarName& name) {
+            [reply, portraits](const LLUUID& avatar, const LLAvatarName& name) {
                 LLSD row;
                 row["avatar"] = avatar.asString();
                 row["display"] = name.getDisplayName(true).substr(0, 256);
                 row["username"] = name.getAccountName().substr(0, 256);
                 // Use an already-cached native icon only. No third-party image URL,
                 // private texture credentials or synchronous readback is exposed.
-                const auto* icon = LLAvatarIconIDCache::instance().get(avatar);
+                const auto* icon = portraits ? LLAvatarIconIDCache::instance().get(avatar) : nullptr;
                 if (icon && icon->notNull())
                 {
                     std::vector<LLViewerTexture*> textures;

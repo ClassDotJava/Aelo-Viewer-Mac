@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include "llaurexaglass.h"
 #include "llaurexashop.h"
+#include "rpsocial.h"
 #include "llaurexachatstyle.h"
 #include "llaurexaconversation.h"
 
@@ -340,11 +341,16 @@ void LLHUDNameTag::renderText()
         surface->draw3D(render_position,x_pixel_vec,y_pixel_vec,
             rect(layout.speech_width,layout.speech_bottom+speech_lift,layout.speech_height),bubble);
     }
+    auto name_line_height=[this](const LLHUDTextSegment& segment) {
+        const F32 height=F32(segment.mFont->getLineHeight());
+        return segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None
+            ? llmax(height,F32(mAccountBadgePixels)) : height;
+    };
     F32 text_height=0.f;
-    for(const auto& segment:mLabelSegments)text_height+=segment.mFont->getLineHeight()+LINE_PADDING;
+    for(const auto& segment:mLabelSegments)text_height+=name_line_height(segment)+LINE_PADDING;
     if(mTextAlignment!=ALIGN_TEXT_LEFT) {
         const S32 lines=getMaxLines();const S32 begin=lines<0?0:llmax(0,S32(mTextSegments.size())-lines);
-        for(S32 i=begin;i<S32(mTextSegments.size());++i)text_height+=mTextSegments[i].mFont->getLineHeight()+LINE_PADDING;
+        for(S32 i=begin;i<S32(mTextSegments.size());++i)text_height+=name_line_height(mTextSegments[i])+LINE_PADDING;
     }
     if(text_height>0.f)text_height-=LINE_PADDING;
     F32 name_y=base+(layout.name_height+text_height)*.5f;
@@ -352,8 +358,13 @@ void LLHUDNameTag::renderText()
     auto draw_line=[&](LLHUDTextSegment& segment,bool speech,bool label=false) {
         const LLFontGL* font=segment.mFont;
         F32& y=speech ? speech_y : name_y;
-        y-=font->getLineHeight();
-        const F32 x=speech ? -layout.speech_width*.5f+14.f : -segment.getWidth(font)*.5f+(portrait_name?26.f:0.f);
+        const F32 font_height=F32(font->getLineHeight());
+        const F32 row_height=speech?font_height:name_line_height(segment);
+        y-=row_height;
+        const F32 text_y=y+(row_height-font_height)*.5f;
+        const bool marked=!speech && segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None;
+        const F32 line_width=segment.getWidth(font)+(marked?F32(mAccountBadgePixels+RPSocial::BADGE_GAP):0.f);
+        const F32 x=speech ? -layout.speech_width*.5f+14.f : -line_width*.5f+(portrait_name?26.f:0.f);
         LLColor4 ink=(AurexaGlass::lightSurface() || AurexaGlass::kitty()) ? AurexaGlass::ink(segment.mColor) : AurexaChat::floatingInk(segment.mColor);
         if(!speech && decorated_name)ink=LLColor4(1.f,.97f,1.f,ink.mV[VALPHA]);
         if(!speech && mSourceObject && mSourceObject->isAvatar())AurexaShop::nameEffect(mSourceObject->getID(),ink,!decorated_name && AurexaGlass::lightSurface());
@@ -372,12 +383,23 @@ void LLHUDNameTag::renderText()
                     if(end==hex.c_str()+7)ink=LLColor4(F32((rgb>>16)&255)/255.f,F32((rgb>>8)&255)/255.f,F32(rgb&255)/255.f,ink.mV[VALPHA]);
                 }
                 const F32 glow=llclamp(F32(style["glow"].asReal()),0.f,.5f);
-                if(glow>0.f)for(S32 dx:{-1,1})hud_render_text(segment.getText(),render_position,*font,segment.mStyle,LLFontGL::DROP_SHADOW_SOFT,x+F32(dx),y,ink%(glow*.5f),false);
+                if(glow>0.f)for(S32 dx:{-1,1})hud_render_text(segment.getText(),render_position,*font,segment.mStyle,LLFontGL::DROP_SHADOW_SOFT,x+F32(dx),text_y,ink%(glow*.5f),false);
             }
-            if(text==AurexaShop::musicLabel(avatar) && !text.empty())AurexaShop::drawMusicIcon(render_position,x_pixel_vec,y_pixel_vec,x+8.f,y+font->getLineHeight()*.5f,ink.mV[VALPHA]);
+            if(text==AurexaShop::musicLabel(avatar) && !text.empty())AurexaShop::drawMusicIcon(render_position,x_pixel_vec,y_pixel_vec,x+8.f,text_y+font_height*.5f,ink.mV[VALPHA]);
         }
         hud_render_text(segment.getText(),render_position,*font,segment.mStyle,
-                        textShadow,x,y,ink,false);
+                        textShadow,x,text_y,ink,false);
+        if (marked)
+        {
+            if (auto image=RPSocial::badgeImage(mAccountBadge))
+            {
+                const S32 left=ll_round(x+segment.getWidth(font))+RPSocial::BADGE_GAP;
+                const S32 bottom=ll_round(y+(row_height-F32(mAccountBadgePixels))*.5f);
+                image->draw3D(render_position,x_pixel_vec,y_pixel_vec,
+                    LLRect(left,bottom+mAccountBadgePixels,left+mAccountBadgePixels,bottom),
+                    LLColor4::white % fade);
+            }
+        }
         y-=LINE_PADDING;
     };
     for (auto& segment:mLabelSegments) draw_line(segment,false,true);
@@ -518,6 +540,12 @@ void LLHUDNameTag::addLabel(const std::string& label_utf8, F32 max_pixels,
             ++iter;
         }
     }
+}
+
+void LLHUDNameTag::markLastAccountName(bool label)
+{
+    auto& lines = label ? mLabelSegments : mTextSegments;
+    if (!lines.empty()) lines.back().mAccountName = true;
 }
 
 void LLHUDNameTag::setZCompare(const bool zcompare)
@@ -681,6 +709,8 @@ void LLHUDNameTag::updateSize()
 {
     const bool speech = mTextAlignment == ALIGN_TEXT_LEFT;
     F32 name_width=0.f, name_height=0.f, speech_width=0.f, speech_height=0.f;
+    F32 account_width=0.f;
+    F32 account_height=0.f;
     const S32 max_lines = getMaxLines();
     const S32 start = max_lines<0 ? 0 : llmax(0,S32(mTextSegments.size())-max_lines);
     for (S32 i=start;i<S32(mTextSegments.size());++i)
@@ -695,13 +725,34 @@ void LLHUDNameTag::updateSize()
         else
         {
             name_width=llmax(name_width,width);
+            if (segment.mAccountName)
+            {
+                account_width=width;
+                account_height=F32(segment.mFont->getLineHeight());
+            }
             name_height+=segment.mFont->getLineHeight()+LINE_PADDING;
         }
     }
     for (auto& segment:mLabelSegments)
     {
-        name_width=llmax(name_width,llmin(segment.getWidth(segment.mFont),NAMETAG_MAX_WIDTH));
+        const F32 width=llmin(segment.getWidth(segment.mFont),NAMETAG_MAX_WIDTH);
+        name_width=llmax(name_width,width);
+        if (segment.mAccountName)
+        {
+            account_width=width;
+            account_height=F32(segment.mFont->getLineHeight());
+        }
         name_height+=segment.mFont->getLineHeight()+LINE_PADDING;
+    }
+    const auto badge=account_width>0.f && mSourceObject && mSourceObject->isAvatar()
+        ? RPSocial::primaryBadge(mSourceObject->getID(),RPSocial::BadgePlacement::Nametag)
+        : RPSocial::BadgeAppearance{};
+    mAccountBadge=badge.mark;
+    mAccountBadgePixels=badge.pixels;
+    if (badge)
+    {
+        name_width=llmax(name_width,account_width+F32(badge.space()));
+        name_height+=llmax(0.f,F32(badge.pixels)-account_height);
     }
     if (name_height>0) name_height-=LINE_PADDING;
     if (speech_height>0) speech_height-=LINE_PADDING;

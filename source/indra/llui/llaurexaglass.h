@@ -10,7 +10,6 @@
 namespace AurexaGlass
 {
 inline std::string premiumStyle(){
- static LLUICachedControl<bool> roleplay("AurexaRoleplayActive",false);if(roleplay)return "roleplay_survival";
  static LLUICachedControl<std::string> value("AurexaActivePremiumTheme", "");const std::string key=value;
  for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil"}) { if(key==name)return key; }
  return "";

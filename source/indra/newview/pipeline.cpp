@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaurexarp.h"
 #include "llaeloflycam.h"
 #include "llaurexagem.h"
 #include "llaurexacameramotion.h"
@@ -7313,6 +7314,9 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         static LLCachedControl<F32> aurexa_tonemix(gSavedSettings, "AurexaGraphicsToneMix", .95f);
         static LLStaticHashedString aurexa_grade("aurexa_grade");
         const bool cutout_grade=AeloPhoto::gradingCutout();
+        static LLStaticHashedString rp_saturation("aurexa_rp_desaturation");
+        shader->uniform1f(rp_saturation,!gSnapshotNoPost&&!AeloPhoto::cameraMode()&&!sReflectionRender&&!sShadowRender
+            ? AurexaRP::sanityDesaturation():0.f);
         shader->uniform1i(LLStaticHashedString("aurexa_cutout"),cutout_grade?1:0);
         shader->uniform1i(LLStaticHashedString("aurexa_black_background"),
             AeloPhoto::isolatingSubjects()&&!cutout_grade&&!sReflectionRender&&!sShadowRender?1:0);

@@ -7,12 +7,25 @@
 #include "llaurexarpobjects.h"
 #include "llaurexarpfood.h"
 #include "llaurexarpwardrobe.h"
+#include "llaurexathemepalette.h"
+#include "lltabcontainer.h"
+#include "llselectmgr.h"
+#include "llviewermenufile.h"
+#include "workqueue.h"
 #include "llviewercontrol.h"
 #include "llagent.h"
 #include "llagentcamera.h"
+#include "llinventorymodel.h"
+#include "llinventorypanel.h"
+#include "llfolderviewitem.h"
+#include "llpanel.h"
+#include "llstring.h"
+#include "llfolderviewmodelinventory.h"
+#include "llaelowatchtogether.h"
 #include "llviewerobjectlist.h"
 #include "llfloaterreg.h"
 #include "llbutton.h"
+#include "llfocusmgr.h"
 #include "llcheckboxctrl.h"
 #include "llcombobox.h"
 #include "lllineeditor.h"
@@ -26,6 +39,7 @@
 #include "llrender2dutils.h"
 #include "llsdutil.h"
 #include <cmath>
+#include <set>
 namespace {
 std::string selected(LLScrollListCtrl* list){auto* row=list->getFirstSelected();return row?row->getValue().asString():"";}
 LLSD* assignment(const std::string& id){auto& list=AurexaRP::data()["objects"];for(S32 i=0;i<list.size();++i)if(list[i]["id"].asString()==id)return &list[i];return nullptr;}
@@ -37,8 +51,189 @@ void LLFloaterAurexaRP::refreshObjects(){
 void LLFloaterAurexaRP::selectObject(){if(auto* e=assignment(selected(getChild<LLScrollListCtrl>("assigned")))){
  getChild<LLComboBox>("object_type")->setValue((*e)["type"]);getChild<LLLineEditor>("object_name")->setValue((*e)["name"]);getChild<LLSpinCtrl>("radius")->setValue((*e)["radius"]);getChild<LLSpinCtrl>("duration")->setValue((*e)["duration"]);getChild<LLComboBox>("object_mode")->setValue((*e)["mode"]);for(int i=0;i<4;++i)getChild<LLSpinCtrl>("effect_"+std::to_string(i))->setValue((*e)["effects"][i]);
 }}
-void LLFloaterAurexaRP::refreshFood(){auto* list=getChild<LLScrollListCtrl>("food_rules");const auto keep=selected(list);list->deleteAllItems();const auto rows=AurexaRP::data()["food"];for(S32 i=0;i<rows.size();++i){LLSD row;row["value"]=i;for(int c=0;c<3;++c){static const char* names[]={"keyword","food","cooldown"};row["columns"][c]["column"]=names[c];row["columns"][c]["value"]=rows[i][names[c]];}list->addElement(row);}list->selectByValue(keep);}
-void LLFloaterAurexaRP::selectFood(){auto* row=getChild<LLScrollListCtrl>("food_rules")->getFirstSelected();if(!row)return;const S32 index=row->getValue().asInteger();const LLSD data=AurexaRP::data()["food"][index];getChild<LLLineEditor>("food_keyword")->setValue(data["keyword"]);getChild<LLLineEditor>("food_item")->setValue(data["item"]);getChild<LLLineEditor>("food_animation")->setValue(data["animation"]);getChild<LLCheckBoxCtrl>("food_drink")->setValue(data["drink"]);for(const auto& pair:std::vector<std::pair<std::string,std::string>>{{"food_value","food"},{"food_health","health"},{"food_sanity","sanity"},{"food_cooldown","cooldown"}})getChild<LLSpinCtrl>(pair.first)->setValue(data[pair.second]);}
+namespace {
+constexpr std::array<std::pair<const char*,const char*>,8> foodFields{{
+    {"food_value","food"},{"food_health","health"},{"food_sanity","sanity"},{"food_cooldown","cooldown"},
+    {"food_secondary","secondary"},{"food_energy","energy"},{"food_hygiene","hygiene"},{"food_daily_cap","daily_cap"}}};
+}
+
+void LLFloaterAurexaRP::refreshFood()
+{
+    auto* list=getChild<LLScrollListCtrl>("food_rules");
+    list->deleteAllItems();
+    const auto& foods=AurexaRP::savedData()["food"];
+    auto search=getChild<LLLineEditor>("food_search")->getText();
+    LLStringUtil::toLower(search);
+    const auto category=getChild<LLComboBox>("filter_category")->getValue().asString();
+    const auto sort=getChild<LLComboBox>("food_sort")->getValue().asString();
+    const bool favorites=getChild<LLCheckBoxCtrl>("food_favorites")->getValue().asBoolean();
+    struct Entry{int index;std::string name,category;double amount,cooldown,used;};
+    std::vector<Entry> rows;
+    for(int i=0;i<foods.size();++i)
+    {
+        const auto& recipe=foods[i];
+        if(favorites&&!recipe["favorite"].asBoolean()) continue;
+        const auto type=AurexaRPFood::category(recipe);
+        if(category!="all"&&!category.empty()&&category!=type) continue;
+        auto name=recipe["name"].asString();
+        if(name.empty()) name=recipe["keyword"].asString();
+        auto folded=name+" "+recipe["keyword"].asString();
+        LLStringUtil::toLower(folded);
+        if(folded.find(search)==std::string::npos) continue;
+        const auto used=AurexaRP::savedData()["food_cooldowns"][AurexaRPFood::canonical(recipe)].asReal();
+        rows.push_back({i,name,type,recipe["food"].asReal(),recipe["cooldown"].asReal(),used});
+    }
+    std::stable_sort(rows.begin(),rows.end(),[&sort](const Entry& a,const Entry& b){
+        if(sort=="recent"&&a.used!=b.used) return a.used>b.used;
+        if(sort=="value"&&a.amount!=b.amount) return a.amount>b.amount;
+        return a.name<b.name;
+    });
+    mFoodResults.clear();
+    for(const auto& row:rows) mFoodResults.push_back(row.index);
+    const int pageSize=mFoodGrid?9:35;
+    mFoodPage=llclamp(mFoodPage,0,std::max(0,(int(rows.size())-1)/pageSize));
+    const int end=std::min(int(rows.size()),(mFoodPage+1)*pageSize);
+    for(int i=mFoodPage*pageSize;i<end;++i)
+    {
+        const auto& entry=rows[i];
+        const auto& recipe=foods[entry.index];
+        LLSD row;
+        row["value"]=entry.index;
+        const std::array<std::pair<const char*,std::string>,5> columns{{
+            {"keyword",(recipe["favorite"].asBoolean()?"★  ":"")+entry.name},
+            {"category",entry.category},
+            {"food",llformat("%.0f",entry.amount)},
+            {"cooldown",llformat("%.0fs",entry.cooldown)},
+            {"owned",gInventory.getItem(LLUUID(recipe["item"].asString()))?"Owned":"Unknown"}}};
+        for(int i=0;i<int(columns.size());++i)
+        {
+            row["columns"][i]["column"]=columns[i].first;
+            row["columns"][i]["value"]=columns[i].second;
+        }
+        list->addElement(row);
+    }
+    if(mFoodSelection>=0) list->selectByValue(mFoodSelection);
+    renderFoodCards();
+}
+
+namespace {
+bool insideChild(LLView* parent,LLView* child,S32 x,S32 y)
+{
+    if(!child||!child->isInVisibleChain()) return false;
+    S32 localX=0,localY=0;
+    return parent->localPointToOtherView(x,y,&localX,&localY,child)&&child->pointInView(localX,localY);
+}
+}
+
+bool LLFloaterAurexaRP::handleMouseDown(S32 x,S32 y,MASK mask)
+{
+    if(mask==MASK_NONE&&mFoodGrid&&AurexaRP::active())
+        for(int cell=0;cell<9;++cell)
+        {
+            const int slot=mFoodPage*9+cell;
+            if(slot>=int(mFoodResults.size())||!insideChild(this,findChildView("recipe_card_"+std::to_string(cell)),x,y)) continue;
+            mDraggedRecipe=mFoodResults[slot];
+            mDragAvatar=gAgent.getID();
+            setFocus(true);
+            gFocusMgr.setMouseCapture(this);
+            return true;
+        }
+    return LLFloater::handleMouseDown(x,y,mask);
+}
+
+bool LLFloaterAurexaRP::handleHover(S32 x,S32 y,MASK mask)
+{
+    if(mDraggedRecipe<0) return LLFloater::handleHover(x,y,mask);
+    auto* target=getChild<LLButton>("serving_drop");
+    const bool over=insideChild(this,target,x,y);
+    if(over!=mOverServing)
+    {
+        mOverServing=over;
+        target->setToggleState(over);
+        target->setLabel(std::string(over?"Release to place serving spot":"Drop recipe to place a spot"));
+    }
+    return true;
+}
+
+bool LLFloaterAurexaRP::handleMouseUp(S32 x,S32 y,MASK mask)
+{
+    if(mDraggedRecipe<0) return LLFloater::handleMouseUp(x,y,mask);
+    const auto index=mDraggedRecipe;
+    const auto avatar=mDragAvatar;
+    gFocusMgr.setMouseCapture(nullptr);
+    if(avatar!=gAgent.getID()||!AurexaRP::active()) return true;
+    const auto& foods=AurexaRP::savedData()["food"];
+    if(index>=foods.size()) return true;
+    const auto& recipe=foods[index];
+    if(insideChild(this,findChildView("serving_drop"),x,y))
+    {
+        const auto name=recipe["name"].asString().empty()?recipe["keyword"].asString():recipe["name"].asString();
+        const auto key=AurexaRPFood::canonical(recipe);
+        AurexaRP::setStatus(AurexaRPZones::setServingSpot(name,key,LLUUID::null)?
+            "Serving spot placed at your avatar.":"Stand inside a Kitchen zone before placing a spot.");
+    }
+    else
+    {
+        mFoodSelection=index;
+        getChild<LLScrollListCtrl>("food_rules")->selectByValue(index);
+        selectFood();
+        renderFoodCards();
+    }
+    return true;
+}
+
+void LLFloaterAurexaRP::onMouseCaptureLost()
+{
+    mDraggedRecipe=-1;
+    mDragAvatar.setNull();
+    mOverServing=false;
+    auto* target=getChild<LLButton>("serving_drop");
+    target->setToggleState(false);
+    target->setLabel(std::string("Drop recipe to place a spot"));
+    LLFloater::onMouseCaptureLost();
+}
+
+void LLFloaterAurexaRP::renderFoodCards()
+{
+    getChild<LLPanel>("recipe_grid")->setVisible(mFoodGrid);
+    getChild<LLScrollListCtrl>("food_rules")->setVisible(!mFoodGrid);
+    getChild<LLButton>("food_view")->setLabel(std::string(mFoodGrid?"List":"Cards"));
+    const auto& foods=AurexaRP::savedData()["food"];
+    for(int cell=0;cell<9;++cell)
+    {
+        auto* button=getChild<LLButton>("recipe_card_"+std::to_string(cell));
+        const int slot=mFoodPage*9+cell;
+        const bool present=mFoodGrid&&slot<int(mFoodResults.size());
+        button->setVisible(present);
+        if(!present) continue;
+        const auto& row=foods[mFoodResults[slot]];
+        const auto name=row["name"].asString().empty()?row["keyword"].asString():row["name"].asString();
+        button->setLabel(utf8str_truncate(name,24));
+        button->setImageOverlay(std::string(row["drink"].asBoolean()?"AurexaRPHygiene":"AurexaRPFood"),LLFontGL::LEFT);
+        button->setToggleState(mFoodSelection==mFoodResults[slot]);
+        button->setToolTip(llformat("%s  ·  +%.0f %s  ·  %.0fs cooldown",name.c_str(),row["food"].asReal(),
+            row["drink"].asBoolean()?"Drink":"Food",row["cooldown"].asReal()));
+    }
+    const int pageSize=mFoodGrid?9:35;
+    getChild<LLTextBox>("food_pages")->setText(llformat("%d / %d",mFoodPage+1,std::max(1,(int(mFoodResults.size())+pageSize-1)/pageSize)));
+    getChild<LLButton>("food_prev")->setEnabled(mFoodPage>0);
+    getChild<LLButton>("food_next")->setEnabled((mFoodPage+1)*pageSize<int(mFoodResults.size()));
+}
+
+void LLFloaterAurexaRP::selectFood()
+{
+    auto* row=getChild<LLScrollListCtrl>("food_rules")->getFirstSelected();
+    if(row) mFoodSelection=row->getValue().asInteger();
+    if(mFoodSelection<0) return;
+    const auto recipe=AurexaRPFood::clean(AurexaRP::savedData()["food"][mFoodSelection]);
+    if(recipe.isUndefined()) return;
+    for(const auto* field:{"keyword","item","animation","name"})
+        getChild<LLLineEditor>("food_"+std::string(field))->setValue(recipe[field]);
+    getChild<LLCheckBoxCtrl>("food_drink")->setValue(recipe["drink"]);
+    getChild<LLCheckBoxCtrl>("food_favorite")->setValue(recipe["favorite"]);
+    getChild<LLComboBox>("food_category")->setValue(recipe["category"]);
+    for(const auto& field:foodFields) getChild<LLSpinCtrl>(field.first)->setValue(recipe[field.second]);
+}
 bool LLFloaterAurexaRP::postBuild(){
  getChild<LLCheckBoxCtrl>("enabled")->setCommitCallback([](LLUICtrl* control,const LLSD&){AurexaRP::setEnabled(control->getValue().asBoolean());});
  getChild<LLButton>("toggle_hud")->setClickedCallback([](LLUICtrl*,const LLSD&){if(AurexaRP::active())LLFloaterReg::showInstance("aurexa_rp_hud");});
@@ -49,36 +244,713 @@ bool LLFloaterAurexaRP::postBuild(){
  getChild<LLButton>("remove")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaRPObjects::remove(selected(getChild<LLScrollListCtrl>("assigned")));refreshObjects();});
  getChild<LLButton>("save_object")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(auto* e=assignment(selected(getChild<LLScrollListCtrl>("assigned")))){
  const auto type=getChild<LLComboBox>("object_type")->getValue().asString();if(!AurexaRP::config()["objects"].has(type))return;(*e)["type"]=type;(*e)["name"]=getChild<LLLineEditor>("object_name")->getText().substr(0,80);(*e)["radius"]=std::clamp(getChild<LLSpinCtrl>("radius")->getValue().asReal(),.5,20.);(*e)["duration"]=std::clamp(getChild<LLSpinCtrl>("duration")->getValue().asReal(),1.,300.);(*e)["mode"]=getChild<LLComboBox>("object_mode")->getValue();(*e)["effects"]=AurexaRP::config()["objects"][type];if(type=="Other")for(int i=0;i<4;++i)(*e)["effects"][i]=std::clamp(getChild<LLSpinCtrl>("effect_"+std::to_string(i))->getValue().asReal(),-.25,.25);AurexaRP::save();refreshObjects();}});
- getChild<LLScrollListCtrl>("assigned")->setCommitCallback([this](LLUICtrl*,const LLSD&){selectObject();});getChild<LLScrollListCtrl>("food_rules")->setCommitCallback([this](LLUICtrl*,const LLSD&){selectFood();});
- getChild<LLButton>("consume")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaRPFood::consume(getChild<LLComboBox>("foods_worn")->getValue().asUUID(),true);});
- getChild<LLButton>("save_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto& list=AurexaRP::data()["food"];auto* selectedRow=getChild<LLScrollListCtrl>("food_rules")->getFirstSelected();const S32 index=selectedRow?selectedRow->getValue().asInteger():S32(list.size());if(index<0||index>list.size()||index>=128)return;const auto keyword=getChild<LLLineEditor>("food_keyword")->getText();const auto item=getChild<LLLineEditor>("food_item")->getText();const auto animation=getChild<LLLineEditor>("food_animation")->getText();if(keyword.empty()&&LLUUID(item).isNull()){AurexaRP::setStatus("Enter a food keyword or valid exact inventory UUID.");return;}LLSD entry;entry["keyword"]=keyword.substr(0,80);entry["item"]=LLUUID(item).notNull()?item:"";entry["animation"]=LLUUID(animation).notNull()?animation:"";entry["drink"]=getChild<LLCheckBoxCtrl>("food_drink")->getValue().asBoolean();for(const auto& pair:std::vector<std::pair<std::string,std::string>>{{"food_value","food"},{"food_health","health"},{"food_sanity","sanity"},{"food_cooldown","cooldown"}})entry[pair.second]=getChild<LLSpinCtrl>(pair.first)->getValue();list[index]=entry;AurexaRP::save();refreshFood();});
- getChild<LLButton>("new_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){getChild<LLScrollListCtrl>("food_rules")->deselectAllItems();for(const char* id:{"food_keyword","food_item","food_animation"})getChild<LLLineEditor>(id)->setValue("");getChild<LLCheckBoxCtrl>("food_drink")->setValue(false);});
- getChild<LLButton>("remove_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto* row=getChild<LLScrollListCtrl>("food_rules")->getFirstSelected();if(row){AurexaRP::data()["food"].erase(row->getValue().asInteger());AurexaRP::save();refreshFood();}});
- for(bool importing:{false,true})getChild<LLButton>(importing?"import_food":"export_food")->setClickedCallback([this,importing](LLUICtrl*,const LLSD&){auto& picker=LLFilePicker::instance();if(importing){if(!picker.getOpenFile(LLFilePicker::FFLOAD_ALL))return;const auto value=AurexaRP::readJSON(picker.getFirstFile(),65536);if(!value.isArray()||value.size()>128){AurexaRP::setStatus("Use a JSON array with at most 128 food rules.");return;}LLSD clean=LLSD::emptyArray();for(const auto& row:llsd::inArray(value)){const auto keyword=row["keyword"].asString();if(keyword.size()>80||(keyword.empty()&&LLUUID(row["item"].asString()).isNull())){AurexaRP::setStatus("Invalid food rule; import was not applied.");return;}LLSD entry;entry["keyword"]=keyword;entry["item"]=LLUUID(row["item"].asString()).asString();entry["animation"]=LLUUID(row["animation"].asString()).asString();entry["drink"]=row["drink"].asBoolean();entry["food"]=std::clamp(row["food"].asReal(),0.,100.);entry["health"]=std::clamp(row["health"].asReal(),-100.,100.);entry["sanity"]=std::clamp(row["sanity"].asReal(),-100.,100.);entry["cooldown"]=std::clamp(row["cooldown"].asReal(),15.,3600.);clean.append(entry);}AurexaRP::data()["food"]=clean;AurexaRP::save();refreshFood();}else if(picker.getSaveFile(LLFilePicker::FFSAVE_ALL,"aurexa-rp-food.json"))AurexaRP::setStatus(AurexaRP::writeJSON(picker.getFirstFile(),AurexaRP::data()["food"])?"Food rules exported.":"Could not save the file.");});
- getChild<LLButton>("apply_debug")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaRPStats::Values values;for(int i=0;i<4;++i)values[i]=getChild<LLSpinCtrl>("debug_"+std::to_string(i))->getValue().asReal();AurexaRP::setStats(values);AurexaRP::save();});
+ getChild<LLScrollListCtrl>("assigned")->setCommitCallback([this](LLUICtrl*,const LLSD&){selectObject();});
+ bindFood();
+ getChild<LLButton>("apply_debug")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto values=AurexaRP::stats();for(int i=0;i<AurexaRPStats::Count;++i)values[i]=getChild<LLSpinCtrl>("debug_"+std::to_string(i))->getValue().asReal();AurexaRP::setStats(values);AurexaRP::save();});
+ using namespace AurexaRPStats;
+ const auto setOption=[](const char* key,const LLSD& value){
+     if(!AurexaRP::active()) return;
+     AurexaRP::data()["options"][key]=value;
+     AurexaRP::save();
+ };
+ for(const auto& item:std::array<std::pair<const char*,const char*>,7>{{
+         {"rp_offline","offline"},{"rp_split","split_drink"},{"rp_energy","energy"},{"rp_chat","chat_warnings"},
+         {"rp_sanity_wash","sanity_desaturation"},{"rp_sanity_edges","sanity_vignette"},{"rp_bed_recovery","collapse_requires_rest"}}})
+     getChild<LLCheckBoxCtrl>(item.first)->setCommitCallback([key=item.second,setOption](LLUICtrl* control,const LLSD&){
+         setOption(key,control->getValue());
+     });
+ getChild<LLComboBox>("rp_preset")->setCommitCallback([setOption](LLUICtrl* control,const LLSD&){
+     setOption("preset",control->getValue());
+ });
+ for(int i=0;i<4;++i)
+     getChild<LLLineEditor>("meter_color_"+std::to_string(i))->setCommitCallback([i](LLUICtrl* control,const LLSD&){
+         if(!AurexaRP::active()) return;
+         const auto color=control->getValue().asString();
+         if(!color.empty()&&(color.size()!=6||color.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos))
+         {
+             AurexaRP::setStatus("Enter a six-digit meter color, such as 32B7C9.");
+             return;
+         }
+         AurexaRP::data()["options"]["hud_colors"][keys[i]]=color;
+         AurexaRP::save();
+     });
+ getChild<LLButton>("pause_now")->setClickedCallback([setOption](LLUICtrl*,const LLSD&){
+     setOption("paused",!AurexaRP::savedData()["options"]["paused"].asBoolean());
+ });
+ getChild<LLButton>("advance_debug")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+     AurexaRP::simulate(getChild<LLSpinCtrl>("debug_seconds")->getValue().asReal());
+     for(int i=0;i<Count;++i) getChild<LLSpinCtrl>("debug_"+std::to_string(i))->setValue(AurexaRP::stats()[i]);
+ });
+ getChild<LLButton>("show_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+     getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+ });
+ getChild<LLButton>("show_zones")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+     getChild<LLTabContainer>("pages")->selectTabByName("rp_zones");
+ });
+ getChild<LLButton>("rp_party")->setClickedCallback([](LLUICtrl*,const LLSD&){
+     if(!AurexaRP::active()){AurexaRP::setStatus("Enable Roleplay Mode before opening Party.");return;}
+     auto* party=LLFloaterReg::getTypedInstance<LLFloaterAeloWatchTogether>("aelo_watch_together");
+     if(!party) return;
+     if(!party->getVisible()) LLFloaterReg::showInstance("aelo_watch_together");
+     else party->setFocus(true);
+     party->showParty();
+ });
+ bindZones();
  getChild<LLComboBox>("object_type")->setValue("Shower");getChild<LLComboBox>("object_mode")->setValue("either");return true;
 }
-void LLFloaterAurexaRP::onOpen(const LLSD& key){LLFloater::onOpen(key);refreshObjects();refreshFood();for(int i=0;i<4;++i)getChild<LLSpinCtrl>("debug_"+std::to_string(i))->setValue(AurexaRP::stats()[i]);}
-void LLFloaterAurexaRP::draw(){getChild<LLTextBox>("status")->setText(AurexaRP::status());getChild<LLCheckBoxCtrl>("enabled")->setValue(AurexaRP::enabled());const F64 now=LLFrameTimer::getElapsedSeconds();if(now>=mNext){mNext=now+2.;auto* list=getChild<LLComboBox>("foods_worn");const auto old=list->getValue();list->removeall();for(const auto& row:llsd::inArray(AurexaRPFood::candidates()))list->add(row["name"].asString(),row["id"]);list->setValue(old);}LLFloater::draw();}
-void LLFloaterAurexaRPHUD::onOpen(const LLSD& key){LLFloater::onOpen(key);mShown=AurexaRP::stats();mLast=mShown;mFlash.fill(0);mAt=mOpened=LLFrameTimer::getElapsedSeconds();const auto pos=AurexaRP::data()["hud_position"];if(getParent()&&pos.isArray()&&pos.size()==2){const auto rect=getParent()->getLocalRect();setOrigin(ll_round(F32(std::clamp(pos[0].asReal(),0.,1.)*llmax(0,rect.getWidth()-getRect().getWidth()))),ll_round(F32(std::clamp(pos[1].asReal(),0.,1.)*llmax(0,rect.getHeight()-getRect().getHeight()))));}}
-void LLFloaterAurexaRPHUD::draw(){
- if(!AurexaRP::active()||gAgentCamera.cameraMouselook())return;
- const F64 now=LLFrameTimer::getElapsedSeconds();AurexaRPHUDRenderer::Options o;
- o.scale=llclamp(gSavedPerAccountSettings.getF32("AurexaRPHUDScale"),.5f,2.f);
- o.opacity=llclamp(gSavedPerAccountSettings.getF32("AurexaRPHUDOpacity"),.2f,1.f);
- o.horizontal=gSavedPerAccountSettings.getBOOL("AurexaRPHUDHorizontal");o.compact=gSavedPerAccountSettings.getBOOL("AurexaRPHUDCompact");o.reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
- o.frame=gSavedPerAccountSettings.getString("AurexaRPHUDFrame");o.fill=gSavedPerAccountSettings.getString("AurexaRPHUDFill");
- for(int i=0;i<4;++i)o.icons[i]=gSavedPerAccountSettings.getString("AurexaRPHUDIcon"+std::to_string(i));
- if(getParent())o.columns=std::clamp(int(getParent()->getLocalRect().getWidth()/o.scale/(o.compact?56:272)),1,4);
- if(getParent()){const auto area=getParent()->getLocalRect();o.scale=F32(AurexaRPHUDPolicy::fit(o.scale,area.getWidth(),area.getHeight(),AurexaRPHUDPolicy::size(o.horizontal,o.compact,1.,o.columns)));}
- const auto size=AurexaRPHUDPolicy::size(o.horizontal,o.compact,o.scale,o.columns);
- if(size.width!=getRect().getWidth()||size.height!=getRect().getHeight())reshape(size.width,size.height);
- if(getParent()){const auto area=getParent()->getLocalRect();setOrigin(llclamp(getRect().mLeft,0,llmax(0,area.getWidth()-getRect().getWidth())),llclamp(getRect().mBottom,0,llmax(0,area.getHeight()-getRect().getHeight())));}
- LLFloater::draw();o.opacity*=o.reduced?1.f:F32(std::clamp((now-mOpened)/.3,0.,1.));const auto raw=AurexaRP::stats();
- for(int i=0;i<4;++i){if(std::abs(raw[i]-mLast[i])>.01)mFlash[i]=raw[i]<mLast[i]?-now:now;mShown[i]=AurexaRPHUDPolicy::tween(mShown[i],raw[i],now-mAt,o.reduced);mLast[i]=raw[i];}mAt=now;
- AurexaRPHUDRenderer::draw(mShown,raw,mFlash,now,AurexaRP::config()["warning"].asReal(),AurexaRP::config()["critical"].asReal(),o);
- if(now>=mSaved&&getParent()){
-  mSaved=now+1.;const auto area=getParent()->getLocalRect();const F64 x=std::clamp(F64(getRect().mLeft)/llmax(1,area.getWidth()-getRect().getWidth()),0.,1.);const F64 y=std::clamp(F64(getRect().mBottom)/llmax(1,area.getHeight()-getRect().getHeight()),0.,1.);
-  const auto before=AurexaRP::data()["hud_position"];if(before.size()!=2||std::abs(before[0].asReal()-x)>.001||std::abs(before[1].asReal()-y)>.001){LLSD pos=LLSD::emptyArray();pos.append(x);pos.append(y);AurexaRP::data()["hud_position"]=pos;}
- }
+void LLFloaterAurexaRP::bindFood()
+{
+    const auto getIndex=[this](){return mFoodSelection;};
+    const auto editor=[this](){
+        LLSD recipe;
+        for(const auto* field:{"keyword","item","animation","name"})
+            recipe[field]=getChild<LLLineEditor>("food_"+std::string(field))->getText();
+        for(const auto& field:foodFields) recipe[field.second]=getChild<LLSpinCtrl>(field.first)->getValue();
+        recipe["drink"]=getChild<LLCheckBoxCtrl>("food_drink")->getValue();
+        recipe["favorite"]=getChild<LLCheckBoxCtrl>("food_favorite")->getValue();
+        recipe["category"]=getChild<LLComboBox>("food_category")->getValue();
+        return AurexaRPFood::clean(recipe);
+    };
+    for(const auto* control:{"food_search","food_favorites","food_sort","filter_category"})
+        getChild<LLUICtrl>(control)->setCommitCallback([this](LLUICtrl*,const LLSD&){mFoodPage=0;refreshFood();});
+    getChild<LLLineEditor>("food_search")->setKeystrokeCallback([](LLLineEditor*,void* data){
+        static_cast<LLFloaterAurexaRP*>(data)->mFoodSearchAt=LLFrameTimer::getElapsedSeconds()+.2;
+    },this);
+    getChild<LLScrollListCtrl>("food_rules")->setCommitCallback([this](LLUICtrl*,const LLSD&){selectFood();});
+    getChild<LLButton>("food_view")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        mFoodGrid=!mFoodGrid;
+        mFoodPage=0;
+        refreshFood();
+    });
+    getChild<LLButton>("food_prev")->setClickedCallback([this](LLUICtrl*,const LLSD&){--mFoodPage;refreshFood();});
+    getChild<LLButton>("food_next")->setClickedCallback([this](LLUICtrl*,const LLSD&){++mFoodPage;refreshFood();});
+    for(int i=0;i<9;++i)
+        getChild<LLButton>("recipe_card_"+std::to_string(i))->setClickedCallback([this,i](LLUICtrl*,const LLSD&){
+            const int slot=mFoodPage*9+i;
+            if(slot>=int(mFoodResults.size())) return;
+            mFoodSelection=mFoodResults[slot];
+            getChild<LLScrollListCtrl>("food_rules")->selectByValue(mFoodSelection);
+            selectFood();
+            renderFoodCards();
+        });
+    getChild<LLButton>("consume")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        if(!AurexaRPFood::consume(getChild<LLComboBox>("foods_worn")->getValue().asUUID(),true))
+            AurexaRP::setStatus("Choose an eligible worn item. Check cooldown and simulation pause.");
+    });
+    getChild<LLButton>("save_food")->setClickedCallback([this,getIndex,editor](LLUICtrl*,const LLSD&){
+        if(!AurexaRP::active()) return;
+        auto list=AurexaRP::savedData()["food"];
+        const auto recipe=editor();
+        if(recipe.isUndefined()){AurexaRP::setStatus("Enter a keyword or choose an inventory item.");return;}
+        const auto id=AurexaRPFood::canonical(recipe);
+        int index=getIndex();
+        if(index<0) index=int(list.size());
+        if(index>=2000){AurexaRP::setStatus("Your library can hold 2,000 recipes.");return;}
+        for(int i=0;i<list.size();++i)
+            if(i!=index&&AurexaRPFood::canonical(list[i])==id){AurexaRP::setStatus("A matching recipe already exists.");return;}
+        list[index]=recipe;
+        AurexaRP::data()["food"]=list;
+        AurexaRP::save();
+        mFoodSelection=index;
+        refreshFood();
+    });
+    getChild<LLButton>("new_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        mFoodSelection=-1;
+        getChild<LLScrollListCtrl>("food_rules")->deselectAllItems();
+        renderFoodCards();
+        for(const auto* field:{"keyword","item","animation","name"})
+            getChild<LLLineEditor>("food_"+std::string(field))->setValue("");
+        getChild<LLCheckBoxCtrl>("food_drink")->setValue(false);
+        getChild<LLCheckBoxCtrl>("food_favorite")->setValue(false);
+    });
+    getChild<LLButton>("remove_food")->setClickedCallback([this,getIndex](LLUICtrl*,const LLSD&){
+        const int index=getIndex();
+        if(!AurexaRP::active()||index<0) return;
+        AurexaRP::data()["food"].erase(index);
+        mFoodSelection=-1;
+        AurexaRP::save();
+        refreshFood();
+    });
+    getChild<LLButton>("food_preview")->setClickedCallback([editor](LLUICtrl*,const LLSD&){
+        const auto recipe=editor();
+        if(recipe.isUndefined()) return;
+        AurexaRP::setStatus(llformat("Food %+.0f  ·  Drink %+.0f  ·  Health %+.0f  ·  Sanity %+.0f  ·  Hygiene %+.0f  ·  Energy %+.0f",
+            recipe[recipe["drink"].asBoolean()?"secondary":"food"].asReal(),
+            recipe[recipe["drink"].asBoolean()?"food":"secondary"].asReal(),recipe["health"].asReal(),
+            recipe["sanity"].asReal(),recipe["hygiene"].asReal(),recipe["energy"].asReal()));
+    });
+    const auto learn=[this](const LLUUID& id,const std::string& name){
+        mFoodSelection=-1;
+        getChild<LLScrollListCtrl>("food_rules")->deselectAllItems();
+        renderFoodCards();
+        getChild<LLLineEditor>("food_item")->setValue(id.notNull()?id.asString():"");
+        getChild<LLLineEditor>("food_name")->setValue(name);
+        getChild<LLLineEditor>("food_keyword")->setValue(name);
+        AurexaRP::setStatus("Review the effects and save this recipe.");
+    };
+    getChild<LLButton>("learn_food")->setClickedCallback([this,learn](LLUICtrl*,const LLSD&){
+        auto* choices=getChild<LLComboBox>("learn_choices");
+        if(choices->getCurrentIndex()>=0) learn(choices->getValue().asUUID(),choices->getSimple());
+        else AurexaRP::setStatus("Wear or hold an item and select it from the list.");
+    });
+    getChild<LLButton>("food_inventory")->setClickedCallback([learn](LLUICtrl*,const LLSD&){
+        auto* inventory=LLInventoryPanel::getActiveInventoryPanel(false);
+        const auto ids=inventory?inventory->getSelectedItems():LLInventoryPanel::selected_items_t();
+        const auto* model=ids.size()==1?dynamic_cast<LLFolderViewModelItemInventory*>((*ids.begin())->getViewModelItem()):nullptr;
+        if(model)
+            if(auto* item=gInventory.getItem(model->getUUID()))
+            {
+                learn(item->getLinkedUUID(),item->getName());
+                return;
+            }
+        AurexaRP::setStatus("Select one inventory item before using this button.");
+    });
+    getChild<LLButton>("zone_serving")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+        AurexaRP::setStatus("Stand in a Kitchen zone, select a recipe and use the serving controls at the bottom.");
+    });
+    getChild<LLButton>("serving_drop")->setClickedCallback([](LLUICtrl*,const LLSD&){
+        AurexaRP::setStatus("Drag a recipe card here while standing in the Kitchen zone.");
+    });
+    getChild<LLButton>("food_category_spot")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto category=getChild<LLComboBox>("filter_category")->getValue().asString();
+        const auto label=getChild<LLLineEditor>("serving_name")->getText();
+        if(category.empty()||category=="all"||!AurexaRPZones::setServingSpot(label,"category:"+category,LLUUID::null))
+            AurexaRP::setStatus("Choose a category in the library and stand inside a Kitchen zone.");
+        else AurexaRP::setStatus("Serving spot placed for this category.");
+    });
+    getChild<LLButton>("food_add_spot")->setClickedCallback([this,getIndex](LLUICtrl*,const LLSD&){
+        const int index=getIndex();
+        if(index<0||!AurexaRPZones::setServingSpot(getChild<LLLineEditor>("serving_name")->getText(),
+              AurexaRPFood::canonical(AurexaRP::savedData()["food"][index]),LLUUID::null))
+            AurexaRP::setStatus("Stand inside a Kitchen zone and select a recipe.");
+        else AurexaRP::setStatus("Serving spot placed here.");
+    });
+    getChild<LLButton>("food_serve")->setClickedCallback([this,getIndex](LLUICtrl*,const LLSD&){
+        const auto id=getChild<LLComboBox>("serving_choices")->getValue().asUUID();
+        for(const auto& spot:llsd::inArray(AurexaRPZones::servingSpots(true)))
+            if(spot["id"].asUUID()==id)
+            {
+                auto key=spot["recipe"].asString();
+                if(key.rfind("category:",0)==0)
+                {
+                    const auto index=getIndex();
+                    const auto row=index>=0?AurexaRP::savedData()["food"][index]:LLSD();
+                    if(index<0||"category:"+AurexaRPFood::category(row)!=key)
+                    {AurexaRP::setStatus("Select a recipe in this serving spot’s category first.");return;}
+                    key=AurexaRPFood::canonical(row);
+                }
+                if(AurexaRPFood::serveLocal(key)) AurexaRP::setStatus("Serving enjoyed.");
+                return;
+            }
+        AurexaRP::setStatus("Move closer to the serving spot.");
+    });
+    getChild<LLButton>("food_remove_spot")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto id=getChild<LLComboBox>("serving_choices")->getValue().asUUID();
+        if(id.notNull()) AurexaRPZones::setServingSpot("","",id);
+    });
+    getChild<LLButton>("import_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto avatar=gAgent.getID();
+        const auto handle=getHandle();
+        LLFilePickerReplyThread::startPicker([avatar,handle](const auto& files,auto,auto){
+            auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+            if(files.empty()||!main||!worker||gAgent.getID()!=avatar) return;
+            const auto path=files.front();
+            main->postTo(worker,[path](){return AurexaRP::readJSON(path,1024*1024);},[avatar,handle](const LLSD& raw){
+                if(gAgent.getID()!=avatar||!AurexaRP::active()) return;
+                const auto rows=raw.isArray()?raw:raw["recipes"];
+                if(!rows.isArray()||rows.size()>2000){AurexaRP::setStatus("Choose a food pack with at most 2,000 recipes.");return;}
+                auto foods=AurexaRP::savedData()["food"];
+                std::set<std::string> ids;
+                for(const auto& recipe:llsd::inArray(foods)) ids.insert(AurexaRPFood::canonical(recipe));
+                int added=0;
+                for(const auto& row:llsd::inArray(rows))
+                {
+                    const auto recipe=AurexaRPFood::clean(row);
+                    if(recipe.isUndefined()){AurexaRP::setStatus("Invalid recipe. The library was kept.");return;}
+                    if(ids.insert(AurexaRPFood::canonical(recipe)).second)
+                    {
+                        if(foods.size()>=2000){AurexaRP::setStatus("Import would exceed the library limit.");return;}
+                        foods.append(recipe);
+                        ++added;
+                    }
+                }
+                AurexaRP::data()["food"]=foods;
+                AurexaRP::save();
+                AurexaRP::setStatus(llformat("Imported %d recipes. Existing matches were kept.",added));
+                if(auto* self=dynamic_cast<LLFloaterAurexaRP*>(handle.get())) self->refreshFood();
+            });
+        },LLFilePicker::FFLOAD_ALL,false);
+    });
+    getChild<LLButton>("export_food")->setClickedCallback([](LLUICtrl*,const LLSD&){
+        if(!AurexaRP::active()) return;
+        LLSD pack;
+        pack["version"]=1;
+        pack["recipes"]=LLSD::emptyArray();
+        for(auto row:llsd::inArray(AurexaRP::savedData()["food"]))
+        {
+            row.erase("item");
+            row.erase("animation");
+            if(!row["keyword"].asString().empty()) pack["recipes"].append(row);
+        }
+        const auto avatar=gAgent.getID();
+        LLFilePickerReplyThread::startPicker([avatar,pack](const auto& files,auto,auto){
+            auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+            if(files.empty()||!main||!worker||gAgent.getID()!=avatar) return;
+            const auto path=files.front();
+            main->postTo(worker,[path,pack](){return AurexaRP::writeJSON(path,pack);},[avatar](bool ok){
+                if(gAgent.getID()==avatar) AurexaRP::setStatus(ok?"Recipe pack exported.":"Could not write the recipe pack.");
+            });
+        },LLFilePicker::FFSAVE_ALL,"aelo-food.json");
+    });
+}
+
+namespace {
+constexpr std::array<const char*,5> wizardTypes{{"Wardrobe","Fridge/Kitchen","Shower","Bed","TV"}};
+int zoneIndex(const std::string& key)
+{
+    const auto& zones=AurexaRP::savedData()["zones"];
+    for(int i=0;i<zones.size();++i)
+        if(zones[i]["id"].asString()==key) return i;
+    return -1;
+}
+}
+
+void LLFloaterAurexaRP::refreshZones()
+{
+    auto* list=getChild<LLScrollListCtrl>("zone_list");
+    const auto keep=selected(list);
+    const auto& zones=AurexaRP::savedData()["zones"];
+    list->deleteAllItems();
+    for(const auto& zone:llsd::inArray(zones))
+    {
+        LLSD row;
+        row["value"]=zone["id"];
+        row["columns"][0]["column"]="name";
+        row["columns"][0]["value"]=zone["name"];
+        row["columns"][1]["column"]="type";
+        row["columns"][1]["value"]=zone["type"];
+        row["columns"][2]["column"]="enabled";
+        row["columns"][2]["value"]=zone["enabled"].asBoolean()?"Enabled":"Paused";
+        list->addElement(row);
+    }
+    list->selectByValue(keep);
+    for(int i=0;i<int(wizardTypes.size());++i)
+    {
+        bool done=false;
+        for(const auto& zone:llsd::inArray(zones))
+            if(zone["type"].asString()==wizardTypes[i]){done=true;break;}
+        getChild<LLButton>("setup_place_"+std::to_string(i))->setLabel(std::string(done?"Add another":"Place starter here"));
+    }
+}
+
+void LLFloaterAurexaRP::selectZone()
+{
+    using namespace AurexaRPStats;
+    const auto index=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
+    if(index<0) return;
+    const auto& zone=AurexaRP::savedData()["zones"][index];
+    getChild<LLComboBox>("zone_type")->setValue(zone["type"]);
+    getChild<LLLineEditor>("zone_name")->setValue(zone["name"]);
+    getChild<LLLineEditor>("zone_color")->setValue(zone["color"]);
+    getChild<LLCheckBoxCtrl>("zone_enabled")->setValue(zone["enabled"]);
+    getChild<LLComboBox>("zone_activation")->setValue(zone["activation"].isDefined()?zone["activation"]:LLSD("presence"));
+    for(const auto& field:std::array<std::pair<const char*,double>,5>{{
+         {"height",3.},{"duration",12.},{"cooldown",60.},{"strength",1.},{"priority",0.}}})
+        getChild<LLSpinCtrl>("zone_"+std::string(field.first))->setValue(zone[field.first].isDefined()?zone[field.first]:LLSD(field.second));
+    for(int i=0;i<Count;++i)
+        getChild<LLSpinCtrl>("zone_effect_"+std::to_string(i))->setValue(zone["effects"][keys[i]].asReal());
+}
+
+void LLFloaterAurexaRP::bindZones()
+{
+    using namespace AurexaRPStats;
+    const auto setZone=[this](const std::function<bool(LLSD&)>& change){
+        if(!AurexaRP::active()) return;
+        const auto index=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
+        if(index<0){AurexaRP::setStatus("Select a zone first.");return;}
+        auto zone=AurexaRP::savedData()["zones"][index];
+        if(!change(zone)) return;
+        AurexaRP::data()["zones"][index]=zone;
+        AurexaRP::save();
+        refreshZones();
+        selectZone();
+    };
+    getChild<LLScrollListCtrl>("zone_list")->setCommitCallback([this](LLUICtrl*,const LLSD&){selectZone();});
+    getChild<LLComboBox>("zone_type")->setValue("Wardrobe");
+    getChild<LLComboBox>("zone_edit_mode")->setValue("move");
+    for(bool polygon:{false,true})
+        getChild<LLButton>(polygon?"draw_polygon":"draw_box")->setClickedCallback([this,polygon](LLUICtrl*,const LLSD&){
+            if(AurexaRPZones::begin(getChild<LLComboBox>("zone_type")->getValue().asString(),
+                                   getChild<LLLineEditor>("zone_name")->getText(),polygon)) setFocus(false);
+            else AurexaRP::setStatus("Enable Roleplay and wait for your current parcel to load.");
+        });
+    getChild<LLButton>("zone_camera")->setClickedCallback([](LLUICtrl*,const LLSD&){
+        if(!AurexaRPZones::overhead()) AurexaRP::setStatus("Enable Roleplay outside mouselook to use the overhead camera.");
+    });
+    getChild<LLButton>("zone_world_edit")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto i=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
+        if(i<0||!AurexaRPZones::beginEdit(AurexaRP::savedData()["zones"][i],
+                   getChild<LLComboBox>("zone_edit_mode")->getValue().asString()))
+            AurexaRP::setStatus("Select a zone in your current parcel to edit it on the grid.");
+        else setFocus(false);
+    });
+    getChild<LLButton>("finish_polygon")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaRPZones::finish();});
+    getChild<LLButton>("cancel_zone")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaRPZones::cancel();});
+    getChild<LLCheckBoxCtrl>("zone_outline")->setCommitCallback([](LLUICtrl* control,const LLSD&){
+        if(!AurexaRP::active()) return;
+        AurexaRP::data()["options"]["show_zones"]=control->getValue();
+        AurexaRP::save();
+    });
+    getChild<LLButton>("zone_save")->setClickedCallback([this,setZone](LLUICtrl*,const LLSD&){
+        setZone([this](LLSD& zone){
+            const auto value=[this](const char* field){return getChild<LLSpinCtrl>(field)->getValue().asReal();};
+            const auto x=value("zone_x"),y=value("zone_y"),z=value("zone_z"),angle=value("zone_yaw"),scale=value("zone_scale");
+            const auto color=getChild<LLLineEditor>("zone_color")->getText();
+            if(!color.empty()&&(color.size()!=6||color.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos))
+            {AurexaRP::setStatus("Use a six-digit zone color or leave the field blank.");return false;}
+            if((x||y||z||angle||scale!=1.)&&!AurexaRPZones::transform(zone,x,y,z,angle,scale))
+            {AurexaRP::setStatus("That transform cannot be applied in this parcel.");return false;}
+            const auto title=getChild<LLLineEditor>("zone_name")->getText();
+            zone["type"]=getChild<LLComboBox>("zone_type")->getValue();
+            zone["name"]=title.empty()?zone["type"].asString():title.substr(0,80);
+            zone["color"]=color;
+            zone["enabled"]=getChild<LLCheckBoxCtrl>("zone_enabled")->getValue();
+            zone["activation"]=getChild<LLComboBox>("zone_activation")->getValue();
+            for(const auto* field:{"height","duration","cooldown","strength","priority"})
+                zone[field]=value(("zone_"+std::string(field)).c_str());
+            if(zone["type"].asString()=="Other")
+                for(int i=0;i<Count;++i)
+                    zone["effects"][keys[i]]=getChild<LLSpinCtrl>("zone_effect_"+std::to_string(i))->getValue();
+            else zone.erase("effects");
+            for(const auto* field:{"zone_x","zone_y","zone_z","zone_yaw"}) getChild<LLSpinCtrl>(field)->setValue(0.);
+            getChild<LLSpinCtrl>("zone_scale")->setValue(1.);
+            return true;
+        });
+    });
+    for(bool anchor:{false,true})
+        getChild<LLButton>(anchor?"zone_anchor":"zone_assign")->setClickedCallback([anchor,setZone](LLUICtrl*,const LLSD&){
+            setZone([anchor](LLSD& zone){
+                auto selection=LLSelectMgr::instance().getSelection();
+                auto* object=zone["type"].asString()=="Bed"?selection->getFirstObject():selection->getFirstRootObject();
+                if(!object||!AurexaRPZones::assign(zone,object->getID(),anchor))
+                {AurexaRP::setStatus("Select a world object inside the zone first.");return false;}
+                return true;
+            });
+        });
+    getChild<LLButton>("zone_unanchor")->setClickedCallback([setZone](LLUICtrl*,const LLSD&){
+        setZone([](LLSD& zone){
+            AurexaRPZones::transform(zone,0,0,0,0,1.);
+            zone.erase("anchor");
+            zone.erase("anchor_origin");
+            return true;
+        });
+    });
+    getChild<LLButton>("zone_duplicate")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto i=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
+        if(i>=0&&!AurexaRPZones::importZone(AurexaRPZones::portable(AurexaRP::savedData()["zones"][i])))
+            AurexaRP::setStatus("This zone could not be placed at your avatar.");
+    });
+    getChild<LLButton>("zone_delete")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto i=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
+        if(!AurexaRP::active()||i<0) return;
+        AurexaRP::data()["zones"].erase(i);
+        AurexaRP::save();
+        refreshZones();
+    });
+    getChild<LLButton>("zone_import")->setClickedCallback([](LLUICtrl*,const LLSD&){
+        const auto avatar=gAgent.getID();
+        LLFilePickerReplyThread::startPicker([avatar](const auto& files,auto,auto){
+            auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+            if(files.empty()||!main||!worker||gAgent.getID()!=avatar) return;
+            const auto path=files.front();
+            main->postTo(worker,[path](){return AurexaRP::readJSON(path,32*1024);},[avatar](const LLSD& recipe){
+                if(gAgent.getID()!=avatar||!AurexaRP::active()) return;
+                if(recipe["version"].asInteger()!=1||!AurexaRPZones::importZone(recipe["zone"]))
+                    AurexaRP::setStatus("The selected zone recipe could not be imported here.");
+            });
+        },LLFilePicker::FFLOAD_ALL,false);
+    });
+    getChild<LLButton>("zone_export")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto i=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
+        if(i<0) return;
+        LLSD recipe;
+        recipe["version"]=1;
+        recipe["zone"]=AurexaRPZones::portable(AurexaRP::savedData()["zones"][i]);
+        const auto avatar=gAgent.getID();
+        LLFilePickerReplyThread::startPicker([recipe,avatar](const auto& files,auto,auto){
+            auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+            if(files.empty()||!main||!worker||gAgent.getID()!=avatar) return;
+            const auto path=files.front();
+            main->postTo(worker,[path,recipe](){return AurexaRP::writeJSON(path,recipe);},[avatar](bool ok){
+                if(gAgent.getID()==avatar) AurexaRP::setStatus(ok?"Zone recipe exported.":"Could not write the zone recipe.");
+            });
+        },LLFilePicker::FFSAVE_ALL,"aelo-zone.json");
+    });
+    for(int i=0;i<int(wizardTypes.size());++i)
+    {
+        getChild<LLButton>("setup_draw_"+std::to_string(i))->setClickedCallback([this,i](LLUICtrl*,const LLSD&){
+            getChild<LLTabContainer>("pages")->selectTabByName("rp_zones");
+            getChild<LLComboBox>("zone_type")->setValue(wizardTypes[i]);
+            getChild<LLLineEditor>("zone_name")->setValue(wizardTypes[i]);
+            if(AurexaRPZones::begin(wizardTypes[i],"",false)) setFocus(false);
+        });
+        getChild<LLButton>("setup_place_"+std::to_string(i))->setClickedCallback([i](LLUICtrl*,const LLSD&){
+            if(!AurexaRPZones::starter(wizardTypes[i])) AurexaRP::setStatus("Stand in an open area of your parcel to place this zone.");
+        });
+    }
+    getChild<LLCheckBoxCtrl>("rp_cloud")->setCommitCallback([](LLUICtrl* control,const LLSD&){
+        AurexaRP::cloudConsent(control->getValue().asBoolean());
+    });
+    getChild<LLButton>("cloud_restore")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaRP::restoreCloud();});
+    getChild<LLButton>("cloud_delete")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaRP::deleteCloud();});
+    getChild<LLButton>("cloud_place")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const auto* list=getChild<LLComboBox>("cloud_templates");
+        if(list->getCurrentIndex()<0) return;
+        const auto index=list->getValue().asInteger();
+        if(!AurexaRPZones::importZone(AurexaRP::savedData()["zone_templates"][index]))
+            AurexaRP::setStatus("Stand in an open area of your parcel to place this template.");
+    });
+    getChild<LLButton>("studio_preview")->setClickedCallback([](LLUICtrl*,const LLSD&){
+        if(!AurexaRPZones::studio(false)) AurexaRP::setStatus("Move to an open spot with room for the Studio Apartment layout.");
+    });
+    getChild<LLButton>("studio_apply")->setClickedCallback([](LLUICtrl*,const LLSD&){
+        if(!AurexaRPZones::studio(true)) AurexaRP::setStatus("Preview the Studio Apartment layout in this parcel first.");
+    });
+    getChild<LLButton>("setup_done")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        AurexaRPZones::cancel();
+        if(AurexaRP::active()){AurexaRP::data()["options"]["setup_complete"]=true;AurexaRP::save();}
+        getChild<LLTabContainer>("pages")->selectTabByName("rp_dashboard");
+    });
+}
+
+void LLFloaterAurexaRP::onOpen(const LLSD& key)
+{
+    LLFloater::onOpen(key);
+    mFoodSelection=-1;
+    refreshObjects();
+    refreshFood();
+    refreshZones();
+    mNext=0.;
+    mOptionsLoaded=false;
+}
+
+void LLFloaterAurexaRP::draw()
+{
+    using namespace AurexaRPStats;
+    const F64 now=LLFrameTimer::getElapsedSeconds();
+    if(mFoodSearchAt>0.&&now>=mFoodSearchAt){mFoodSearchAt=0.;mFoodPage=0;refreshFood();}
+    if(now>=mNext)
+    {
+        mNext=now+1.;
+        const bool active=AurexaRP::active();
+        getChild<LLTextBox>("status")->setText(AurexaRP::status());
+        getChild<LLCheckBoxCtrl>("enabled")->setValue(AurexaRP::enabled());
+        getChild<LLButton>("pause_now")->setEnabled(active);
+        getChild<LLButton>("pause_now")->setLabel(std::string(AurexaRP::savedData()["options"]["paused"].asBoolean()?
+                                                           "Resume simulation":"Pause simulation"));
+        getChild<LLTextBox>("drain_sources")->setText(active?AurexaRP::healthBreakdown():"Enable Roleplay Mode to see your needs.");
+        for(int i=0;i<Count;++i)
+        {
+            auto* meter=getChild<LLTextBox>("overview_"+std::to_string(i));
+            meter->setText(i==Energy&&!AurexaRP::energyEnabled()?"Energy · off":
+                llformat("%s  ·  %.0f%%",labels[i],AurexaRP::stats()[i]));
+        }
+        if(active&&!mOptionsLoaded)
+        {
+            mOptionsLoaded=true;
+            refreshObjects();
+            refreshFood();
+            refreshZones();
+            const auto options=AurexaRP::savedData()["options"];
+            getChild<LLComboBox>("rp_preset")->setValue(options["preset"].isDefined()?options["preset"]:LLSD("standard"));
+            getChild<LLCheckBoxCtrl>("rp_offline")->setValue(options["offline"]);
+            getChild<LLCheckBoxCtrl>("rp_split")->setValue(options["split_drink"]);
+            getChild<LLCheckBoxCtrl>("rp_energy")->setValue(options["energy"]);
+            getChild<LLCheckBoxCtrl>("rp_chat")->setValue(options["chat_warnings"]);
+            getChild<LLCheckBoxCtrl>("rp_sanity_wash")->setValue(options["sanity_desaturation"]);
+            getChild<LLCheckBoxCtrl>("rp_sanity_edges")->setValue(options["sanity_vignette"]);
+            getChild<LLCheckBoxCtrl>("rp_bed_recovery")->setValue(options.has("collapse_requires_rest")?
+                options["collapse_requires_rest"]:AurexaRP::config()["collapse_requires_rest"]);
+            getChild<LLCheckBoxCtrl>("zone_outline")->setValue(options["show_zones"]);
+            for(int i=0;i<4;++i)
+                getChild<LLLineEditor>("meter_color_"+std::to_string(i))->setValue(options["hud_colors"][keys[i]]);
+            for(int i=0;i<Count;++i)
+                getChild<LLSpinCtrl>("debug_"+std::to_string(i))->setValue(AurexaRP::stats()[i]);
+        }
+        getChild<LLCheckBoxCtrl>("rp_cloud")->setValue(AurexaRP::savedData()["options"]["cloud"]);
+        const auto& templates=AurexaRP::savedData()["zone_templates"];
+        if(templates!=mTemplates)
+        {
+            mTemplates=templates;
+            auto* list=getChild<LLComboBox>("cloud_templates");
+            list->removeall();
+            for(int i=0;i<templates.size()&&i<128;++i)
+                list->add(templates[i]["name"].asString(),LLSD(i));
+        }
+        const auto& zones=AurexaRP::savedData()["zones"];
+        if(zones!=mZoneSnapshot){mZoneSnapshot=zones;refreshZones();}
+        auto* list=getChild<LLComboBox>("foods_worn");
+        const auto old=list->getValue();
+        list->removeall();
+        for(const auto& row:llsd::inArray(AurexaRPFood::candidates())) list->add(row["name"].asString(),row["id"]);
+        list->setValue(old);
+        auto* learn=getChild<LLComboBox>("learn_choices");
+        const auto selection=learn->getValue();
+        learn->removeall();
+        for(const auto& row:llsd::inArray(AurexaRPFood::learnable())) learn->add(row["name"].asString(),row["item"]);
+        learn->setValue(selection);
+        auto* serve=getChild<LLComboBox>("serving_choices");
+        const auto chosen=serve->getValue();
+        serve->removeall();
+        for(const auto& spot:llsd::inArray(AurexaRPZones::servingSpots(false)))
+            serve->add(spot["name"].asString(),spot["id"]);
+        serve->setValue(chosen);
+    }
+    LLFloater::draw();
+    if(auto* graph=findChildView("history_graph");graph&&graph->isInVisibleChain())
+    {
+        LLRect bounds;
+        graph->localRectToOtherView(graph->getLocalRect(),&bounds,this);
+        const auto& colors=AurexaThemePalette::current();
+        gl_rect_2d(bounds,colors.surface);
+        for(int i=0;i<=4;++i)
+        {
+            const int y=bounds.mBottom+i*(bounds.getHeight()-1)/4;
+            gl_line_2d(bounds.mLeft,y,bounds.mRight,y,colors.frame);
+        }
+        const auto history=AurexaRP::savedData()["history"];
+        for(int i=1;i<history.size();++i)
+        {
+            const int x=bounds.mRight-(int(history.size())-i)*bounds.getWidth()/144;
+            const int previous=bounds.mRight-(int(history.size())-i+1)*bounds.getWidth()/144;
+            const int y=bounds.mBottom+ll_round(F32(finite(history[i]["health"].asReal())/100.)*(bounds.getHeight()-1));
+            const int py=bounds.mBottom+ll_round(F32(finite(history[i-1]["health"].asReal())/100.)*(bounds.getHeight()-1));
+            gl_line_2d(previous,py,x,y,colors.fills[Health]);
+        }
+    }
+}
+
+bool LLFloaterAurexaRPHUD::postBuild()
+{
+    setBackgroundVisible(false);
+    getChild<LLButton>(LLStringExplicit(std::string("hud_density")))->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        const bool compact=!gSavedPerAccountSettings.getBOOL("AurexaRPHUDCompact");
+        gSavedPerAccountSettings.setBOOL("AurexaRPHUDCompact",compact);
+    });
+    getChild<LLButton>(LLStringExplicit(std::string("hud_dashboard")))->setClickedCallback([](LLUICtrl*,const LLSD&){
+        LLFloaterReg::showInstance("aurexa_roleplay");
+    });
+    return true;
+}
+
+void LLFloaterAurexaRPHUD::onOpen(const LLSD& key)
+{
+    LLFloater::onOpen(key);
+    mShown=AurexaRP::stats();
+    mLast=mShown;
+    mFlash.fill(0.);
+    mAt=mOpened=LLFrameTimer::getElapsedSeconds();
+    mPlace=true;
+}
+
+void LLFloaterAurexaRPHUD::draw()
+{
+    using namespace AurexaRPStats;
+    if(!AurexaRP::active()||gAgentCamera.cameraMouselook()) return;
+    const F64 now=LLFrameTimer::getElapsedSeconds();
+    AurexaRPHUDRenderer::Options o;
+    o.scale=llclamp(gSavedPerAccountSettings.getF32("AurexaRPHUDScale"),.5f,2.f);
+    o.opacity=llclamp(gSavedPerAccountSettings.getF32("AurexaRPHUDOpacity"),.2f,1.f);
+    o.horizontal=gSavedPerAccountSettings.getBOOL("AurexaRPHUDHorizontal");
+    o.compact=gSavedPerAccountSettings.getBOOL("AurexaRPHUDCompact");
+    o.reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
+    o.frame=gSavedPerAccountSettings.getString("AurexaRPHUDFrame");
+    o.fill=gSavedPerAccountSettings.getString("AurexaRPHUDFill");
+    o.energy=AurexaRP::energyEnabled();
+    o.split=AurexaRP::splitDrink();
+    o.paused=AurexaRP::paused();
+    o.collapsed=AurexaRP::collapsed();
+    if(!o.paused)
+    {
+        o.progress=AurexaRPObjects::progress();
+        o.interaction=AurexaRPObjects::interaction();
+    }
+    const int count=4+int(o.split)+int(o.energy);
+    for(int i=0;i<4;++i)
+    {
+        o.icons[i]=gSavedPerAccountSettings.getString("AurexaRPHUDIcon"+std::to_string(i));
+        const auto color=AurexaRP::savedData()["options"]["hud_colors"][keys[i]].asString();
+        unsigned rgb=0;
+        if(color.size()==6&&color.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos)
+        {
+            rgb=std::stoul(color,nullptr,16);
+            o.fillOverrides[i]=LLColor4(F32(rgb>>16)/255.f,F32((rgb>>8)&255)/255.f,F32(rgb&255)/255.f,1);
+            o.custom[i]=true;
+        }
+    }
+    if(getParent())
+    {
+        const auto area=getParent()->getLocalRect();
+        if(o.horizontal) o.columns=std::clamp(int((area.getWidth()/o.scale-28)/166),1,count);
+        o.scale=F32(AurexaRPHUDPolicy::fit(o.scale,area.getWidth(),area.getHeight(),
+                    AurexaRPHUDPolicy::size(o.horizontal,o.compact,1.,o.columns,count)));
+    }
+    const auto size=AurexaRPHUDPolicy::size(o.horizontal,o.compact,o.scale,o.columns,count);
+    if(size.width!=getRect().getWidth()||size.height!=getRect().getHeight())
+    {
+        const int top=getRect().mTop;
+        reshape(size.width,size.height);
+        setOrigin(getRect().mLeft,top-size.height);
+    }
+    if(getParent())
+    {
+        const auto area=getParent()->getLocalRect();
+        const int maxX=llmax(0,area.getWidth()-getRect().getWidth());
+        const int maxY=llmax(0,area.getHeight()-getRect().getHeight());
+        if(mPlace)
+        {
+            const auto pos=AurexaRP::savedData()["hud_position"];
+            if(pos.isArray()&&pos.size()==2)
+                setOrigin(ll_round(F32(std::clamp(pos[0].asReal(),0.,1.)*maxX)),
+                          ll_round(F32(std::clamp(pos[1].asReal(),0.,1.)*maxY)));
+            else setOrigin(std::min(69,maxX),std::max(0,maxY-92));
+            mPlace=false;
+        }
+        const int left=llclamp(getRect().mLeft,0,maxX),bottom=llclamp(getRect().mBottom,0,maxY);
+        if(left!=getRect().mLeft||bottom!=getRect().mBottom) setOrigin(left,bottom);
+        if(now>=mSaved)
+        {
+            mSaved=now+1.;
+            const F64 x=F64(getRect().mLeft)/llmax(1,maxX);
+            const F64 y=F64(getRect().mBottom)/llmax(1,maxY);
+            const auto before=AurexaRP::savedData()["hud_position"];
+            if(before.size()!=2||std::abs(before[0].asReal()-x)>.001||std::abs(before[1].asReal()-y)>.001)
+            {
+                LLSD pos=LLSD::emptyArray();
+                pos.append(x);
+                pos.append(y);
+                AurexaRP::data()["hud_position"]=pos;
+            }
+            setToolTip(AurexaRP::healthBreakdown()+"\nHungry or Thirsty · Low Food or Drink drains Health.\nDirty · Critical Hygiene drains Health.\nStressed · Low Sanity speeds decay.\nExhausted · Energy is low.\nWell-fed or Rested · Relevant needs are high.");
+        }
+    }
+    o.opacity*=o.reduced?1.f:F32(std::clamp((now-mOpened)/.26,0.,1.));
+    const auto& raw=AurexaRP::stats();
+    for(int i=0;i<Count;++i)
+    {
+        if(std::abs(raw[i]-mLast[i])>=.25) mFlash[i]=raw[i]<mLast[i]?-now:now;
+        mShown[i]=AurexaRPHUDPolicy::tween(mShown[i],raw[i],now-mAt,o.reduced);
+        mLast[i]=raw[i];
+    }
+    mAt=now;
+    AurexaRPHUDRenderer::draw(mShown,raw,mFlash,now,AurexaRP::config()["warning"].asReal(),
+                              AurexaRP::config()["critical"].asReal(),o);
+    auto* density=getChild<LLButton>(LLStringExplicit(std::string("hud_density")));
+    auto* dashboard=getChild<LLButton>(LLStringExplicit(std::string("hud_dashboard")));
+    const bool showButtons=size.width>=192&&o.scale>=.62f;
+    density->setVisible(showButtons);
+    dashboard->setVisible(showButtons);
+    density->setLabel(std::string(o.compact?"Expand":"Compact"));
+    LLFloater::draw();
 }

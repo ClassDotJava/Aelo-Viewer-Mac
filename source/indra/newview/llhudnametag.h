@@ -44,6 +44,7 @@
 
 class LLHUDNameTag;
 class LLUIImage;
+namespace RPSocial { enum class BadgeMark; }
 
 struct llhudnametag_further_away
 {
@@ -69,6 +70,7 @@ protected:
         LLColor4                mColor;
         LLFontGL::StyleFlags    mStyle;
         const LLFontGL*         mFont;
+        bool                    mAccountName = false;
     private:
         LLWString               mText;
         std::map<const LLFontGL*, F32> mFontWidthMap;
@@ -111,6 +113,7 @@ public:
 
     void addLabel(const std::string& label_utf8, F32 max_pixels,
                   const LLColor4& color, LLFontGL::StyleFlags style, const LLFontGL* font);
+    void markLastAccountName(bool label);
 
     // Sets the default font for lines with no font specified
     void setFont(const LLFontGL* font);
@@ -167,6 +170,8 @@ private:
     LLColor4        mColor;
 //  LLVector3       mScale;
     AurexaChat::OverheadLayout mOverheadLayout;
+    RPSocial::BadgeMark mAccountBadge{};
+    S32             mAccountBadgePixels=0;
     F32             mWidth;
     F32             mHeight;
 //  LLColor4U       mPickColor;

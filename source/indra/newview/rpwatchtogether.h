@@ -17,6 +17,7 @@ public:
     ~RPWatchTogether() override;
     void open(const std::string& origin);
     void close();
+    void focusParty();
     void tick();
     void mode(const std::string& mode);
     bool escape();
@@ -27,6 +28,7 @@ private:
     void send(const std::string& method, const LLSD& value);
     LLSD theme() const;
     void initialize();
+    void partyBridge(const std::string& action,const LLSD& query);
     LLFloater* mOwner;
     LLMediaCtrl* mBrowser;
     RPWatchNames mNames;
@@ -36,7 +38,8 @@ private:
     LLRect mFloatingRect;
     LLFrameTimer mUpdate, mRateWindow;
     S32 mBatches = 0;
-    bool mReady = false;
+    bool mReady = false, mPartyFocus = false;
+    F64 mPartyBridgeAt = 0.;
     std::vector<LLUUID> mObserved;
     std::shared_ptr<bool> mAlive = std::make_shared<bool>(true);
 };

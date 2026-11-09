@@ -23,17 +23,56 @@ class RoleplayStickers(unittest.TestCase):
 #include <limits>
 int main(){using namespace AurexaRPStats;
  Rates r;r.food=.1;r.hygiene=.1;r.sanity=.01;r.stress=.2;r.healthLoss=.3;r.healthRegen=.1;r.sanityRegen=.001;
- Values full{{90,100,100,100}},paused=full;step(paused,r,3600,true);assert(paused==full);
+ Values full{{90,100,100,100,100,100}},paused=full;step(paused,r,3600,true);assert(paused==full);
  Values tick=full,offline=full;step(tick,r,2,false);step(offline,r,36000,false);assert(tick==offline);assert(tick[Health]>full[Health]);assert(tick[Sanity]<100);
- Values hungry{{90,20,90,80}},dirty{{90,90,20,80}},healthy{{90,90,90,80}};
+ Values hungry{{90,20,90,80,100,100}},dirty{{90,90,20,80,100,100}},healthy{{90,90,90,80,100,100}};
  step(hungry,r,1,false);step(dirty,r,1,false);step(healthy,r,1,false);
  assert(hungry[Health]==90&&dirty[Health]==90&&healthy[Health]>90);assert(hungry[Sanity]<healthy[Sanity]&&dirty[Sanity]<healthy[Sanity]);
- Values critical{{90,0,0,0}};step(critical,r,1,false);assert(critical[Health]<90);
+ Values critical{{90,0,0,0,0,100}};step(critical,r,1,false);assert(critical[Health]<90);
  for(int i=0;i<100000;++i)step(critical,r,2,false);for(double value:critical)assert(value>=0&&value<=100&&std::isfinite(value));
- Values corrupt{{-10,120,std::numeric_limits<double>::quiet_NaN(),5}};step(corrupt,r,0,true);assert(corrupt[0]==0&&corrupt[1]==100&&corrupt[2]==100);
+ Values corrupt{{-10,120,std::numeric_limits<double>::quiet_NaN(),5,100,100}};step(corrupt,r,0,true);assert(corrupt[0]==0&&corrupt[1]==100&&corrupt[2]==100);
  assert(withinRange(3,3,true));assert(!withinRange(3.001,3,true));assert(!withinRange(1,3,false));assert(!withinRange(-1,3,true));assert(!withinRange(std::numeric_limits<double>::quiet_NaN(),3,true));
 }
 ''')
+ def test_each_need_drains_health_and_hud_fits_light_dark_sizes(self):
+  policy(r"""
+#include "llaurexarpstats.h"
+#include "llaurexarphudpolicy.h"
+#include <cassert>
+int main(){
+ using namespace AurexaRPStats;
+ Rates r;r.healthLoss=.05;r.warningLoss=.01;r.maxHealthLoss=.09;r.healthRegen=.02;r.drink=.01;r.energy=.01;
+ for(const auto need:{Food,Drink,Hygiene,Sanity}){
+  auto v=fullNeeds;v[Health]=90;v[need]=4;assert(drains(v,r)[need]>0);step(v,r,1,false);assert(v[Health]<90);
+ }
+ auto v=fullNeeds;v[Health]=90;v[Food]=v[Drink]=v[Hygiene]=v[Sanity]=0;
+ step(v,r,1,false);assert(std::abs(v[Health]-89.91)<1e-9);
+ auto energyOff=fullNeeds,energyOn=fullNeeds;
+ advance(energyOff,r,600);r.energyEnabled=true;advance(energyOn,r,600);
+ assert(energyOff[Energy]==100&&energyOn[Energy]<100&&energyOn[Drink]<100);
+ assert(!withinZoneHeight(19.3,20.,3.));
+ assert(withinZoneHeight(19.3,20.,3.,true));
+ assert(!withinZoneHeight(18.9,20.,3.,true));
+ assert(!withinZoneHeight(23.1,20.,3.,true));
+ for(int count:{4,5,6})for(bool compact:{false,true})for(bool horizontal:{false,true}){
+  for(int dpi:{1,2}){
+   int width=1920*dpi/dpi,height=1080*dpi/dpi;
+   const auto logical=AurexaRPHUDPolicy::size(horizontal,compact,1.,horizontal?4:1,count);
+   const auto zoom=AurexaRPHUDPolicy::fit(2.,width,height,logical);
+   const auto actual=AurexaRPHUDPolicy::size(horizontal,compact,zoom,horizontal?4:1,count);
+   assert(actual.width<=width&&actual.height<=height);
+  }
+ }
+}
+""")
+  palette=json.loads((N/'app_settings/aurexa_theme_manifests.json').read_text())['themes']
+  keys=('white_matte','moonveil','gothic_eclipse','lofi_afterhours')
+  self.assertEqual(len({tuple(palette[key]['palette']['surface']) for key in keys}),4)
+  self.assertEqual(len({palette[key]['hud']['frame_style'] for key in keys}),3)
+  resolver=(R/'source/indra/llui/llaurexaglass.h').read_text()
+  self.assertNotIn('AurexaRoleplayActive',resolver)
+  self.assertNotIn('AurexaTheme::apply', (N/'llaurexarp.cpp').read_text(encoding='utf-8'))
+
  def test_wardrobe_off_is_unconditional_and_exceptions_are_independent(self):
   policy(r'''
 #include "llaurexarpstats.h"

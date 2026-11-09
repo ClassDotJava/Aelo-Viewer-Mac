@@ -110,7 +110,13 @@ bool stream(const LLSD& frame) {
  if(targets.empty())return false;
  session().streamRotations=std::move(targets);if(!session().streaming)session().streamTime=LLFrameTimer::getTotalSeconds();session().streaming=true;return true;
 }
-void checkpoint() {if(session().bones.empty())return;if(past.size()>=100)past.erase(past.begin());past.push_back(snapshot());future.clear();}
+void checkpoint(const LLSD& previous) {
+ if(session().bones.empty())return;
+ if(past.size()>=100)past.erase(past.begin());
+ past.push_back(previous);
+ future.clear();
+}
+void checkpoint() {if(!session().bones.empty())checkpoint(snapshot());}
 bool load(const LLSD& pose) {auto before=snapshot();if(!apply(pose)){session().message="Pose rejected: incompatible or invalid bone values.";return false;}if(past.size()>=100)past.erase(past.begin());past.push_back(before);future.clear();return true;}
 void undo(bool redo) {
  auto& from=redo?future:past;auto& to=redo?past:future;if(from.empty())return;

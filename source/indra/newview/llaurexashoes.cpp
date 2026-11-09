@@ -16,6 +16,8 @@
 #include "llskinningutil.h"
 #include "llmatrix4a.h"
 #include "lljoint.h"
+#include "llworld.h"
+#include <limits>
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -31,7 +33,7 @@ S32 priority(LLViewerObject* object){
     const auto* mesh=dynamic_cast<LLVOVolume*>(object);if(!mesh)return 2;
     const auto* skin=mesh->getSkinInfo();if(!skin)return 1;
     for(const auto& name:skin->mJointNames)
-        if(name.find("mFoot")==0||name.find("mToe")==0||name.find("mAnkle")==0)
+        if(AurexaShoeContact::jointFoot(name)>=0)
             return skin->mJointNames.size()<=24?0:2;
     return 2;
 }
@@ -63,8 +65,12 @@ void AurexaShoes::update()
     LLJoint* left=av->getJoint("mFootLeft");LLJoint* right=av->getJoint("mFootRight");
     if(!left || !right){message="Waiting for the avatar skeleton.";return;}
     const LLVector3 feet[2]={left->getWorldPosition(),right->getWorldPosition()};
-    if(fabsf(feet[0].mV[VZ]-feet[1].mV[VZ])>.16f){message="Holding height: feet are on different levels.";return;}
-    F32 soles[2]={100000.f,100000.f};S32 counts[2]={0,0};S32 budget=60000;S32 inspected=0,nearby=0;std::vector<F32> samples[2];
+    const F32 noSole=std::numeric_limits<F32>::infinity();
+    F32 soles[2]={noSole,noSole};
+    bool riggedSoles[2]={false,false};
+    S32 counts[2]={0,0};
+    S32 budget=60000,inspected=0,nearby=0;
+    std::vector<F32> samples[2];
     std::vector<LLViewerObject*> objects;
     for(const auto& attachment:av->mAttachmentPoints)
         if(attachment.second && !attachment.second->getIsHUDAttachment())
@@ -79,16 +85,23 @@ void AurexaShoes::update()
         LLVolume* volume=mesh->getVolume();if(!volume)continue;++inspected;
         std::size_t vertices=0;for(S32 face=0;face<volume->getNumVolumeFaces();++face)vertices+=std::size_t(llmax(0,volume->getVolumeFace(face).mNumVertices));
         if(vertices<3)continue;
-        const bool rigged=mesh->isRiggedMesh();
-        const auto* skin=rigged?mesh->getSkinInfo():nullptr;
-        LLMatrix4a palette[LL_MAX_JOINTS_PER_MESH_OBJECT];U32 joints=0;
+        const auto* skin=mesh->getSkinInfo();
+        const bool rigged=skin!=nullptr;
+        LLMatrix4a palette[LL_MAX_JOINTS_PER_MESH_OBJECT];
+        int jointFeet[LL_MAX_JOINTS_PER_MESH_OBJECT];
+        U32 joints=0;
         if(rigged){
-            if(!skin||mesh->getAvatar()!=av)continue;
+            // The mesh came from our attachment tree. Linked shoe pieces can
+            // lack the root prim's attachment flag and still use our skeleton.
+            if(mesh->getControlAvatar())continue;
             joints=LLSkinningUtil::getMeshJointCount(skin);
             if(joints==0||joints>LL_MAX_JOINTS_PER_MESH_OBJECT||skin->mInvBindMatrix.size()<joints)continue;
+            for(U32 joint=0;joint<joints;++joint)
+                jointFeet[joint]=AurexaShoeContact::jointFoot(skin->mJointNames[joint]);
             LLSkinningUtil::initSkinningMatrixPalette(palette,S32(joints),skin,av);
         }
-        F32 low=100000.f,high=-100000.f;std::vector<LLVector3> points;points.reserve(2048);
+        F32 low=noSole,high=-noSole;
+        for(auto& footSamples:samples)footSamples.clear();
         for(S32 face=0;face<volume->getNumVolumeFaces();++face){
             if(face>=mesh->getNumTEs())continue;
             const auto* te=mesh->getTE(U8(face));if(!te)continue;
@@ -102,33 +115,52 @@ void AurexaShoes::update()
                 if(i<0)continue;
                 --budget;
                 LLVector3 p;
+                int riggedFoot=-1;
                 if(rigged){
-                    if(!geometry.mWeights||!AurexaShoeContact::validSkinWeights(geometry.mWeights[i].getF32ptr(),S32(joints)))continue;
+                    if(!geometry.mWeights)continue;
+                    auto* weights=geometry.mWeights[i].getF32ptr();
+                    if(!AurexaShoeContact::validSkinWeights(weights,S32(joints)))continue;
+                    riggedFoot=AurexaShoeContact::weightedFoot(weights,jointFeet);
                     LLMatrix4a transform;LLVector4a bound,posed;
-                    LLSkinningUtil::getPerVertexSkinMatrix(geometry.mWeights[i].getF32ptr(),palette,false,transform,joints);
+                    LLSkinningUtil::getPerVertexSkinMatrix(weights,palette,false,transform,joints);
                     skin->mBindShapeMatrix.affineTransform(geometry.mPositions[i],bound);
                     transform.affineTransform(bound,posed);p=LLVector3(posed.getF32ptr());
                 }else p=mesh->volumePositionToAgent(LLVector3(geometry.mPositions[i].getF32ptr()));
-                if(!p.isFinite())continue;low=llmin(low,p.mV[VZ]);high=llmax(high,p.mV[VZ]);points.push_back(p);
+                if(!p.isFinite())continue;
+                low=llmin(low,p.mV[VZ]);high=llmax(high,p.mV[VZ]);
+                const LLVector3 leftDelta=p-feet[0],rightDelta=p-feet[1];
+                const F32 dl=leftDelta.mV[VX]*leftDelta.mV[VX]+leftDelta.mV[VY]*leftDelta.mV[VY];
+                const F32 dr=rightDelta.mV[VX]*rightDelta.mV[VX]+rightDelta.mV[VY]*rightDelta.mV[VY];
+                const S32 foot=AurexaShoeContact::sampleFoot(dl,dr,leftDelta.mV[VZ],rightDelta.mV[VZ],riggedFoot);
+                if(foot>=0)samples[foot].push_back(p.mV[VZ]);
             }
         }
         // Reject full bodies, skirts and tall objects rather than mistaking them for shoes.
-        if(high-low>1.25f || high<llmin(feet[0].mV[VZ],feet[1].mV[VZ])-1.f)continue;++nearby;
-        for(const auto& p:points){
-            const F32 dl=(p.mV[VX]-feet[0].mV[VX])*(p.mV[VX]-feet[0].mV[VX])+(p.mV[VY]-feet[0].mV[VY])*(p.mV[VY]-feet[0].mV[VY]);
-            const F32 dr=(p.mV[VX]-feet[1].mV[VX])*(p.mV[VX]-feet[1].mV[VX])+(p.mV[VY]-feet[1].mV[VY])*(p.mV[VY]-feet[1].mV[VY]);
-            const S32 f=AurexaShoeContact::sampleFoot(dl,dr,p.mV[VZ]-feet[0].mV[VZ],p.mV[VZ]-feet[1].mV[VZ]);
-            if(f>=0){samples[f].push_back(p.mV[VZ]);++counts[f];}
+        if(high-low>1.25f || high<llmin(feet[0].mV[VZ],feet[1].mV[VZ])-1.f)continue;
+        ++nearby;
+        for(S32 f=0;f<2;++f){
+            counts[f]+=S32(samples[f].size());
+            if(AurexaShoeContact::lowerSole(samples[f],soles[f]))riggedSoles[f]=rigged;
         }
     }
-    if(counts[0]<3 || counts[1]<3){message=llformat("Shoe scan: %d loaded objects, %d candidates, %d/%d foot samples. Stand still while shoes load.",inspected,nearby,counts[0],counts[1]);return;}
-    for(S32 f=0;f<2;++f){std::sort(samples[f].begin(),samples[f].end());soles[f]=samples[f][samples[f].size()/100];}
-    F32 correction=-1000.f;
+    if(!std::isfinite(soles[0]) || !std::isfinite(soles[1])){message=llformat("Shoe scan: %d loaded objects, %d candidates, %d/%d foot samples. Stand still while shoes load.",inspected,nearby,counts[0],counts[1]);return;}
+    F32 correction=-noSole;
+    F64 floorHeight[2];
+    auto& world=LLWorld::instance();
     for(S32 f=0;f<2;++f){
-        LLVector3 ground,normal;av->resolveHeightAgent(feet[f]+LLVector3(0.f,0.f,.2f),ground,normal);
-        if(!ground.isFinite() || normal.mV[VZ]<.7f || fabsf(ground.mV[VZ]-feet[f].mV[VZ])>1.f){message="Holding height: uncertain or steep contact surface.";return;}
-        correction=llmax(correction,ground.mV[VZ]-soles[f]);
+        const LLVector3d foot=gAgent.getPosGlobalFromAgent(feet[f]);
+        const LLVector3d start=foot+LLVector3d(0.,0.,.7),end=foot-LLVector3d(0.,0.,.65);
+        LLVector3d ground;
+        LLVector3 normal;
+        const F32 hit=world.resolveStepHeightGlobal(av,start,end,ground,normal,nullptr);
+        if(!world.getRegionFromPosGlobal(start)||!std::isfinite(hit)||hit<=0.f||hit>=1.f||
+            !ground.isFinite()||!normal.isFinite()||normal.mV[VZ]<.7f){
+            message="Holding height: uncertain or steep contact surface.";return;
+        }
+        floorHeight[f]=ground.mdV[VZ];
+        correction=llmax(correction,gAgent.getPosAgentFromGlobal(ground).mV[VZ]-soles[f]);
     }
+    if(std::abs(floorHeight[0]-floorHeight[1])>.16){message="Holding height: feet are on different surfaces.";return;}
     if(once){
         last=llclamp(current+correction+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
         av->setHoverOffset(LLVector3(0.f,0.f,last),true);once=false;
@@ -137,5 +169,6 @@ void AurexaShoes::update()
     }
     last=AurexaShoeContact::advance(current,correction,gSavedSettings.getF32("AurexaShoeBias"),gSavedSettings.getF32("AurexaShoeMaxOffset"),gSavedSettings.getF32("AurexaShoeSmoothing"));
     const bool send=now-last_send>1.;av->setHoverOffset(LLVector3(0.f,0.f,last),send);if(send)last_send=now;
-    message=llformat("Mesh contact detected • height %.3f m • %d/%d samples",last,counts[0],counts[1]);
+    message=llformat("%s contact detected • height %.3f m • %d/%d samples",
+        riggedSoles[0]||riggedSoles[1]?"Rigged shoe":"Mesh",last,counts[0],counts[1]);
 }

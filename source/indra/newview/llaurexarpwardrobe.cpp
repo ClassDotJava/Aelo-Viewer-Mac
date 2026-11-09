@@ -18,10 +18,10 @@ namespace {
 double temporaryUntil=0,nextNotice=0;
 bool permitted(bool detach,bool hud,bool accessory){
  if(!AurexaRP::active())return true;
- return AurexaRPStats::wardrobe(AurexaRP::active(),gSavedPerAccountSettings.getBOOL("AurexaRPWardrobeLock"),AurexaRPObjects::nearType("Wardrobe"),LLFrameTimer::getElapsedSeconds()<temporaryUntil,detach,gSavedPerAccountSettings.getBOOL("AurexaRPAllowDetach"),hud,gSavedPerAccountSettings.getBOOL("AurexaRPAllowHUDs"),accessory,gSavedPerAccountSettings.getBOOL("AurexaRPAllowAccessories"));
+ return AurexaRPStats::wardrobe(AurexaRP::active(),gSavedPerAccountSettings.getBOOL("AurexaRPWardrobeLock"),(AurexaRPZones::hasClosets()?AurexaRPZones::contains("Wardrobe"):AurexaRPObjects::nearType("Wardrobe")),LLFrameTimer::getElapsedSeconds()<temporaryUntil,detach,gSavedPerAccountSettings.getBOOL("AurexaRPAllowDetach"),hud,gSavedPerAccountSettings.getBOOL("AurexaRPAllowHUDs"),accessory,gSavedPerAccountSettings.getBOOL("AurexaRPAllowAccessories"));
 }
-void blocked(bool notify){if(!notify)return;const double now=LLFrameTimer::getElapsedSeconds();if(now<nextNotice)return;nextNotice=now+2.;bool assigned=false;for(const auto& e:llsd::inArray(AurexaRP::data()["objects"]))if(e["type"].asString()=="Wardrobe")assigned=true;
- const std::string text=assigned?"Go to your wardrobe to change clothes.":"Assign a Wardrobe in Roleplay > Objects, or use Unlock for 5 minutes in Roleplay settings.";
+void blocked(bool notify){if(!notify)return;const double now=LLFrameTimer::getElapsedSeconds();if(now<nextNotice)return;nextNotice=now+2.;bool assigned=AurexaRPZones::hasClosets();for(const auto& e:llsd::inArray(AurexaRP::savedData()["objects"]))if(e["type"].asString()=="Wardrobe")assigned=true;
+ const std::string text=assigned?"Go to your closet to change clothes.":"Draw a Closet in Roleplay → Zones, or use Unlock for 5 minutes in Roleplay settings.";
  AurexaRP::setStatus(text);LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("GenericAlert",args);
 }
 bool accessory(const std::string& name){std::string lower=name;LLStringUtil::toLower(lower);for(const auto& keyword:llsd::inArray(AurexaRP::config()["accessory_keywords"])){

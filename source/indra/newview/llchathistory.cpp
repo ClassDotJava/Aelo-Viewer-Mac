@@ -30,6 +30,7 @@
 #include "llchathistory.h"
 #include "llaurexachatfont.h"
 #include "llaurexashop.h"
+#include "rpsocial.h"
 #include "llaurexaglass.h"
 #include "llaurexaoverhead.h"
 #include "llaurexasocial.h"
@@ -888,7 +889,15 @@ public:
         LLTextBox* user_name = mUserNameTextBox; //getChild<LLTextBox>("user_name");
         LLTextBox* time_box = mTimeBoxTextBox; //getChild<LLTextBox>("time_box");
 
+        const auto badge = mSourceType == CHAT_SOURCE_AGENT
+            ? RPSocial::primaryBadge(mAvatarID,RPSocial::BadgePlacement::Chat) : RPSocial::BadgeAppearance{};
         LLRect user_name_rect = user_name->getRect();
+        if (mAccountBadgeSpace != badge.space())
+        {
+            user_name_rect.mRight += mAccountBadgeSpace-badge.space();
+            user_name->setShape(user_name_rect);
+            mAccountBadgeSpace = badge.space();
+        }
         S32 user_name_width = user_name_rect.getWidth();
         S32 time_box_width = time_box->getRect().getWidth();
 
@@ -901,7 +910,11 @@ public:
             time_box->setVisible(true);
         }
 
+        if (mInfoCtrl && mInfoCtrl->getVisible()) showInfoCtrl();
         LLPanel::draw();
+        if (badge)
+            RPSocial::drawNameBadge(badge, user_name->getRect(),
+                user_name->getTextPixelWidth() + user_name->getHPad(), getDrawContext().mAlpha);
     }
 
     void updateMinUserNameWidth()
@@ -1042,7 +1055,7 @@ protected:
         if (isVisible)
         {
             const LLRect sticky_rect = mUserNameTextBox->getRect();
-            S32 icon_x = llmin(sticky_rect.mLeft + mUserNameTextBox->getTextBoundingRect().getWidth() + 7, sticky_rect.mRight - 3);
+            S32 icon_x = llmin(sticky_rect.mLeft + mUserNameTextBox->getTextBoundingRect().getWidth() + 7, sticky_rect.mRight - 3)+mAccountBadgeSpace;
             mInfoCtrl->setOrigin(icon_x, sticky_rect.getCenterY() - mInfoCtrl->getRect().getHeight() / 2 ) ;
         }
         mInfoCtrl->setVisible(isVisible);
@@ -1135,6 +1148,7 @@ protected:
     S32                 mMinUserNameWidth;
     const LLFontGL*     mUserNameFont;
     LLTextBox*          mUserNameTextBox;
+    S32                 mAccountBadgeSpace = 0;
     LLTextBox*          mTimeBoxTextBox;
 
     bool                mNeedsTimeBox;
@@ -1290,6 +1304,34 @@ void LLChatHistory::clear()
 static LLTrace::BlockTimerStatHandle FTM_APPEND_MESSAGE("Append Chat Message");
 
 namespace {
+class AeloCompactChatBadge final : public LLPanel
+{
+public:
+    AeloCompactChatBadge(const LLUUID& avatar,S32 pixels,LLTextEditor& editor)
+        : LLPanel(LLPanel::Params()),mAvatar(avatar),mEditor(editor)
+    {
+        setRect(LLRect(0,pixels,pixels,0));
+        setMouseOpaque(false);
+    }
+
+    void draw() override
+    {
+        const auto badge=RPSocial::primaryBadge(mAvatar,RPSocial::BadgePlacement::Chat);
+        if (!badge) return;
+        if (getRect().getWidth()!=badge.pixels)
+        {
+            reshape(badge.pixels,badge.pixels);
+            mEditor.needsReflow();
+        }
+        if (auto icon = RPSocial::badgeImage(badge.mark))
+            icon->draw(getLocalRect(),LLColor4::white % getDrawContext().mAlpha);
+    }
+
+private:
+    LLUUID mAvatar;
+    LLTextEditor& mEditor;
+};
+
 class AurexaHistoryBubble final: public LLPanel {
 public:
  AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style):LLPanel(LLPanel::Params()),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),mMine(chat.mFromID==gAgent.getID() && chat.mSourceType==CHAT_SOURCE_AGENT),mBirth(chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()) {
@@ -1491,9 +1533,19 @@ void LLChatHistory::appendMessage(const LLChat& chat, const LLSD &args, const LL
                 LLStyle::Params link_params(body_message_params);
                 link_params.overwriteFrom(LLStyleMap::instance().lookupAgent(chat.mFromID));
 
-                // Add link to avatar's inspector and delimiter to message.
-                mEditor->appendText(std::string(link_params.link_href) + delimiter,
-                    prependNewLineState, link_params);
+                const auto badge = chat.mSourceType==CHAT_SOURCE_AGENT
+                    ? RPSocial::primaryBadge(chat.mFromID,RPSocial::BadgePlacement::Chat) : RPSocial::BadgeAppearance{};
+                if (badge)
+                {
+                    mEditor->appendText(std::string(link_params.link_href), prependNewLineState, link_params);
+                    LLInlineViewSegment::Params widget;
+                    widget.view=new AeloCompactChatBadge(chat.mFromID,badge.pixels,*mEditor);
+                    widget.left_pad=RPSocial::BADGE_GAP;
+                    mEditor->appendWidget(widget," ",false);
+                    mEditor->appendText(delimiter,false,body_message_params);
+                }
+                else
+                    mEditor->appendText(std::string(link_params.link_href)+delimiter,prependNewLineState,link_params);
                 prependNewLineState = false;
             }
             else if (teleport_separator)

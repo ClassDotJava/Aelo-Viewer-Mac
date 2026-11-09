@@ -2,10 +2,28 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarphudrenderer.h"
 #include "llaurexarphudpolicy.h"
+#include "llaurexaprofiledraw.h"
+#include "llaurexaglass.h"
+#include "llviewercontrol.h"
 #include "llaurexathemepalette.h"
 #include "llrender2dutils.h"
 #include "llfontgl.h"
 namespace {
+F32 luminance(const LLColor4& color)
+{
+    const auto linear=[](F32 value){
+        value=llclamp(value,0.f,1.f);
+        return value<=.04045f?value/12.92f:std::pow((value+.055f)/1.055f,2.4f);
+    };
+    return .2126f*linear(color.mV[0])+.7152f*linear(color.mV[1])+.0722f*linear(color.mV[2]);
+}
+
+bool readable(const LLColor4& ink,const LLColor4& background)
+{
+    const auto text=luminance(ink),surface=luminance(background);
+    return (std::max(text,surface)+.05f)/(std::min(text,surface)+.05f)>=4.5f;
+}
+
 void quad(F32 l,F32 b,F32 r,F32 t,const LLColor4& c){gl_rect_2d(ll_round(l),ll_round(t),ll_round(r),ll_round(b),c);}
 void icon(const std::string& name,F32 x,F32 y,const LLColor4& c){
  gGL.color4fv(c.mV);
@@ -16,44 +34,165 @@ void icon(const std::string& name,F32 x,F32 y,const LLColor4& c){
  else{quad(x-11,y-1,x+11,y+12,c);gl_triangle_2d(ll_round(x-11),ll_round(y),ll_round(x+11),ll_round(y),ll_round(x),ll_round(y-14),c,true);}
 }
 }
-void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRPStats::Values& raw,const std::array<F64,4>& flash,F64 now,F64 warning,F64 critical,const Options& o){
- const auto& p=AurexaThemePalette::current();const auto frame=o.frame=="auto"?p.frameStyle:o.frame,fill=o.fill=="auto"?p.fillStyle:o.fill;
- auto* font=LLFontGL::getFont(LLFontDescriptor(p.font,"Small",LLFontGL::NORMAL));if(!font)font=LLFontGL::getFontSansSerif();
- static const char* labels[]={"Health","Food","Hygiene","Sanity"};
- gGL.pushMatrix();gGL.scalef(o.scale,o.scale,1.f);gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
- for(int i=0;i<4;++i){
-  const int columns=o.horizontal?std::clamp(o.columns,1,4):1,rows=(4+columns-1)/columns;
-  const F32 x=12.f+F32(i%columns)*(o.compact?56.f:272.f);
-  const F32 y=24.f+F32(rows-1-i/columns)*(o.compact?56.f:72.f);
-  const F32 shake=!o.reduced&&raw[i]<=critical?1.5f*std::sin(F32(now)*13.f):0.f;
-  const F32 alpha=o.opacity*F32(AurexaRPHUDPolicy::pulse(raw[i],warning,now,o.reduced));
-  gGL.pushMatrix();gGL.translatef(x+shake,y,0);
-  if(!o.compact){
-   // Frame layer with separate inner bed and bevel, independent of the fill.
-   quad(25,-3,268,55,p.frame%alpha);quad(28,0,265,52,p.surface%alpha);
-   quad(30,48,263,51,p.accent%(alpha*.7f));quad(30,2,263,5,LLColor4(0,0,0,alpha*.35f));
-   if(frame=="organic")for(int n=0;n<4;++n)gl_line_2d(35,8+n*11,258,10+n*11,p.accent%(alpha*.13f));
-   const F32 end=48.f+206.f*F32(AurexaRPHUDPolicy::fraction(shown[i]));
-   quad(46,10,256,31,LLColor4(0,0,0,alpha*.5f));
-   if(fill=="segmented"||frame=="block"){
-    const int blocks=AurexaRPHUDPolicy::segments(shown[i]);for(int n=0;n<12;++n)quad(48+n*17.1f,12,62+n*17.1f,29,(n<blocks?p.fills[i]:p.frame)%alpha);
-   }else if(fill=="angled"){
-    const F32 tip=llmin(8.f,llmax(0.f,end-48.f));quad(48,12,end-tip,29,p.fills[i]%alpha);gl_triangle_2d(ll_round(end-tip),12,ll_round(end),29,ll_round(end-tip),29,p.fills[i]%alpha,true);
-   }else quad(48,12,end,29,p.fills[i]%alpha);
-   // Gloss and bounded idle shimmer are individual layers.
-   if(end>48)quad(48,23,end,29,LLColor4(1,1,1,alpha*p.gloss*.46f));
-   if(!o.reduced&&end>48){const F32 sx=48+F32(std::fmod(now*.12+i*.2,1.))*206;quad(sx,12,llmin(end,sx+6),29,LLColor4(1,1,1,sx<end?alpha*.12f:0.f));}
-   font->renderUTF8(std::string(labels[i])+llformat("  %.0f",shown[i]),0,48,40,p.text%alpha,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::NORMAL,LLFontGL::NO_SHADOW);
-  }
-  // Badge, icon and optional ornament layers are never baked into a flat bar.
-  gGL.color4fv((p.frame%alpha).mV);gl_circle_2d(22,25,25,frame=="block"?8:32,true);
-  gGL.color4fv((p.accent%alpha).mV);gl_circle_2d(22,25,22,frame=="block"?8:32,true);
-  gGL.color4fv((p.surface%alpha).mV);gl_circle_2d(22,25,19,frame=="block"?8:32,true);
-  icon(o.icons[i],22,25,p.fills[i]%alpha);
-  if(frame=="organic"){gl_triangle_2d(0,42,8,58,15,44,p.accent%alpha,true);gl_triangle_2d(31,5,46,-2,40,15,p.accent%alpha,true);}
-  if(!o.reduced&&now-std::abs(flash[i])<.45){const F32 a=alpha*F32(1.-(now-std::abs(flash[i]))/.45)*.5f;gGL.color4fv((flash[i]<0?LLColor4(1,.2f,.2f,a):LLColor4(.35f,1,.55f,a)).mV);gl_circle_2d(22,25,23,32,true);}
-  if(raw[i]<=critical)font->renderUTF8("!",0,40,43,p.text%alpha,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::BOLD,LLFontGL::NO_SHADOW);
-  gGL.popMatrix();
- }
- gGL.popMatrix();
+void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRPStats::Values& raw,
+                               const AurexaRPStats::Values& flash,F64 now,F64 warning,F64 critical,
+                               const Options& o)
+{
+    using namespace AurexaRPStats;
+    using AurexaProfileDraw::mix;
+    const auto& p=AurexaThemePalette::current();
+    const auto frame=o.frame=="auto"?p.frameStyle:o.frame;
+    const auto fill=o.fill=="auto"?p.fillStyle:o.fill;
+    const bool light=luminance(p.surface)>.29f;
+    const LLColor4 base=mix(p.surface,light?LLColor4::white:LLColor4::black,.22f);
+    const LLColor4 safeInk=light?LLColor4(.075f,.085f,.105f,1):LLColor4(.96f,.97f,.99f,1);
+    const LLColor4 ink=readable(p.text,base)?p.text:safeInk;
+    const LLColor4 muted=readable(p.muted,base)?p.muted:mix(ink,base,.21f);
+    const LLColor4 edge=mix(p.frame,ink,light?.24f:.20f);
+    const LLColor4 bed=mix(base,ink,light?.09f:.13f);
+    const LLColor4 highlight=mix(base,p.accent,light?.17f:.22f);
+    const F32 radius=frame=="block"?4.f:frame=="organic"?16.f:10.f;
+    const F32 alpha=o.opacity;
+    auto* font=LLFontGL::getFont(LLFontDescriptor(p.font,"Small",LLFontGL::NORMAL));
+    if(!font) font=LLFontGL::getFontSansSerifSmall();
+    if(!font) return;
+    const auto box=[&](int x,int y,int w,int h,F32 rounding,const LLColor4& top,const LLColor4& bottom){
+        AurexaProfileDraw::rounded(LLRect(x,y+h,x+w,y),rounding,top%alpha,bottom%alpha);
+    };
+    const auto label=[&](const std::string& text,int x,int y,const LLColor4& color,int width,
+                         LLFontGL::HAlign align=LLFontGL::LEFT,U8 style=LLFontGL::NORMAL){
+        font->renderUTF8(text,0,F32(x),F32(y),color%alpha,align,LLFontGL::BASELINE,style,
+                         LLFontGL::NO_SHADOW,S32_MAX,width,nullptr,true);
+    };
+
+    const int count=4+int(o.split)+int(o.energy);
+    const auto size=AurexaRPHUDPolicy::size(o.horizontal,o.compact,1.,o.columns,count);
+    const int rowHeight=o.compact?29:43;
+    const int width=(size.width-28)/o.columns;
+    const std::array<Need,6> order{{Health,Food,Hygiene,Sanity,o.split?Drink:Energy,Energy}};
+    gGL.pushMatrix();
+    gGL.scalef(o.scale,o.scale,1.f);
+    box(1,1,size.width-2,size.height-2,radius,edge,mix(edge,base,.7f));
+    box(2,2,size.width-4,size.height-4,radius,highlight,base);
+    const auto artwork=AurexaGlass::artStyle();
+    if(!artwork.empty())
+        AurexaPremium::frame(artwork,LLRect(2,size.height-2,size.width-2,2),F32(now),
+                            !o.reduced&&gSavedSettings.getBOOL("AurexaPremiumMotion"),alpha*.82f,o.compact);
+    box(12,size.height-36,size.width-24,1,0,edge,edge);
+    if(frame=="organic"||frame=="glossy")
+    {
+        const LLColor4 jewel=mix(p.accent,ink,.3f)%alpha;
+        gl_triangle_2d(13,size.height-33,17,size.height-29,21,size.height-33,jewel,true);
+        gl_triangle_2d(13,size.height-33,17,size.height-37,21,size.height-33,jewel,true);
+    }
+
+    for(int i=0;i<count;++i)
+    {
+        const auto need=order[i];
+        const bool combined=need==Food&&!o.split;
+        const double current=combined?std::min(shown[Food],shown[Drink]):shown[need];
+        const double real=combined?std::min(raw[Food],raw[Drink]):raw[need];
+        const int x=14+i%o.columns*width;
+        const int y=size.height-44-(i/o.columns+1)*rowHeight;
+        const int barLeft=x+(o.compact?28:36);
+        const int barWidth=width-(o.compact?38:46);
+        const int barY=y+(o.compact?2:5);
+        const auto colorIndex=need==Drink?Hygiene:need==Energy?Food:need;
+        const auto tone=o.custom[colorIndex]?o.fillOverrides[colorIndex]:p.fills[colorIndex];
+        const auto color=mix(tone,light?LLColor4::black:LLColor4::white,.10f);
+        const auto bright=mix(color,LLColor4::white,.18f+p.gloss*.15f);
+        const auto dark=mix(color,LLColor4::black,.22f);
+        const auto iconName=need==Drink?"drop":need==Energy?"bolt":o.icons[need];
+
+        if(!o.compact) box(x,y+1,width-4,rowHeight-4,radius*.65f,mix(bed,highlight,.58f),base);
+        const int iconY=y+(o.compact?15:22);
+        box(x+3,iconY-11,22,22,frame=="block"?3.f:8.f,mix(tone,base,.69f),bed);
+        gGL.pushMatrix();
+        gGL.translatef(F32(x+14),F32(iconY),0);
+        gGL.scalef(.54f,.54f,1.f);
+        icon(iconName,0,0,mix(color,ink,.32f)%alpha);
+        gGL.popMatrix();
+        const int textY=y+(o.compact?13:21);
+        label(combined?"Food & Drink":labels[need],barLeft,textY,ink,barWidth-43);
+        const auto pulse=F32(AurexaRPHUDPolicy::pulse(real,warning,now,o.reduced));
+        label(llformat("%.0f%%",real),barLeft+barWidth,textY,real<=critical?mix(color,ink,.45f):muted,
+              45,LLFontGL::RIGHT,LLFontGL::BOLD);
+        const int thickness=o.compact?5:8;
+        box(barLeft,barY,barWidth,thickness,4,bed,bed);
+        const int end=ll_round(F32(AurexaRPHUDPolicy::fraction(current))*F32(barWidth));
+        const auto lit=mix(dark,bright,pulse);
+        if(fill=="segmented"||frame=="block")
+        {
+            const int segments=12;
+            for(int segment=0;segment<segments;++segment)
+            {
+                const int left=segment*barWidth/segments;
+                const int segmentWidth=(segment+1)*barWidth/segments-left-2;
+                box(barLeft+left,barY,std::min(segmentWidth,end-left),thickness,1,lit,dark);
+            }
+        }
+        else if(end>0)
+        {
+            const int tip=fill=="angled"?std::min(5,end):0;
+            box(barLeft,barY,end-tip,thickness,tip?1.f:4.f,lit,dark);
+            if(tip) gl_triangle_2d(barLeft+end-tip,barY,barLeft+end,barY+thickness,
+                                   barLeft+end-tip,barY+thickness,lit%alpha,true);
+            if(!o.reduced&&end>12)
+            {
+                const int glint=int(std::fmod(now*.25+i*.17,1.)*barWidth);
+                if(glint<end-5) box(barLeft+glint,barY+thickness-2,5,1,1,bright,bright);
+            }
+        }
+        const auto change=flash[need];
+        const auto age=now-std::abs(change);
+        if(!o.reduced&&change&&age<.5)
+        {
+            const auto tint=change<0?LLColor4(1,.31f,.38f,1):LLColor4(.32f,.88f,.63f,1);
+            box(barLeft,barY,end,thickness,4,tint%F32(.5-age),tint%F32(.5-age));
+        }
+    }
+
+    std::string effects;
+    const auto chip=[&](const char* name){
+        if(!effects.empty()) effects+="  ·  ";
+        effects+=name;
+    };
+    if(o.collapsed) chip("Collapsed");
+    else if(o.paused) chip("Paused");
+    else
+    {
+        if(raw[Food]<=warning) chip("Hungry");
+        if(raw[Drink]<=warning) chip("Thirsty");
+        if(raw[Hygiene]<=warning) chip("Dirty");
+        if(raw[Sanity]<=warning) chip("Stressed");
+        if(o.energy&&raw[Energy]<=warning) chip("Exhausted");
+        if(effects.empty()&&std::min(raw[Food],raw[Drink])>=85) chip("Well-fed");
+        if(o.energy&&raw[Energy]>=85) chip("Rested");
+        if(effects.empty()) chip("Steady");
+    }
+    box(14,25,size.width-28,20,radius*.6f,bed,base);
+    label(effects,22,31,ink,size.width-44);
+    if(!o.interaction.empty())
+    {
+        const auto tint=mix(p.accent,ink,.36f);
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.color4fv((bed%alpha).mV);
+        gl_circle_2d(22,14,7,24,false);
+        const F32 progress=F32(std::clamp(o.progress,0.,1.));
+        const auto ring=tint%alpha;
+        gGL.color4fv(ring.mV);
+        gGL.begin(LLRender::TRIANGLE_STRIP);
+        for(int i=0;i<=28;++i)
+        {
+            const F32 angle=1.5707963f-F32(i)*progress*.2243995f;
+            const F32 x=std::cos(angle),y=std::sin(angle);
+            gGL.vertex2f(22+7*x,14+7*y);
+            gGL.vertex2f(22+5*x,14+5*y);
+        }
+        gGL.end();
+        label(o.interaction,35,9,muted,size.width-54);
+    }
+    else label(llformat("Food %.0f%%  ·  Drink %.0f%%",raw[Food],raw[Drink]),
+               19,9,muted,size.width-38);
+    gGL.popMatrix();
 }

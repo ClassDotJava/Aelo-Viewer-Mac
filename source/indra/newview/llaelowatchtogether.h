@@ -10,6 +10,7 @@ public:
     explicit LLFloaterAeloWatchTogether(const LLSD& key);
     ~LLFloaterAeloWatchTogether() override;
     bool postBuild() override;
+    void showParty();
     void onOpen(const LLSD& key) override;
     void onClose(bool app_quitting) override;
     void draw() override;

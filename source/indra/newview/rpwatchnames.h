@@ -10,7 +10,7 @@ class RPWatchNames
 public:
     using Reply = std::function<void(const LLSD&)>;
     ~RPWatchNames() { cancel(); }
-    void request(const std::vector<LLUUID>& ids, Reply reply);
+    void request(const std::vector<LLUUID>& ids, Reply reply, bool portraits = true);
     void cancel();
 private:
     std::vector<LLAvatarNameCache::callback_connection_t> mConnections;

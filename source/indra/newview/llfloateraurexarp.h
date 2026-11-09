@@ -1,11 +1,16 @@
 #pragma once
 #include "llfloater.h"
+#include "lluuid.h"
 #include "llaurexarpstats.h"
 class LLFloaterAurexaRP final:public LLFloater {
 public:explicit LLFloaterAurexaRP(const LLSD& key):LLFloater(key){}bool postBuild() override;void onOpen(const LLSD&) override;void draw() override;
-private:void refreshObjects();void refreshFood();void selectObject();void selectFood();F64 mNext=0.;
+bool handleMouseDown(S32 x,S32 y,MASK mask) override;
+bool handleMouseUp(S32 x,S32 y,MASK mask) override;
+bool handleHover(S32 x,S32 y,MASK mask) override;
+void onMouseCaptureLost() override;
+private:void refreshZones();void selectZone();void bindZones();void refreshObjects();void bindFood();void renderFoodCards();void refreshFood();void selectObject();void selectFood();F64 mNext=0.,mFoodSearchAt=0.;bool mOptionsLoaded=false;LLSD mZoneSnapshot,mTemplates;std::vector<int> mFoodResults;int mFoodPage=0,mFoodSelection=-1;bool mFoodGrid=true;int mDraggedRecipe=-1;LLUUID mDragAvatar;bool mOverServing=false;
 };
 class LLFloaterAurexaRPHUD final:public LLFloater {
-public:explicit LLFloaterAurexaRPHUD(const LLSD& key):LLFloater(key){}void onOpen(const LLSD&) override;void draw() override;
-private:AurexaRPStats::Values mShown{{100,100,100,100}},mLast{{100,100,100,100}};std::array<F64,4> mFlash{{0,0,0,0}};F64 mAt=0,mSaved=0,mOpened=0;
+public:explicit LLFloaterAurexaRPHUD(const LLSD& key):LLFloater(key){}bool postBuild() override;void onOpen(const LLSD&) override;void draw() override;
+private:AurexaRPStats::Values mShown=AurexaRPStats::fullNeeds,mLast=AurexaRPStats::fullNeeds,mFlash{};F64 mAt=0,mSaved=0,mOpened=0;bool mPlace=true;
 };

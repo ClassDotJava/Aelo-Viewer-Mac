@@ -18,6 +18,9 @@ LLSD profileStickers(const LLUUID&);std::string stickerAssetURL(const std::strin
 void loadStickers(std::function<void(LLSD)>);void saveStickers(const LLSD&,S32,std::function<void(LLSD)>);
 std::string roleLabel(const LLUUID& avatar);
 LLSD roleStyle(const LLUUID& avatar);
+bool socialAvailable();
+LLSD accountBadges(const LLUUID& avatar, bool profileOpen = true);
+void requestActivity(const std::string& action,const LLSD& body,std::function<void(LLSD)> done);
 std::string musicLabel(const LLUUID& avatar);
 void drawMusicIcon(const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,F32 x,F32 y,F32 alpha);
 void updateExperience();
@@ -43,6 +46,7 @@ bool nameTagPortraitEnabled();
 bool nameTagEquipped(const LLUUID& avatar);
 bool drawNameTag(const LLUUID& avatar,const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,const LLRect& rect,F32 alpha);
 void drawCardBackground(const LLUUID& avatar, LLView* panel);
+void drawActivityBackground(const LLUUID& avatar, const LLRect& rect, const std::string& style);
 void drawCardFrame(const LLUUID& avatar, LLView* panel);
 void drawProfile(const LLUUID& avatar, LLView* panel, LLView* banner, LLView* picture);
 }

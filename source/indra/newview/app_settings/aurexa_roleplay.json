@@ -11,9 +11,15 @@
     "stress_decay": 0.0022222222222222222,
     "health_loss": 0.03,
     "health_regen": 0.005,
-    "sanity_regen": 0.0002
+    "sanity_regen": 0.0002,
+    "drink_decay": 0.0033,
+    "energy_decay": 0.0018,
+    "sanity_penalty": 0.75,
+    "warning_health_loss": 0.006,
+    "max_health_loss": 0.11
   },
   "interaction_seconds": 12,
+  "bed_zone_recovery": 3,
   "interaction_radius": 3,
   "wardrobe_radius": 3,
   "fallback_radius": 12,
@@ -232,42 +238,16 @@
       "animation": ""
     }
   ],
-  "skin": {
-    "name": "Afterlight Survival",
-    "surface": [
-      0.055,
-      0.065,
-      0.06,
-      1
-    ],
-    "raised": [
-      0.095,
-      0.12,
-      0.1,
-      1
-    ],
-    "accent": [
-      0.65,
-      0.79,
-      0.52,
-      1
-    ],
-    "ink": [
-      0.94,
-      0.96,
-      0.9,
-      1
-    ],
-    "muted": [
-      0.65,
-      0.7,
-      0.63,
-      1
-    ],
-    "font": "SansSerif",
-    "hud_font": "Monospace",
-    "transition_seconds": 0.25
-  },
   "tv_seated_bonus": 1.35,
-  "kitchen_bonus": 1.5
+  "kitchen_bonus": 1.5,
+  "presets": {
+    "casual": 0.5,
+    "standard": 1,
+    "hardcore": 1.75
+  },
+  "comfort": 65,
+  "offline_max_seconds": 7200,
+  "collapse_seconds": 90,
+  "collapse_recovery": 15,
+  "collapse_requires_rest": false
 }
