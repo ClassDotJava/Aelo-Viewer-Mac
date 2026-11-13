@@ -1,10 +1,21 @@
 #!/bin/bash
 set -o pipefail
 cd -- "$(dirname -- "$0")" || exit 1
+if [[ "$OSTYPE" != darwin* ]]; then
+    echo 'This script builds Aelo on macOS with Xcode.'
+    echo 'On Windows, use BUILD_AUREXA.cmd for a Windows build or see MACOS_START_HERE.txt to build for macOS on GitHub Actions.'
+    exit 1
+fi
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
-# Keep setup-python's interpreter first on GitHub; Homebrew may be newer and
-# incompatible with the selected toolchain's pinned Python dependencies.
-aurexa_candidates=(python3 /opt/homebrew/bin/python3 /usr/local/bin/python3)
+# Prefer Python 3.12. GitHub puts setup-python on PATH, and Homebrew's
+# python@3.12 formula provides a versioned executable.
+aurexa_candidates=(
+    python3.12
+    /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+    python3
+    /opt/homebrew/bin/python3
+    /usr/local/bin/python3
+)
 if [[ -n "${AUREXA_PYTHON:-}" ]]; then aurexa_candidates=("$AUREXA_PYTHON"); fi
 aurexa_python=''
 for candidate in "${aurexa_candidates[@]}"; do
@@ -14,7 +25,12 @@ for candidate in "${aurexa_candidates[@]}"; do
     fi
 done
 if [[ -z "$aurexa_python" ]]; then
-    echo 'Python 3.11+ is missing. Install Python 3.12 or set AUREXA_PYTHON to its full path.'
+    if [[ -n "${AUREXA_PYTHON:-}" ]]; then
+        printf 'AUREXA_PYTHON cannot run Python 3.11 or newer: %s\n' "$AUREXA_PYTHON"
+        echo 'Correct the path or unset AUREXA_PYTHON to use automatic detection.'
+    else
+        echo 'Could not find Python 3.11 or newer. Install Python 3.12 or set AUREXA_PYTHON to the full path of an existing installation.'
+    fi
     exit 1
 fi
 "$aurexa_python" -u ./build_macos.py "$@" 2>&1 | tee ./aurexa-macos-build.log

@@ -87,4 +87,19 @@ class CurrentMacSourceTests(unittest.TestCase):
         staged=subprocess.check_output(['git','show',':source/test.png.partial'],cwd=self.root)
         self.assertEqual(staged,data)
 
+    def test_git_preserves_cursor_bytes(self):
+        root = Path(__file__).resolve().parents[1]
+        source = self.root / 'source'
+        source.mkdir()
+        (source / '.gitattributes').write_bytes((root / 'source/.gitattributes').read_bytes())
+        cursor_path = 'source/test.cur'
+        cursor_bytes = b'\x00\x00\x02\x00\r\n\x04\xff'
+        (self.root / cursor_path).write_bytes(cursor_bytes)
+
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        subprocess.run(['git', '-c', 'core.safecrlf=false', 'add', 'source'],
+                       cwd=self.root, check=True)
+        staged = subprocess.check_output(['git', 'show', ':' + cursor_path], cwd=self.root)
+        self.assertEqual(staged, cursor_bytes)
+
 if __name__=='__main__':unittest.main()

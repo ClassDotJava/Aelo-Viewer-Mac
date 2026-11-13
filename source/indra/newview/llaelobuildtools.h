@@ -4,10 +4,12 @@
 #include "llaeloformlayout.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
+#include "llcombobox.h"
 #include "llfloatertools.h"
 #include "llkeyboard.h"
 #include "llradiogroup.h"
 #include "llselectmgr.h"
+#include "llslider.h"
 #include "lltabcontainer.h"
 #include "lltexturectrl.h"
 #include "lllineeditor.h"
@@ -19,7 +21,12 @@
 #include "llviewercontrol.h"
 #include "llviewertexture.h"
 #include "lluicolortable.h"
+#include "llaurexacomponents.h"
+#include "llaurexathemepalette.h"
 #include <array>
+#include <algorithm>
+#include <initializer_list>
+#include <vector>
 #include <string_view>
 
 class LLAeloBuildTools final : public LLFloaterTools
@@ -38,66 +45,129 @@ public:
             return true;
         }
 
-        // Keep the native tab instances and callbacks. The Studio adds a
-        // search bar above them, rather than opening a second build toolset.
-        constexpr S32 header = 34;
-        const S32 nativeTop = mTab->getRect().mTop;
-        auto* land = findChild<LLPanel>("land info panel");
-        for (auto* child : *getChildList())
-        {
-            if (child == mTab || child == land ||
-                (child->getRect().mTop <= nativeTop && (child->getFollows() & FOLLOWS_TOP)))
-            {
-                child->translate(0, -header);
-            }
-        }
-        // The classic layout is deliberately sized to its minimum usable
-        // width before enabling the scrollbar to avoid clipping right-edge fields.
         setTitle("Edit Studio");
         setShortTitle("EDIT STUDIO");
         addStudioHeader();
+        mTextStatus->setColor(LLUIColorTable::instance().getColor("AurexaText"));
+        mTextSelectionCount->setColor(LLUIColorTable::instance().getColor("AurexaMuted"));
+        mTextSelectionFaces->setColor(LLUIColorTable::instance().getColor("AurexaMuted"));
+        mTextSelectionEmpty->setColor(LLUIColorTable::instance().getColor("AurexaMuted"));
+        addStudioNavigation();
+        mLandPanel = findChild<LLPanel>("land info panel");
+        mTab->setTabsHidden(true);
         for (S32 index = 0; index < mTab->getTabCount(); ++index)
         {
             if (auto* panel = mTab->getPanelByIndex(index))
             {
-                if (panel->getName() == "Object") layoutTransforms(*panel);
-                if (panel->getName() == "Texture") addTextureTools(*panel);
+                if (panel->getName() == "Texture")
+                    addTextureTools(*panel);
                 if (auto* scroll = AeloFormLayout::makeScrollable(*panel, "build_panel"))
                 {
                     scroll->setMouseOpaque(false);
+                    mPages.push_back({panel, scroll, panel->findChild<LLPanel>("build_panel_content"), {}, {}, {}, 0});
+                    preparePage(mPages.back());
                 }
             }
         }
-        if (land)
+        if (mLandPanel)
         {
-            land->setFollows(FOLLOWS_ALL);
-            AeloFormLayout::makeScrollable(*land, "build_panel");
+            mLandPanel->setFollows(FOLLOWS_ALL);
+            AeloFormLayout::makeScrollable(*mLandPanel, "build_panel");
         }
         mTab->setFollows(FOLLOWS_ALL);
         setCanResize(true);
-        const S32 minWidth = llmax(320, mTab->getRect().getWidth() + AeloFormLayout::scrollbar_width + 6);
-        const S32 width = llmax(minWidth, getRect().getWidth());
-        setResizeLimits(minWidth, 412);
-        reshape(width, getRect().getHeight() + header);
+        setResizeLimits(minimumWidth, minimumHeight);
+        mStudio = true;
+        reshape(llmax(470, getRect().getWidth()), llmax(650, getRect().getHeight()));
         return true;
+    }
+
+    void reshape(S32 width, S32 height, bool calledFromParent = true) override
+    {
+        LLFloaterTools::reshape(width, height, calledFromParent);
+        if (mStudio && !isMinimized())
+        {
+            layoutWorkspace(width, height);
+        }
+    }
+
+    bool handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType type,
+        void* cargo, EAcceptance* accept, std::string& tooltip) override
+    {
+        if (mStudio && !isMinimized())
+        {
+            S32 hovered = -1;
+            for (S32 index = 0; index < PANEL_COUNT; ++index)
+            {
+                const auto* tab = mStudioTabs[index];
+                if (tab->getVisible() && tab->getEnabled() && tab->getRect().pointInRect(x, y))
+                {
+                    hovered = index;
+                    break;
+                }
+            }
+            const F64 now = LLFrameTimer::getElapsedSeconds();
+            if (hovered != mDragTab || now - mDragTabLast > .20)
+            {
+                mDragTab = hovered;
+                mDragTabSince = now;
+            }
+            mDragTabLast = now;
+            if (!drop && hovered >= 0 && hovered != mTab->getCurrentPanelIndex() && now - mDragTabSince >= .35)
+                mTab->selectTab(hovered);
+        }
+        return LLFloaterTools::handleDragAndDrop(x, y, mask, drop, type, cargo, accept, tooltip);
     }
 
     void draw() override
     {
-        if (mUndo)
+        if (mStudio && !isMinimized())
         {
             auto& selection = LLSelectMgr::instance();
             mUndo->setEnabled(selection.canUndo());
             mRedo->setEnabled(selection.canRedo());
+            updateNavigation();
             if (mTexture && mTexture->isInVisibleChain())
             {
                 updateFaceButtons();
             }
+            for (auto& page : mPages)
+                if (page.panel->isInVisibleChain()) layoutPage(page);
         }
         LLFloaterTools::draw();
     }
 
 private:
+    static constexpr S32 minimumWidth = 390;
+    static constexpr S32 minimumHeight = 438;
+    struct Section
+    {
+        LLTextBox* title = nullptr;
+        LLView* surface = nullptr;
+    };
+    struct Page
+    {
+        LLPanel* panel;
+        LLScrollContainer* scroll;
+        LLPanel* content;
+        std::vector<Section> sections;
+        std::vector<LLView*> controls;
+        std::vector<bool> visibility;
+        S32 width = 0;
+    };
+    bool mStudio = false;
+    S32 mDragTab = -1;
+    F64 mDragTabSince = 0., mDragTabLast = 0.;
+    LLPanel* mLandPanel = nullptr;
+    LLView* mToolSurface = nullptr;
+    LLView* mSelectionSurface = nullptr;
+    LLButton* mClassic = nullptr;
+    LLTextBox* mScopeCaption = nullptr;
+    std::array<LLButton*, 4> mTransformButtons{};
+    std::array<LLButton*, PANEL_COUNT> mStudioTabs{};
+    std::array<LLButton*, 3> mMaterialChannels{};
+    LLRadioGroup* mMaterialRadio = nullptr;
+    std::vector<Page> mPages;
     LLLineEditor* mFind = nullptr;
     LLButton* mUndo = nullptr;
     LLButton* mRedo = nullptr;
@@ -107,6 +177,9 @@ private:
     std::array<LLButton*, 8> mFaces{};
     LLButton* mAllFaces = nullptr;
     LLButton* mInvertFaces = nullptr;
+    LLButton* mPreviousFaces = nullptr;
+    LLButton* mNextFaces = nullptr;
+    LLButton* mResetUV = nullptr;
     S32 mFacePage = 0;
     LLUUID mFaceObject;
     class UVPreview final : public LLUICtrl
@@ -204,15 +277,10 @@ private:
                 !mStudio.previewFace() || (x == mX && y == mY && mLastUpdate < 0.)) return;
             const F64 now = LLFrameTimer::getElapsedSeconds();
             if (!final && mLastUpdate >= 0. && now - mLastUpdate < .085) return;
-            auto* u = mStudio.mTexture->findChild<LLSpinCtrl>("TexOffsetU");
-            auto* v = mStudio.mTexture->findChild<LLSpinCtrl>("TexOffsetV");
-            if (!u || !v || !u->isInEnabledChain() || !v->isInEnabledChain()) return;
             const F32 nextU = std::remainder(mU + F32(x - mX) / F32(getRect().getWidth()), 1.f);
             const F32 nextV = std::remainder(mV + F32(y - mY) / F32(getRect().getHeight()), 1.f);
             if (mLastUpdate >= 0. && nextU == mLastU && nextV == mLastV) return;
-            u->forceSetValue(LLSD(nextU));
-            v->forceSetValue(LLSD(nextV));
-            u->onCommit(); // Native diffuse callback commits the UV fields together.
+            if (!mStudio.commitUVOffset(nextU, nextV)) return;
             mLastUpdate = now;
             mLastU = nextU;
             mLastV = nextV;
@@ -227,6 +295,94 @@ private:
     };
     UVPreview* mUVPreview = nullptr;
 
+    class Surface final : public LLView
+    {
+    public:
+        Surface(const LLView::Params& params, bool accent) : LLView(params), mAccent(accent) {}
+        void draw() override
+        {
+            const auto& palette = AurexaThemePalette::current();
+            const auto outline = AurexaProfileDraw::mix(palette.surface, mAccent ? palette.accent : palette.frame, .42f);
+            const auto fill = AurexaProfileDraw::mix(palette.surface, mAccent ? palette.accent : palette.text,
+                mAccent ? .09f : .035f);
+            const F32 alpha = getDrawContext().mAlpha;
+            LLRect bounds = getLocalRect();
+            AurexaProfileDraw::rounded(bounds, 10.f, outline % alpha, outline % alpha);
+            bounds.stretch(-1);
+            AurexaProfileDraw::rounded(bounds, 9.f, fill % alpha, palette.surface % alpha);
+        }
+
+    private:
+        bool mAccent;
+    };
+
+    static LLView* addSurface(LLView& parent, bool accent = false)
+    {
+        LLView::Params params;
+        params.name("studio_section_surface");
+        params.mouse_opaque(false);
+        params.follows.flags(FOLLOWS_NONE);
+        auto* surface = new Surface(params, accent);
+        parent.addChildInBack(surface);
+        return surface;
+    }
+
+    static LLTextBox* caption(LLView& parent, const std::string& text, bool heading = false)
+    {
+        LLTextBox::Params params;
+        params.name("studio_section_heading");
+        params.font(heading ? LLFontGL::getFontSansSerifBold() : LLFontGL::getFontSansSerifSmall());
+        params.text_color(LLUIColorTable::instance().getColor(heading ? "AurexaText" : "AurexaMuted"));
+        params.mouse_opaque(false);
+        auto* label = LLUICtrlFactory::create<LLTextBox>(params);
+        label->setText(text);
+        parent.addChild(label);
+        return label;
+    }
+
+    static void place(LLView* view, S32 x, S32 top, S32 width, S32 height)
+    {
+        if (view)
+        {
+            view->setFollowsNone();
+            if (auto* spin = dynamic_cast<LLSpinCtrl*>(view))
+            {
+                if (auto* editor = spin->findChild<LLLineEditor>("SpinCtrl Editor"))
+                {
+                    // The native UV labels reserve nearly 200 pixels. Refit
+                    // the label, arrows and editor when a row has two fields.
+                    const LLRect oldEditor = editor->getRect();
+                    if (auto* label = spin->findChild<LLTextBox>("SpinCtrl Label"))
+                    {
+                        const S32 labelWidth = llmin(label->getRect().getWidth(), llmax(10, width - 60));
+                        const S32 delta = labelWidth - label->getRect().getWidth();
+                        if (delta)
+                        {
+                            label->reshape(labelWidth, label->getRect().getHeight(), true);
+                            for (auto* child : *spin->getChildList())
+                                if (child != label && child != editor) child->translate(delta, 0);
+                            editor->setOrigin(oldEditor.mLeft + delta, oldEditor.mBottom);
+                        }
+                    }
+                    editor->setFollows(FOLLOWS_LEFT | FOLLOWS_RIGHT | FOLLOWS_BOTTOM);
+                    view->setShape(LLRect(x, top, x + width, top - height));
+                    const LLRect bounds = editor->getRect();
+                    editor->reshape(llmax(24, width - bounds.mLeft), bounds.getHeight(), true);
+                    return;
+                }
+            }
+            view->setShape(LLRect(x, top, x + width, top - height));
+        }
+    }
+
+    static void styleButton(LLButton& control)
+    {
+        control.setFont(LLFontGL::getFontSansSerifSmall());
+        control.setUnselectedLabelColor(LLUIColorTable::instance().getColor("AurexaText"));
+        control.setSelectedLabelColor(LLUIColorTable::instance().getColor("AurexaSelectedInk"));
+        control.setUseEllipses(true);
+    }
+
     template<typename Callback>
     static LLButton* button(LLView& parent, const char* name, const std::string& label,
         const LLRect& rect, const char* hint, Callback callback)
@@ -238,6 +394,7 @@ private:
         params.tool_tip(hint);
         params.hover_hand_cursor(true);
         auto* result = LLUICtrlFactory::create<LLButton>(params);
+        styleButton(*result);
         result->setFollows(FOLLOWS_TOP | FOLLOWS_LEFT);
         result->setClickedCallback([callback](LLUICtrl*, const LLSD&) { callback(); });
         parent.addChild(result);
@@ -246,7 +403,7 @@ private:
 
     void addStudioHeader()
     {
-        const S32 y = mTab->getRect().mTop + 29;
+        constexpr S32 y = 40;
         LLLineEditor::Params params;
         params.name("edit_studio_find");
         params.rect(LLRect(7, y, 132, y - 25));
@@ -266,11 +423,531 @@ private:
                 auto& manager = LLSelectMgr::instance();
                 if (manager.canRedo()) manager.redo();
             });
-        button(*this, "edit_studio_classic", "Classic", LLRect(240, y, 303, y - 25),
+        mClassic = button(*this, "edit_studio_classic", "Classic", LLRect(240, y, 303, y - 25),
             "Use Classic Build on the next viewer launch. You can turn Edit Studio back on from the Build menu.", [this] {
                 gSavedSettings.setBOOL("AeloScrollableBuildTools", false);
                 setTitle("Edit Studio · Classic on restart");
             });
+    }
+
+    void addStudioNavigation()
+    {
+        mToolSurface = addSurface(*this, true);
+        mSelectionSurface = addSurface(*this);
+        mScopeCaption = caption(*this, "Selection", true);
+        const std::array<LLButton*, 5> tools{mBtnFocus, mBtnMove, mBtnEdit, mBtnCreate, mBtnLand};
+        constexpr std::array labels{"Camera", "Grab", "Edit", "Create", "Land"};
+        for (size_t index = 0; index < tools.size(); ++index)
+        {
+            auto& tool = *tools[index];
+            tool.setImageOverlay(std::string{});
+            tool.setLabel(std::string(labels[index]));
+            styleButton(tool);
+        }
+        constexpr std::array transforms{"Move", "Rotate", "Stretch", "Select face"};
+        for (S32 index = 0; index < S32(transforms.size()); ++index)
+        {
+            const auto name = "studio_transform_" + std::to_string(index);
+            mTransformButtons[index] = button(*this, name.c_str(), transforms[index], LLRect(),
+                "Choose the active editing tool.", [this, index] {
+                    if (mRadioGroupEdit->setSelectedIndex(index))
+                        mRadioGroupEdit->onCommit();
+                });
+        }
+        // Keep the original radio state and callback for shortcuts and native tool changes.
+        mRadioGroupEdit->setTabStop(false);
+        constexpr std::array tabLabels{"General", "Object", "Features", "Texture", "Content"};
+        for (S32 index = 0; index < PANEL_COUNT; ++index)
+        {
+            const auto name = "studio_property_tab_" + std::to_string(index);
+            mStudioTabs[index] = button(*this, name.c_str(), tabLabels[index], LLRect(),
+                "Show this group of object properties.", [this, index] { mTab->selectTab(index); });
+        }
+    }
+
+    void updateNavigation()
+    {
+        const bool edit = mRadioGroupEdit->getVisible();
+        const S32 transform = mRadioGroupEdit->getSelectedIndex();
+        for (S32 index = 0; index < S32(mTransformButtons.size()); ++index)
+        {
+            auto* control = mTransformButtons[index];
+            control->setVisible(edit);
+            control->setEnabled(mRadioGroupEdit->getEnabled());
+            control->setToggleState(index == transform);
+        }
+        const bool properties = mTab->getVisible();
+        mSelectionSurface->setVisible(properties);
+        mScopeCaption->setVisible(properties);
+        const std::string scope = edit ? (transform == 3 ? "Face selection" :
+            mCheckSelectIndividual->get() ? "Linked part selection" : "Object selection") : "Selection";
+        if (scope != mScopeCaption->getText()) mScopeCaption->setText(scope);
+        const S32 active = mTab->getCurrentPanelIndex();
+        const bool volume = LLSelectMgr::instance().selectionAllPCode(LL_PCODE_VOLUME);
+        for (S32 index = 0; index < PANEL_COUNT; ++index)
+        {
+            auto* control = mStudioTabs[index];
+            control->setVisible(properties);
+            control->setEnabled(index < PANEL_FEATURES || volume);
+            control->setToggleState(index == active);
+        }
+    }
+
+    void layoutWorkspace(S32 width, S32 height)
+    {
+        constexpr S32 margin = 14, gap = 6;
+        const S32 usable = width - 2 * margin;
+        const S32 top = height - llmax(28, getHeaderHeight() + 5);
+        const auto row = [&](const auto& buttons, S32 left, S32 rowTop, S32 span, S32 rowHeight) {
+            const S32 count = S32(buttons.size());
+            for (S32 index = 0; index < count; ++index)
+            {
+                const S32 first = left + (span + gap) * index / count;
+                const S32 last = left + (span + gap) * (index + 1) / count - gap;
+                place(buttons[index], first, rowTop, last - first, rowHeight);
+            }
+        };
+        place(mFind, margin, top, usable - 188, 30);
+        place(mUndo, width - margin - 180, top, 52, 30);
+        place(mRedo, width - margin - 122, top, 52, 30);
+        place(mClassic, width - margin - 64, top, 64, 30);
+        const S32 tools = top - 42;
+        row(std::array{mBtnFocus, mBtnMove, mBtnEdit, mBtnCreate, mBtnLand}, margin, tools, usable, 32);
+
+        const S32 body = tools - 40;
+        const S32 left = margin + 10;
+        const S32 inner = usable - 20;
+        const S32 half = inner / 2;
+        place(mToolSurface, margin, body, usable, 143);
+        place(mTextStatus, left, body - 7, inner, 18);
+        row(mTransformButtons, left, body - 29, inner, 27);
+        // Native radio selection stays available to the tool controller. The
+        // visible transform buttons dispatch through its original callbacks.
+        place(mRadioGroupEdit, -300, body, 145, 70);
+        place(mRadioGroupFocus, left, body - 29, half, 76);
+        place(mSliderZoom, left + half, body - 40, half, 21);
+        place(mRadioGroupMove, left, body - 29, inner, 78);
+        place(mCheckSnapToGrid, left, body - 63, 62, 23);
+        place(mComboGridMode, left + 65, body - 63, llmin(116, inner - 158), 23);
+        place(mBtnGridOptions, left + llmin(187, inner - 86), body - 63, 78, 23);
+        place(mCheckStretchUniform, left, body - 91, half, 21);
+        place(mCheckStretchTexture, left + half, body - 91, half, 21);
+        place(mCheckSelectIndividual, left, body - 116, inner - 152, 21);
+        place(mBtnLink, left + inner - 144, body - 115, 68, 22);
+        place(mBtnUnlink, left + inner - 70, body - 115, 70, 22);
+
+        const S32 createSpan = inner - 139;
+        for (S32 index = 0; index < S32(mButtons.size()); ++index)
+        {
+            const S32 step = createSpan / 5;
+            place(mButtons[index], left + (index % 5) * step, body - 30 - (index / 5) * 32,
+                llmin(30, step - 3), 27);
+        }
+        place(mCheckSticky, left + createSpan + 4, body - 29, 134, 22);
+        place(mCheckCopySelection, left + createSpan + 4, body - 53, 134, 22);
+        place(mCheckCopyCenters, left + createSpan + 4, body - 77, 134, 22);
+        place(mCheckCopyRotates, left + createSpan + 4, body - 101, 134, 22);
+        place(mRadioGroupLand, left, body - 29, half, 105);
+        place(mTextBulldozer, left + half, body - 29, half, 17);
+        place(mTextDozerSize, left + half, body - 50, 64, 17);
+        place(mSliderDozerSize, left + half + 67, body - 50, half - 67, 18);
+        place(mTextDozerStrength, left + half, body - 72, 64, 17);
+        place(mSliderDozerForce, left + half + 67, body - 72, half - 67, 18);
+        place(mBtnApplyToSelection, left + half, body - 98, half, 26);
+
+        const S32 selection = body - 151;
+        place(mSelectionSurface, margin, selection, usable, 47);
+        place(mScopeCaption, left, selection - 5, inner, 18);
+        place(mTextSelectionEmpty, left, selection - 23, inner, 20);
+        const S32 faceWidth = 105;
+        place(mTextSelectionCount, left, selection - 23, inner - faceWidth, 20);
+        place(mTextSelectionFaces, left + inner - faceWidth, selection - 23, faceWidth, 20);
+        place(mCostTextBorder, left, selection - 46, inner, 0);
+        row(mStudioTabs, margin, selection - 53, usable, 32);
+
+        const S32 viewportTop = selection - 92;
+        place(mTab, margin - 4, viewportTop, usable + 8, llmax(80, viewportTop - 9));
+        place(mLandPanel, margin, selection, usable, llmax(90, selection - 10));
+        for (auto& page : mPages)
+        {
+            // Hiding the native tab strip does not resize its existing panels.
+            const LLRect tabs = mTab->getLocalRect();
+            page.panel->setShape(LLRect(4, tabs.mTop, tabs.mRight - 4, 1));
+            layoutPage(page, true);
+        }
+    }
+
+    void preparePage(Page& page)
+    {
+        if (!page.content) return;
+        page.controls.assign(page.content->getChildList()->begin(), page.content->getChildList()->end());
+        for (auto* control : page.controls)
+        {
+            control->setFollowsNone();
+            if (auto* spin = dynamic_cast<LLSpinCtrl*>(control))
+            {
+                const auto& key = spin->getName();
+                if (key == "TexScaleU" || key == "bumpyScaleU" || key == "shinyScaleU" || key == "gltfTextureScaleU")
+                    spin->setLabel(LLStringExplicit("Scale U"));
+                else if (key == "TexScaleV" || key == "bumpyScaleV" || key == "shinyScaleV" || key == "gltfTextureScaleV")
+                    spin->setLabel(LLStringExplicit("Scale V"));
+                else if (key == "TexOffsetU" || key == "bumpyOffsetU" || key == "shinyOffsetU" || key == "gltfTextureOffsetU")
+                    spin->setLabel(LLStringExplicit("Offset U"));
+                else if (key == "TexOffsetV" || key == "bumpyOffsetV" || key == "shinyOffsetV" || key == "gltfTextureOffsetV")
+                    spin->setLabel(LLStringExplicit("Offset V"));
+                else if (key == "TexRot" || key == "bumpyRot" || key == "shinyRot" || key == "gltfTextureRotation")
+                    spin->setLabel(LLStringExplicit("Angle (°)"));
+                else if (key == "rptctrl" || key == "gltfRptctrl")
+                    spin->setLabel(LLStringExplicit("Repeats/m"));
+            }
+        }
+        const auto add = [&](const char* name) {
+            page.sections.push_back({caption(*page.content, name, true), addSurface(*page.content)});
+        };
+        const auto& name = page.panel->getName();
+        if (name == "General")
+            for (auto title : {"Identity", "Ownership", "Interaction & sale", "Permissions"}) add(title);
+        else if (name == "Object")
+            for (auto title : {"Transform", "Object behavior", "Shape"}) add(title);
+        else if (name == "Features")
+            for (auto title : {"Physics", "Mesh & flexible path", "Light", "Reflection probe"}) add(title);
+        else if (name == "Texture")
+            for (auto title : {"Faces & UV preview", "Material & channel", "Mapping", "Surface appearance"}) add(title);
+        else if (name == "Contents")
+            add("Object inventory");
+    }
+
+    void layoutPage(Page& page, bool force = false)
+    {
+        if (!page.content || page.sections.empty()) return;
+        const S32 width = page.scroll->getRect().getWidth() - AeloFormLayout::scrollbar_width - 2;
+        if (width < 290) return;
+        const auto visible = [](const LLView* view) { return view && view->getVisible(); };
+        if (!force && page.width == width && page.visibility.size() == page.controls.size())
+        {
+            bool changed = false;
+            for (size_t index = 0; index < page.controls.size(); ++index)
+                if (page.visibility[index] != visible(page.controls[index]))
+                {
+                    changed = true;
+                    break;
+                }
+            if (!changed) return;
+        }
+        page.width = width;
+        page.visibility.clear();
+        for (auto* control : page.controls) page.visibility.push_back(visible(control));
+        // Lay out in top-relative coordinates, then translate once to the
+        // document height. This keeps scroll position independent of reflow.
+        constexpr S32 margin = 10, gap = 8;
+        const S32 span = width - 2 * margin;
+        S32 y = -4, sectionTop = y;
+        size_t sectionIndex = 0;
+        std::vector<LLView*> placed;
+        placed.reserve(page.controls.size() + 2 * page.sections.size());
+        const auto position = [&](LLView* control, S32 left, S32 top, S32 w, S32 h) {
+            if (!control) return;
+            place(control, left, top, w, h);
+            if (std::find(placed.begin(), placed.end(), control) == placed.end()) placed.push_back(control);
+        };
+        const auto control = [&](const char* name) { return page.content->findChildView(name, false); };
+        const auto start = [&] {
+            sectionTop = y;
+            position(page.sections[sectionIndex].title, margin, y - 7, span, 18);
+            y -= 29;
+        };
+        const auto end = [&] {
+            position(page.sections[sectionIndex++].surface, 0, sectionTop, width, sectionTop - y + 4);
+            y -= 13;
+        };
+        const auto row = [&](std::initializer_list<LLView*> cells, S32 height, bool compact = false) {
+            if (std::none_of(cells.begin(), cells.end(), visible)) return;
+            const S32 count = compact ? S32(std::count_if(cells.begin(), cells.end(), visible)) : S32(cells.size());
+            S32 index = 0;
+            for (auto* cell : cells)
+            {
+                if (compact && !visible(cell)) continue;
+                const S32 left = margin + (span + gap) * index / count;
+                const S32 right = margin + (span + gap) * (++index) / count - gap;
+                position(cell, left, y, right - left, height);
+            }
+            y -= height + 5;
+        };
+        const auto cells = [&](std::initializer_list<const char*> names, S32 height = 25) {
+            if (std::none_of(names.begin(), names.end(), [&](const char* name) { return visible(control(name)); })) return;
+            const S32 count = S32(names.size());
+            S32 index = 0;
+            for (auto name : names)
+            {
+                const S32 left = margin + (span + gap) * index / count;
+                const S32 right = margin + (span + gap) * (++index) / count - gap;
+                position(control(name), left, y, right - left, height);
+            }
+            y -= height + 5;
+        };
+        const auto form = [&](const char* label, const char* field, S32 labelWidth = 98, S32 height = 25) {
+            if (!visible(control(label)) && !visible(control(field))) return;
+            position(control(label), margin, y - 4, labelWidth, height - 4);
+            position(control(field), margin + labelWidth + gap, y, span - labelWidth - gap, height);
+            y -= height + 5;
+        };
+        const auto identity = [&](const char* label, const char* icon, const char* alternate, const char* field) {
+            position(control(label), margin, y - 3, 86, 20);
+            position(control(icon), margin + 87, y - 2, 20, 20);
+            if (alternate) position(control(alternate), margin + 87, y - 2, 20, 20);
+            position(control(field), margin + 113, y, span - 113, 24);
+            y -= 29;
+        };
+        const auto& name = page.panel->getName();
+        if (name == "General")
+        {
+            start();
+            form("Name:", "Object Name");
+            form("Description:", "Object Description");
+            end();
+            start();
+            identity("Creator:", "Creator Icon", nullptr, "Creator Name");
+            identity("Owner:", "Owner Icon", "Owner Group Icon", "Owner Name");
+            position(control("Group:"), margin, y - 4, 86, 20);
+            position(control("Group Name Proxy"), margin + 106, y - 3, span - 141, 22);
+            position(control("button set group"), width - margin - 26, y, 26, 25);
+            y -= 30;
+            cells({"checkbox share with group", "button deed"});
+            end();
+            start();
+            form("label click action", "clickaction");
+            cells({"checkbox for sale", "Edit Cost", "sale type"});
+            cells({"search_check"});
+            end();
+            start();
+            if (auto* permissions = control("perms_build"))
+            {
+                constexpr S32 h = 194;
+                permissions->setMouseOpaque(false);
+                if (auto* box = dynamic_cast<LLPanel*>(permissions)) box->setBackgroundVisible(false);
+                position(permissions, margin, y, span, h);
+                const auto permission = [&](const char* key, S32 left, S32 top, S32 w, S32 height) {
+                    place(permissions->findChildView(key, false), left, h - top, w, height);
+                };
+                permission("perm_modify", 0, 0, span, 31);
+                permission("Anyone can:", 0, 32, span, 18);
+                permission("checkbox allow everyone move", 0, 51, span / 2, 23);
+                permission("checkbox allow everyone copy", span / 2, 51, span / 2, 23);
+                permission("Next owner can:", 0, 78, span, 18);
+                permission("checkbox next owner can modify", 0, 97, span / 3, 23);
+                permission("checkbox next owner can copy", span / 3, 97, span / 3, 23);
+                permission("checkbox next owner can transfer", 2 * span / 3, 97, span / 3, 23);
+                constexpr std::array flags{"B:", "O:", "G:", "E:", "N:", "F:"};
+                for (S32 index = 0; index < S32(flags.size()); ++index)
+                    permission(flags[index], index % 3 * (span / 3), 130 + index / 3 * 21, span / 3, 19);
+                y -= h + 7;
+            }
+            cells({"pathfinding_attrs_panel"}, 25);
+            end();
+        }
+        else if (name == "Object")
+        {
+            start();
+            constexpr std::array transformLabels{"label position", "label size", "label rotation"};
+            constexpr std::array transformMenus{"clipboard_pos_btn", "clipboard_size_btn", "clipboard_rot_btn"};
+            constexpr std::array transformFields{"Pos X", "Pos Y", "Pos Z", "Scale X", "Scale Y", "Scale Z",
+                "Rot X", "Rot Y", "Rot Z"};
+            for (size_t index = 0; index < transformLabels.size(); ++index)
+            {
+                position(control(transformLabels[index]), margin, y - 2, span - 31, 18);
+                position(control(transformMenus[index]), width - margin - 24, y, 24, 18);
+                y -= 23;
+                cells({transformFields[index * 3], transformFields[index * 3 + 1], transformFields[index * 3 + 2]});
+            }
+            end();
+            start();
+            cells({"checkbox locked", "Physical Checkbox Ctrl"});
+            cells({"Temporary Checkbox Ctrl", "Phantom Checkbox Ctrl"});
+            end();
+            start();
+            if (visible(control("comboBaseType")) || visible(control("clipboard_obj_params_btn")))
+            {
+                position(control("comboBaseType"), margin, y, span - 38, 26);
+                position(control("clipboard_obj_params_btn"), width - margin - 30, y, 30, 26);
+                y -= 31;
+            }
+            cells({"text cut"}, 17);
+            cells({"cut begin", "cut end"});
+            cells({"text hollow", "text skew"}, 17);
+            cells({"Scale 1", "Skew"});
+            form("Hollow Shape", "hole", 118);
+            cells({"text twist"}, 17);
+            cells({"Twist Begin", "Twist End"});
+            row({control("scale_taper"), control("scale_hole")}, 17, true);
+            cells({"Taper Scale X", "Taper Scale Y"});
+            cells({"text topshear"}, 17);
+            cells({"Shear X", "Shear Y"});
+            row({control("advanced_cut"), control("advanced_dimple"), control("advanced_slice")}, 17, true);
+            cells({"Path Limit Begin", "Path Limit End"});
+            cells({"text taper2"}, 17);
+            cells({"Taper X", "Taper Y"});
+            cells({"text radius delta", "text revolutions"}, 17);
+            cells({"Radius Offset", "Revolutions"});
+            if (visible(control("sculpt texture control")))
+            {
+                position(control("sculpt texture control"), margin, y, 145, 141);
+                position(control("sculpt mirror control"), margin + 155, y - 4, span - 155, 24);
+                position(control("sculpt invert control"), margin + 155, y - 33, span - 155, 24);
+                position(control("label sculpt type"), margin + 155, y - 65, span - 155, 18);
+                position(control("sculpt type control"), margin + 155, y - 86, span - 155, 25);
+                y -= 147;
+            }
+            end();
+        }
+        else if (name == "Features")
+        {
+            start();
+            if (visible(control("select_single")) || visible(control("edit_object")))
+                row({control("select_single"), control("edit_object")}, 24, true);
+            form("label physicsshapetype", "Physics Shape Type Combo Ctrl", 129);
+            cells({"material"});
+            cells({"Physics Gravity", "Physics Friction"});
+            cells({"Physics Density"});
+            cells({"Physics Restitution"});
+            end();
+            start();
+            position(control("clipboard_features_params_btn"), width - margin - 25, sectionTop - 4, 25, 22);
+            cells({"Animated Mesh Checkbox Ctrl", "Flexible1D Checkbox Ctrl"});
+            cells({"FlexNumSections", "FlexGravity"});
+            cells({"FlexFriction", "FlexWind"});
+            cells({"FlexTension", "FlexForceX"});
+            cells({"FlexForceY", "FlexForceZ"});
+            end();
+            start();
+            position(control("clipboard_light_params_btn"), width - margin - 25, sectionTop - 4, 25, 22);
+            position(control("Light Checkbox Ctrl"), margin, y, span - 131, 25);
+            position(control("colorswatch"), width - margin - 121, y, 52, 49);
+            position(control("light texture control"), width - margin - 59, y, 58, 49);
+            y -= 55;
+            cells({"Light Intensity", "Light FOV"});
+            cells({"Light Radius", "Light Focus"});
+            cells({"Light Falloff", "Light Ambiance"});
+            end();
+            start();
+            cells({"Reflection Probe", "Probe Volume Type"});
+            if (visible(control("Probe Dynamic"))) cells({"Probe Dynamic"});
+            else form("Probe Update Label", "Probe Update Type", 128);
+            cells({"Probe Ambiance", "Probe Near Clip"});
+            end();
+        }
+        else if (name == "Texture")
+        {
+            start();
+            row({mTexturePicker, mFaceStatus}, 26);
+            if (visible(mFaces.front()))
+            {
+                const S32 step = span / 10;
+                for (size_t index = 0; index < mFaces.size(); ++index)
+                    position(mFaces[index], margin + S32(index) * step, y, step - 3, 27);
+                position(mPreviousFaces, margin + 8 * step, y, step - 3, 27);
+                position(mNextFaces, margin + 9 * step, y, step - 3, 27);
+                y -= 32;
+                row({mAllFaces, mInvertFaces}, 25);
+            }
+            if (visible(mUVPreview))
+            {
+                row({mUVPreview}, 123);
+                row({mResetUV}, 25);
+            }
+            end();
+            start();
+            position(control("clipboard_texture_params_btn"), width - margin - 25, sectionTop - 4, 25, 22);
+            form("label_matmedia", "combobox matmedia");
+            if (mMaterialRadio) position(mMaterialRadio, -300, y, 150, 84);
+            row({mMaterialChannels[0], mMaterialChannels[1], mMaterialChannels[2]}, 27);
+            if (visible(control("radio_pbr_type"))) row({control("radio_pbr_type")}, 102);
+            for (auto swatch : {"pbr_control", "texture control", "bumpytexture control", "shinytexture control"})
+            {
+                if (!visible(control(swatch))) continue;
+                position(control(swatch), margin, y, 84, 92);
+                if (std::string_view(swatch) == "pbr_control")
+                {
+                    position(control("pbr_from_inventory"), margin + 96, y, span - 96, 25);
+                    position(control("edit_selected_pbr"), margin + 96, y - 29, span - 96, 25);
+                    position(control("material_permissions_loading_label"), margin + 96, y - 29, span - 96, 25);
+                    position(control("save_selected_pbr"), margin + 96, y - 58, span - 96, 25);
+                }
+                else
+                {
+                    constexpr std::array labels{"label alphamode", "label bumpiness", "label shininess"};
+                    constexpr std::array fields{"combobox alphamode", "combobox bumpiness", "combobox shininess"};
+                    for (size_t index = 0; index < labels.size(); ++index)
+                    {
+                        if (!visible(control(fields[index]))) continue;
+                        position(control(labels[index]), margin + 96, y, span - 96, 19);
+                        position(control(fields[index]), margin + 96, y - 22, span - 96, 25);
+                    }
+                }
+                y -= 98;
+            }
+            form("label maskcutoff", "maskcutoff", 126);
+            form("label glossiness", "glossiness", 126);
+            form("label environment", "environment", 126);
+            form("label shinycolor", "shinycolorswatch", 126, 46);
+            if (visible(control("media_info")))
+            {
+                cells({"media_info"}, 26);
+                cells({"add_media", "delete_media", "button align"});
+            }
+            end();
+            start();
+            form("tex gen", "combobox texgen");
+            cells({"checkbox_sync_settings", "checkbox planar align"});
+            cells({"button align textures"});
+            constexpr const char* mapping[][2] = {
+                {"TexScaleU", "TexScaleV"}, {"TexOffsetU", "TexOffsetV"}, {"TexRot", "rptctrl"},
+                {"bumpyScaleU", "bumpyScaleV"}, {"bumpyOffsetU", "bumpyOffsetV"}, {"bumpyRot", nullptr},
+                {"shinyScaleU", "shinyScaleV"}, {"shinyOffsetU", "shinyOffsetV"}, {"shinyRot", nullptr},
+                {"gltfTextureScaleU", "gltfTextureScaleV"}, {"gltfTextureOffsetU", "gltfTextureOffsetV"},
+                {"gltfTextureRotation", "gltfRptctrl"}
+            };
+            for (const auto& pair : mapping)
+                if (pair[1]) cells({pair[0], pair[1]}); else cells({pair[0]});
+            end();
+            start();
+            position(control("clipboard_color_params_btn"), width - margin - 25, sectionTop - 4, 25, 22);
+            form("color label", "colorswatch", 115, 29);
+            form("color trans", "ColorTrans", 115);
+            form("glow label", "glow", 115);
+            cells({"checkbox fullbright", "checkbox_hide_water"});
+            end();
+        }
+        else if (name == "Contents")
+        {
+            start();
+            cells({"button new script", "button new notecard"}, 28);
+            cells({"button permissions", "button publish"}, 28);
+            cells({"contents_filter"}, 28);
+            cells({"contents_inventory"}, llmax(195, page.scroll->getRect().getHeight() - 147));
+            end();
+        }
+
+        // Preserve any extra native controls supplied by the base viewer.
+        // Decorative dividers and the media lookup browser stay outside the document.
+        for (auto* extra : page.controls)
+        {
+            if (std::find(placed.begin(), placed.end(), extra) != placed.end()) continue;
+            const auto& extraName = extra->getName();
+            if (extraName == "title_media" || extraName == "object_horizontal" || extraName == "object_vertical")
+                position(extra, -400, y, extra->getRect().getWidth(), extra->getRect().getHeight());
+            else if (extra->getVisible())
+            {
+                const S32 height = llmax(19, extra->getRect().getHeight());
+                position(extra, margin, y, span, height);
+                y -= height + 5;
+            }
+        }
+        const S32 height = -y + 3;
+        const S32 oldTop = page.content->getRect().mTop;
+        page.content->reshape(width, height, true);
+        page.content->translate(0, oldTop - page.content->getRect().mTop);
+        for (auto* view : placed) view->translate(0, height);
+        page.scroll->getVisibleContentRect();
     }
 
     bool handleKeyHere(KEY key, MASK mask) override
@@ -330,8 +1007,22 @@ private:
     void addTextureTools(LLPanel& panel)
     {
         mTexture = &panel;
+        mMaterialRadio = panel.findChild<LLRadioGroup>("radio_material_type");
         const S32 y = panel.getRect().getHeight() - 5;
-        for (auto* child : *panel.getChildList()) child->translate(0, -194);
+        if (mMaterialRadio)
+        {
+            constexpr std::array channels{"Diffuse", "Normal", "Specular"};
+            for (S32 index = 0; index < S32(channels.size()); ++index)
+            {
+                const auto name = "studio_material_channel_" + std::to_string(index);
+                mMaterialChannels[index] = button(panel, name.c_str(), channels[index], LLRect(),
+                    "Switch the legacy texture channel.", [this, index] {
+                        if (mMaterialRadio->setSelectedIndex(index))
+                            mMaterialRadio->onCommit();
+                    });
+            }
+            mMaterialRadio->setTabStop(false);
+        }
         mTexturePicker = button(panel, "studio_texture_picker", "Choose texture…",
             LLRect(8, y, 134, y - 24), "Open the picker for the active texture or PBR material channel.", [this] {
                 if (auto* swatch = activeSwatch()) swatch->showPicker(true);
@@ -351,14 +1042,18 @@ private:
             mFaces[i] = button(panel, name.c_str(), "", LLRect(left, y - 31, left + 28, y - 61),
                 "Select face. Shift-click to add or remove it.", [this, i] { chooseFace(mFacePage * 8 + i); });
         }
-        button(panel, "studio_faces_previous", "‹", LLRect(248, y - 31, 269, y - 61),
+        mPreviousFaces = button(panel, "studio_faces_previous", "‹", LLRect(248, y - 31, 269, y - 61),
             "Previous eight faces.", [this] { mFacePage = llmax(0, mFacePage - 1); });
-        button(panel, "studio_faces_next", "›", LLRect(272, y - 31, 293, y - 61),
+        mNextFaces = button(panel, "studio_faces_next", "›", LLRect(272, y - 31, 293, y - 61),
             "Next eight faces.", [this] { ++mFacePage; });
         mAllFaces = button(panel, "studio_faces_all", "All faces", LLRect(8, y - 66, 90, y - 91),
             "Select every face on this object.", [this] { selectFaceSet(false); });
         mInvertFaces = button(panel, "studio_faces_invert", "Invert", LLRect(95, y - 66, 177, y - 91),
             "Select the faces not currently selected.", [this] { selectFaceSet(true); });
+        mResetUV = button(panel, "studio_uv_reset", "Center texture", LLRect(),
+            "Set both offsets to zero for the selected diffuse face.", [this] {
+                if (previewFace()) commitUVOffset(0.f, 0.f);
+            });
         LLUICtrl::Params preview;
         preview.name("studio_uv_preview");
         preview.rect(LLRect(8, y - 100, 293, y - 182));
@@ -413,8 +1108,28 @@ private:
             entry : nullptr;
     }
 
+    bool commitUVOffset(F32 u, F32 v)
+    {
+        auto* horizontal = mTexture->findChild<LLSpinCtrl>("TexOffsetU");
+        auto* vertical = mTexture->findChild<LLSpinCtrl>("TexOffsetV");
+        if (!horizontal || !vertical || !horizontal->isInEnabledChain() || !vertical->isInEnabledChain())
+            return false;
+        horizontal->forceSetValue(LLSD(u));
+        vertical->forceSetValue(LLSD(v));
+        horizontal->onCommit(); // The native diffuse callback commits both fields together.
+        return true;
+    }
+
     void updateFaceButtons()
     {
+        if (mMaterialRadio)
+            for (S32 index = 0; index < S32(mMaterialChannels.size()); ++index)
+            {
+                auto* channel = mMaterialChannels[index];
+                channel->setVisible(mMaterialRadio->getVisible());
+                channel->setEnabled(mMaterialRadio->getEnabled());
+                channel->setToggleState(mMaterialRadio->getSelectedIndex() == index);
+            }
         mTexturePicker->setEnabled(activeSwatch() != nullptr);
         auto* object = faceObject();
         const LLUUID id = object ? object->getID() : LLUUID::null;
@@ -431,14 +1146,22 @@ private:
         {
             const S32 face = mFacePage * 8 + i;
             mFaces[i]->setEnabled(face < count);
-            mFaces[i]->setLabel(face < count ? std::to_string(face + 1) : "–");
+            mFaces[i]->setVisible(count > 0);
+            const std::string label = face < count ? std::to_string(face + 1) : "–";
+            if (mFaces[i]->getLabelUnselected() != label) mFaces[i]->setLabel(label);
             mFaces[i]->setToggleState(face < count && faceMode && selection->contains(object, face));
         }
-        mTexture->getChild<LLButton>("studio_faces_previous")->setEnabled(mFacePage > 0);
-        mTexture->getChild<LLButton>("studio_faces_next")->setEnabled((mFacePage + 1) * 8 < count);
+        mPreviousFaces->setVisible(count > 0);
+        mNextFaces->setVisible(count > 0);
+        mPreviousFaces->setEnabled(mFacePage > 0);
+        mNextFaces->setEnabled((mFacePage + 1) * 8 < count);
+        mAllFaces->setVisible(count > 0);
+        mInvertFaces->setVisible(count > 0);
         mAllFaces->setEnabled(count > 0);
         mInvertFaces->setEnabled(count > 0 && faceMode);
-        mUVPreview->setVisible(previewFace() != nullptr);
+        const bool showUV = previewFace() != nullptr;
+        mUVPreview->setVisible(showUV);
+        mResetUV->setVisible(showUV);
         const std::string status = count ? std::to_string(count) + (count == 1 ? " face · pick to edit" : " faces · pick to edit") :
             "Select one editable object";
         if (mFaceStatus->getText() != status) mFaceStatus->setText(status);
@@ -494,47 +1217,6 @@ private:
         dirty();
     }
 
-    static void layoutTransforms(LLPanel& panel)
-    {
-        struct Transform
-        {
-            const char* menu;
-            const char* title;
-            std::array<const char*, 3> fields;
-        };
-        static constexpr std::array<Transform, 3> groups{{
-            {"clipboard_pos_btn", "label position", {"Pos X", "Pos Y", "Pos Z"}},
-            {"clipboard_size_btn", "label size", {"Scale X", "Scale Y", "Scale Z"}},
-            {"clipboard_rot_btn", "label rotation", {"Rot X", "Rot Y", "Rot Z"}},
-        }};
-        const auto* first = panel.findChild<LLView>(groups.front().menu);
-        if (!first) return;
-        S32 top = first->getRect().mTop;
-        for (const auto& group : groups)
-        {
-            if (auto* title = panel.findChild<LLTextBox>(group.title))
-            {
-                title->setWordWrap(true);
-                title->reshape(76, 16);
-                const S32 height = llmax(16, title->getTextPixelHeight() + 2);
-                title->setShape(LLRect(10, top, 86, top - height));
-                if (auto* menu = panel.findChild<LLView>(group.menu))
-                    menu->setShape(LLRect(92, top, 111, top - 12));
-                top -= height + 4;
-            }
-            for (const auto* name : group.fields)
-            {
-                if (auto* field = panel.findChild<LLView>(name))
-                {
-                    if (auto* editor = field->findChild<LLLineEditor>("SpinCtrl Editor"))
-                        editor->setFollows(FOLLOWS_LEFT | FOLLOWS_RIGHT | FOLLOWS_BOTTOM);
-                    field->setShape(LLRect(10, top, 111, top - 20));
-                    top -= 24;
-                }
-            }
-            top -= 8;
-        }
-    }
 };
 
 #endif

@@ -109,6 +109,9 @@ def configure_flags(python,compiler_cache=None):
             '-DUSE_VELOPACK:BOOL=OFF','-DUNATTENDED:BOOL=ON','-DCMAKE_OSX_ARCHITECTURES:STRING=arm64;x86_64',*common.python_cmake_flags(python)]
     flags.append('-DCMAKE_XCODE_ATTRIBUTE_COMPILATION_CACHE_ENABLE_CACHING:STRING='+('YES' if compiler_cache else 'NO'))
     flags.append('-DCMAKE_XCODE_ATTRIBUTE_COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS:STRING='+('YES' if compiler_cache else 'NO'))
+    # Keep warnings fatal except for missing override annotations in viewer headers.
+    flags.append('-DCMAKE_CXX_FLAGS:STRING=' +
+                 (os.environ.get('CXXFLAGS', '') + ' -Wno-error=inconsistent-missing-override').strip())
     if compiler_cache:flags.append('-DCMAKE_XCODE_ATTRIBUTE_COMPILATION_CACHE_CAS_PATH:PATH='+Path(compiler_cache).as_posix())
     return flags
 

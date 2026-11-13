@@ -227,7 +227,7 @@ Values decode(const LLSD& source)
     for (int i=0;i<Count;++i)
     {
         const auto value=source.isMap()?source[keys[i]]:i<4?source[i]:LLSD();
-        if (value.isReal()||value.isInteger()) result[i]=finite(value.asReal());
+        if (value.isReal()||value.isInteger()) result[i]=AurexaRPStats::finite(value.asReal());
     }
     return result;
 }
@@ -351,7 +351,7 @@ void AurexaRP::restore(const LLSD& effects,double scale,bool drink)
         const auto effect=effects.isMap()?effects[keys[i]]:i<4?effects[i]:LLSD();
         const auto index=drink&&i==Food?Drink:i;
         const double n=effect.asReal();
-        if(std::isfinite(n)) next[index]=finite(next[index]+std::clamp(n,-100.,100.)*scale);
+        if(std::isfinite(n)) next[index]=AurexaRPStats::finite(next[index]+std::clamp(n,-100.,100.)*scale);
     }
     setStats(next);
 }

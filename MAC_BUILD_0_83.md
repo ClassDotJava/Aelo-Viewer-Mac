@@ -25,7 +25,7 @@ See [Incremental builds](INCREMENTAL_BUILDS_0_83.md) to reuse local compiler out
 2. In **GitHub Desktop > File > Add local repository**, select the generated folder and choose **create a repository here** if prompted. Commit and publish. For an existing repository, copy the generated folder's contents into your local clone, including `.github`, `.gitattributes` and `source`, then commit and push. The export excludes Windows builds, backups, distribution outputs and the shop backend.
 3. Confirm `build_macos.py`, `source-lock.json`, `source/`, `tests/` and `.github/workflows/build-macos.yml` are at the repository root. Commit the workflow on the default branch so **Run workflow** appears.
 4. Open **Actions > Build Aurexa for macOS > Run workflow**. Choose **macos-15-intel**, **2** jobs, mode **build**, rebuild **incremental**, and leave **compiler_cache** enabled. The Intel runner has more RAM; its output still contains both architectures. Use **1** job for memory failures. **configure-only** checks dependency downloads and Xcode configuration without compiling; choose **build** afterward to create the app. Choose rebuild **repair** when a full clean is needed.
-5. The workflow validates all 3,460 current source files and 104 patches, checks Xcode/disk space, runs small orchestration tests, then builds. It needs no signing secrets for the test build. At least 20 GB free disk is required; 40 GB is recommended.
+5. The workflow validates the current source files and patches against `source-lock.json`, checks Xcode and disk space, runs orchestration tests, then builds. It needs no signing secrets for the test build. The build requires at least 20 GB of free disk space. Aim for 40 GB.
 6. After success, download **Aurexa-macOS-test-build** from Artifacts. Extract it to find the DMG, matching source ZIP, `BUILD_REPORT.json` and `SHA256SUMS.txt`. **Aurexa-macOS-build-log** is uploaded even after a failed compile. Artifacts are kept for seven days.
 
 The workflow runs manually; pushing does not start a build. Private repository builds use your GitHub Actions allowance. See [GitHub runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and the [runner software lists](https://github.com/actions/runner-images).
@@ -41,6 +41,8 @@ bash BUILD_MACOS.command --incremental --jobs 2
 ```
 
 For a specific Xcode add `--xcode /Applications/Xcode_26.3.app`. Discovery chooses the oldest installed supported full Xcode, matching the pinned viewer's toolchain. An explicit `DEVELOPER_DIR` is respected; unset an obsolete override if necessary. Dependencies stay in `build-work-macos/`; finished packages go into `dist/`.
+
+For future updates, bring the new kit's files, `source/` and `source-lock.json` into the same build folder, keep `build-work-macos/`, then run the incremental build command again. This picks up updated viewer code and generates a matching DMG.
 
 Open the DMG, drag **Aelo Viewer.app** into Applications, eject it and launch the installed app. `BUILD_REPORT.json` records the actual minimum macOS derived from the SDK and native binaries; check it before promising support for older macOS.
 
@@ -70,6 +72,6 @@ To sign/package a completed build from this exact source snapshot, use `--packag
 
 The complete patch chain and latest overlay passed on a fresh pinned upstream checkout on Windows, without CMake, compilation or linking. Portable tests cover current-source packaging, failure stamps, bundle validation and signing/notarization orchestration using fake Apple tools. Unix symlink checks run on the Mac workflow.
 
-A native Mac compile and runtime tests remain necessary. Test launch/login, chat/friends/groups, shape import, Nearby zoom, environment presets, themes, shoe contact, voice and embedded media on both Intel and Apple Silicon before wider distribution.
+The previous Mac source completed a native compile and DMG packaging. This kit includes the same build and packaging fixes with newer viewer source. Build this revision and test launch, login, Edit Studio, chat, themes, voice and embedded media on Intel and Apple Silicon before wider distribution.
 
 The HUD, sticker studio, Creator mesh tab, voice scaling, premium login scenes and optional setup tour are included in the current overlay. See [implementation and runtime checklist](VIEWER_REDESIGN_IMPLEMENTATION_0_83.md). The workflow checks their portable policy/UI fixtures before building.

@@ -5,6 +5,17 @@ from datetime import datetime,timezone
 from pathlib import Path
 from package_aurexa import validate_skin_payload,export_source,file_sha256
 MACHO_MAGIC={b'\xfe\xed\xfa\xce',b'\xce\xfa\xed\xfe',b'\xfe\xed\xfa\xcf',b'\xcf\xfa\xed\xfe',b'\xca\xfe\xba\xbe',b'\xbe\xba\xfe\xca',b'\xca\xfe\xba\xbf',b'\xbf\xba\xfe\xca'}
+MACOS_VERSION = r'\d+(?:\.\d+){0,2}'
+VLC_PLUGINS_DIR = Path('Contents/Resources/SLPlugin.app/Contents/Frameworks/plugins')
+# The pinned VLC package provides these x86 optimizations alongside portable converters.
+VLC_INTEL_ACCELERATORS = {
+    'libi420_rgb_mmx_plugin.dylib',
+    'libi420_rgb_sse2_plugin.dylib',
+    'libi420_yuy2_mmx_plugin.dylib',
+    'libi420_yuy2_sse2_plugin.dylib',
+    'libi422_yuy2_mmx_plugin.dylib',
+    'libi422_yuy2_sse2_plugin.dylib',
+}
 
 def macho_files(app):
     result=[]
@@ -41,26 +52,39 @@ def validate_bundle(app,source,run,environment):
         path=contents/relative
         if path.resolve() not in {p.resolve() for p in files}:raise RuntimeError('Not a native Mach-O binary: '+relative)
     if not (contents/'MacOS/Aelo Viewer').stat().st_mode & 0o111:raise RuntimeError('Main Mac application is not executable.')
-    minimum=info.get('LSMinimumSystemVersion','')
-    if not re.fullmatch(r'\d+\.\d+(?:\.\d+)?',minimum):raise RuntimeError('Missing SDK-derived minimum macOS version.')
+    declared_minimum = info.get('LSMinimumSystemVersion', '')
+    if not isinstance(declared_minimum, str) or (
+        declared_minimum and not re.fullmatch(MACOS_VERSION, declared_minimum)
+    ):
+        raise RuntimeError(f'Invalid LSMinimumSystemVersion in Mac Info.plist: {declared_minimum!r}')
+    minimum = declared_minimum
     for path in files:
-        try:run(['lipo','-verify_arch','arm64','x86_64',path],env=environment)
-        except RuntimeError as exc:raise RuntimeError('Native component is not universal (arm64 + x86_64): '+str(path.relative_to(app))) from exc
+        relative = path.relative_to(app)
+        intel_accelerator = relative.parent == VLC_PLUGINS_DIR and relative.name in VLC_INTEL_ACCELERATORS
+        required_archs = ['x86_64'] if intel_accelerator else ['arm64', 'x86_64']
+        try:
+            run(['lipo', path, '-verify_arch', *required_archs], env=environment)
+        except RuntimeError as exc:
+            required = ' + '.join(required_archs)
+            raise RuntimeError(f'Native component failed architecture check ({required} required): {relative}') from exc
         try:builds=run(['xcrun','vtool','-show-build',path],env=environment,capture=True)
         except RuntimeError:builds=''
-        versions=re.findall(r'\bminos\s+(\d+\.\d+(?:\.\d+)?)',builds)
+        versions=re.findall(rf'\bminos[ \t]+({MACOS_VERSION})[ \t]*$',builds,re.MULTILINE)
+        # Treat parentheses in CEF helper filenames literally, rather than as archive members.
         if not versions:
-            loads=run(['otool','-l',path],env=environment,capture=True)
-            versions=re.findall(r'LC_VERSION_MIN_MACOSX\s+cmdsize\s+\d+\s+version\s+(\d+\.\d+(?:\.\d+)?)',loads)
+            loads=run(['otool','-m','-l',path],env=environment,capture=True)
+            versions=re.findall(rf'LC_VERSION_MIN_MACOSX\s+cmdsize\s+\d+\s+version[ \t]+({MACOS_VERSION})[ \t]*$',loads,re.MULTILINE)
         if not versions:raise RuntimeError('Cannot determine minimum macOS for '+str(path.relative_to(app)))
         for version in versions:
-            if os_version(version)>os_version(minimum):minimum=version
-        dependencies=run(['otool','-L',path],env=environment,capture=True)
+            if not minimum or os_version(version)>os_version(minimum):minimum=version
+        dependencies=run(['otool','-m','-L',path],env=environment,capture=True)
         for line in dependencies.splitlines():
             if not line.startswith(('\t',' ')):continue
             dependency=line.strip().split(' (',1)[0]
             if dependency.startswith('/') and not dependency.startswith(('/System/Library/','/usr/lib/','/Library/Apple/System/Library/')):
                 raise RuntimeError('Mac app links outside its bundle: '+dependency)
+    if '.' not in minimum:
+        minimum += '.0'
     return dict(architectures=['arm64','x86_64'],minimum_macos=minimum,native_components=len(files),
                 bundle_identifier=info['CFBundleIdentifier'],viewer_version=info.get('CFBundleVersion','unknown'))
 
@@ -78,6 +102,21 @@ def sign_bundle(app,source,run,environment,identity=None):
         run([*base,*flags,path],env=environment)
     run(['codesign','--verify','--deep','--strict','--verbose=2',app],env=environment)
 
+def relocate_app_settings(app):
+    # CMake copies development assets beside the executable. The Mac viewer
+    # reads app_settings from Resources, where the manifest already puts them.
+    misplaced = app / 'Contents/MacOS/app_settings'
+    settings = app / 'Contents/Resources/app_settings'
+    if not misplaced.is_dir():
+        return
+    for asset in misplaced.rglob('*'):
+        if asset.is_file():
+            destination = settings / asset.relative_to(misplaced)
+            if not destination.exists():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(asset, destination)
+    shutil.rmtree(misplaced)
+
 def package_release(kit,source,work,app,run,environment,identity=None,notary_profile=None):
     if notary_profile and not (identity or '').startswith('Developer ID Application:'):
         raise RuntimeError('Notarization requires a Developer ID Application signing identity.')
@@ -89,6 +128,10 @@ def package_release(kit,source,work,app,run,environment,identity=None,notary_pro
     with tempfile.TemporaryDirectory(prefix='aurexa-dmg-',dir=work) as temp:
         image_root=Path(temp);staged=image_root/'Aelo Viewer.app'
         run(['ditto',app,staged],env=environment)
+        # VLC scans the plug-in directory without its optional cache. Keep the
+        # cache out of Frameworks, where codesign expects signed code.
+        (staged / VLC_PLUGINS_DIR / 'plugins.dat').unlink(missing_ok=True)
+        relocate_app_settings(staged)
         plist=staged/'Contents/Info.plist'
         with plist.open('rb') as stream:info=plistlib.load(stream)
         info['LSMinimumSystemVersion']=report['minimum_macos']

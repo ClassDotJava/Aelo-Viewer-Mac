@@ -307,7 +307,7 @@ void LLFloaterAurexaRP::previewFoodLabel()
         const std::string key(keys[i]);
         const auto change=getChild<LLUICtrl>("food_label_"+key)->getValue().asReal();
         auto* meter=getChild<LLUICtrl>("food_label_meter_"+key);
-        const auto projected=finite(AurexaRP::stats()[i]+change);
+        const auto projected=AurexaRPStats::finite(AurexaRP::stats()[i]+change);
         meter->setValue(projected);
         meter->setToolTip(llformat("%s after effects: %.0f%% before serving modifiers",labels[i],projected));
     }
@@ -1537,8 +1537,8 @@ void LLFloaterAurexaRP::draw()
         {
             const int x=bounds.mRight-(int(history.size())-i)*bounds.getWidth()/144;
             const int previous=bounds.mRight-(int(history.size())-i+1)*bounds.getWidth()/144;
-            const int y=bounds.mBottom+ll_round(F32(finite(history[i]["health"].asReal())/100.)*(bounds.getHeight()-1));
-            const int py=bounds.mBottom+ll_round(F32(finite(history[i-1]["health"].asReal())/100.)*(bounds.getHeight()-1));
+            const int y=bounds.mBottom+ll_round(F32(AurexaRPStats::finite(history[i]["health"].asReal())/100.)*(bounds.getHeight()-1));
+            const int py=bounds.mBottom+ll_round(F32(AurexaRPStats::finite(history[i-1]["health"].asReal())/100.)*(bounds.getHeight()-1));
             gl_line_2d(previous,py,x,y,colors.fills[Health]);
         }
     }
@@ -1547,7 +1547,7 @@ void LLFloaterAurexaRP::draw()
 bool LLFloaterAurexaRPHUD::postBuild()
 {
     setBackgroundVisible(false);
-    getChild<LLButton>(LLStringExplicit(std::string("hud_density")))->setClickedCallback([this](LLUICtrl*,const LLSD&){
+    getChild<LLButton>(LLStringExplicit(std::string("hud_density")))->setClickedCallback([](LLUICtrl*,const LLSD&){
         const bool compact=!gSavedPerAccountSettings.getBOOL("AurexaRPHUDCompact");
         gSavedPerAccountSettings.setBOOL("AurexaRPHUDCompact",compact);
     });
