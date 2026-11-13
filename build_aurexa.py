@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reproducible Windows build of the Aelo native inventory alpha.
-Downloads the pinned official viewer, then applies only the included patch.
+Downloads the pinned official viewer, then applies the included Aelo source.
 Does not modify an installed Second Life/Firestorm viewer or store credentials.
 """
 from __future__ import annotations
@@ -170,6 +170,18 @@ def checkout(url, revision, folder):
     run(['git', 'checkout', '--detach', 'FETCH_HEAD'], folder)
     if run(['git', 'rev-parse', 'HEAD'], folder, capture=True) != revision:
         raise RuntimeError('Source revision did not match source-lock.json.')
+
+
+def default_work_dir(name):
+    work = ROOT / name
+    release = MANIFEST.get('viewer_release')
+    if not release or not (work / 'viewer' / '.git').is_dir():
+        return work
+    head = run(['git', 'rev-parse', 'HEAD'], work / 'viewer', capture=True)
+    if head == MANIFEST['viewer_commit']:
+        return work
+    return work.with_name(f'{work.name}-{release}')
+
 
 def _recover_067_case_collisions(source):
     """Recover only the exact shipped 0.67/0.67.1 filename collision states."""
@@ -2365,7 +2377,7 @@ def windows_launcher(source, exe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--work-dir', type=Path, default=ROOT / 'build-work')
+    parser.add_argument('--work-dir', type=Path)
     parser.add_argument('--prepare-only', action='store_true', help='Download and patch source without compiling.')
     parser.add_argument('--configure-only', action='store_true', help='Generate the Visual Studio build without compiling.')
     rebuild = parser.add_mutually_exclusive_group()
@@ -2386,7 +2398,7 @@ def main():
     if args.installer:
         from package_aurexa import find_nsis
         nsis = find_nsis(os.environ)
-    work = args.work_dir.resolve()
+    work = (args.work_dir or default_work_dir('build-work')).expanduser().resolve()
     source, variables = work / 'viewer', work / 'build-variables'
     checkout(MANIFEST['viewer_url'], MANIFEST['viewer_commit'], source)
     checkout(MANIFEST['variables_url'], MANIFEST['variables_commit'], variables)

@@ -32,6 +32,8 @@
 #include "lltoolbar.h"
 #include "llcommandmanager.h"
 #include "llinventory.h"
+#include <array>
+#include <vector>
 
 class LLUICtrlFactory;
 
@@ -85,6 +87,9 @@ public:
     void saveToolbars() const;
     bool switchThemeLayout();
     bool loadToolbars(bool force_default = false);  // return false if load fails
+    void setOrbitLayout(bool enabled);
+    const std::vector<std::string>& orbitCommands() const { return mOrbitCommands; }
+    const LLSD& orbitToolLocations() const { return mOrbitToolLocations; }
 
     // Clears all buttons off the toolbars
     bool clearToolbars();
@@ -110,6 +115,9 @@ protected:
     void initFromParams(const Params&);
 
 private:
+    bool    readToolbars(ToolbarSet& settings, bool force_default) const;
+    bool    loadOrbitCommands();
+    void    clearClassicPresentation();
     void    loadRadialTools();
     bool    saveToolbarsTo(const std::string& layout_file) const;
     bool    addCommandInternal(const LLCommandId& commandId, LLToolBar* toolbar);
@@ -123,6 +131,12 @@ private:
     bool        mToolbarsLoaded;
     bool        mRadialLoaded = false;
     bool        mWheelOpen = true;
+    bool        mOrbitLayout = false;
+    std::vector<std::string> mOrbitCommands;
+    LLSD mOrbitToolLocations;
+    std::array<command_id_list_t, LLToolBarEnums::TOOLBAR_COUNT> mClassicCommands;
+    std::array<LLToolBarEnums::ButtonType, LLToolBarEnums::TOOLBAR_COUNT> mClassicButtonTypes{};
+    std::string mClassicLayoutFile;
     std::string mAurexaLayoutFile = "toolbars.xml";
 
     bool                mDragStarted;

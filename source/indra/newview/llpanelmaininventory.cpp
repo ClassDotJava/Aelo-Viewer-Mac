@@ -488,18 +488,20 @@ LLFloaterSidePanelContainer* LLPanelMainInventory::newWindow()
     if (!gAgentCamera.cameraMouselook())
     {
         LLFloaterSidePanelContainer* floater = LLFloaterReg::showTypedInstance<LLFloaterSidePanelContainer>("inventory", LLSD(instance_num));
-        LLSidepanelInventory* sidepanel_inventory = floater->findChild<LLSidepanelInventory>("main_panel");
-        sidepanel_inventory->initInventoryViews();
+        if (floater)
+            if (auto* inventory = floater->findChild<LLSidepanelInventory>("main_panel"))
+                inventory->initInventoryViews();
         return floater;
     }
     return NULL;
 }
 
 //static
-void LLPanelMainInventory::newFolderWindow(LLUUID folder_id, LLUUID item_to_select)
+void LLPanelMainInventory::newFolderWindow(LLUUID folder_id, LLUUID item_to_select, bool force_new)
 {
+    if (gAgentCamera.cameraMouselook()) return;
     LLFloaterReg::const_instance_list_t& inst_list = LLFloaterReg::getFloaterList("inventory");
-    for (LLFloaterReg::const_instance_list_t::const_iterator iter = inst_list.begin(); iter != inst_list.end();)
+    for (LLFloaterReg::const_instance_list_t::const_iterator iter = inst_list.begin(); !force_new && iter != inst_list.end();)
     {
         LLFloaterSidePanelContainer* inventory_container = dynamic_cast<LLFloaterSidePanelContainer*>(*iter++);
         if (inventory_container)
@@ -511,6 +513,7 @@ void LLPanelMainInventory::newFolderWindow(LLUUID folder_id, LLUUID item_to_sele
                 if (main_inventory && main_inventory->isSingleFolderMode()
                     && (main_inventory->getCurrentSFVRoot() == folder_id))
                 {
+                    inventory_container->setVisibleAndFrontmost(true);
                     main_inventory->setFocus(true);
                     if(item_to_select.notNull())
                     {
@@ -534,14 +537,21 @@ void LLPanelMainInventory::newFolderWindow(LLUUID folder_id, LLUUID item_to_sele
             if (main_inventory)
             {
                 main_inventory->initSingleFolderRoot(folder_id);
-                main_inventory->toggleViewMode();
+                // A new window needs its own populated list even when the main
+                // inventory has already cached the folder and its item count.
+                main_inventory->setViewMode(MODE_LIST);
+                if (!main_inventory->isSingleFolderMode()) main_inventory->toggleViewMode();
                 if(folder_id.notNull())
                 {
+                    main_inventory->setSingleFolderViewRoot(folder_id, true);
+                    LLInventoryModelBackgroundFetch::instance().start(folder_id, false);
                     if(item_to_select.notNull())
                     {
-                        main_inventory->setGallerySelection(item_to_select, true);
+                        main_inventory->getActivePanel()->setSelection(item_to_select, TAKE_FOCUS_YES);
                     }
                 }
+                main_inventory->initInventoryViews();
+                main_inventory->updateTitle();
             }
         }
     }
@@ -1622,6 +1632,11 @@ void LLPanelMainInventory::setActivePanel()
 void LLPanelMainInventory::initSingleFolderRoot(const LLUUID& start_folder_id)
 {
     mCombinationInventoryPanel->initFolderRoot(start_folder_id);
+    if (start_folder_id.notNull())
+    {
+        mCombinationInventoryPanel->changeFolderRoot(start_folder_id);
+        mCombinationGalleryPanel->setRootFolder(start_folder_id);
+    }
 }
 
 void LLPanelMainInventory::initInventoryViews()
@@ -1862,7 +1877,15 @@ void LLPanelMainInventory::onCustomAction(const LLSD& userdata)
 
     if (command_name == "new_window")
     {
-        newWindow();
+        if (mSingleFolderMode) newFolderWindow(getCurrentSFVRoot(), LLUUID::null, true);
+        else
+        {
+            auto* panel = getActivePanel();
+            auto* root = panel ? panel->getRootFolder() : nullptr;
+            if (root && root->getCurSelectedItem())
+                panel->openSingleViewInventory();
+            else newWindow();
+        }
     }
     if (command_name == "sort_by_name")
     {

@@ -28,6 +28,8 @@
 #include "llaurexarlv.h"
 #include "llaurexaconversation.h"
 #include "llaurexarlvpolicy.h"
+#include "llaurexaglass.h"
+#include "llaelophotostudio.h"
 
 #include "message.h"
 
@@ -73,6 +75,10 @@
 #include "lltranslate.h"
 #include "llautoreplace.h"
 #include "lluiusage.h"
+#include "lllineeditor.h"
+#include "llmodaldialog.h"
+#include "llstartup.h"
+#include "llrptopbar.h"
 
 #include <map>
 
@@ -87,6 +93,132 @@ constexpr size_t MAX_GESTURE_AUTOCOMPLETE_ROWS = 50;
 
 namespace
 {
+class QuickChatBubble final : public LLPanel
+{
+    class Input final : public LLLineEditor
+    {
+    public:
+        explicit Input(const Params& params) : LLLineEditor(params) {}
+        bool handleKeyHere(KEY key, MASK mask) override
+        {
+            auto* bubble = static_cast<QuickChatBubble*>(getParent());
+            if (key == KEY_ESCAPE && mask == MASK_NONE)
+            {
+                bubble->close();
+                return true;
+            }
+            if (key == KEY_RETURN && (mask == MASK_NONE || mask == MASK_CONTROL || mask == MASK_SHIFT))
+            {
+                bubble->send(mask == MASK_CONTROL ? CHAT_TYPE_SHOUT : mask == MASK_SHIFT ? CHAT_TYPE_WHISPER : CHAT_TYPE_NORMAL);
+                return true;
+            }
+            return LLLineEditor::handleKeyHere(key, mask);
+        }
+    };
+
+public:
+    using Send = std::function<void(LLWString, EChatType)>;
+    explicit QuickChatBubble(Send send) : LLPanel(LLPanel::Params()), mSend(std::move(send))
+    {
+        setName("nearby_quick_chat");
+        setMouseOpaque(false);
+        setBackgroundVisible(false);
+        LLLineEditor::Params params;
+        params.name("quick_chat_text");
+        params.label("Nearby chat");
+        params.show_label_focused(true);
+        params.commit_on_focus_lost(false);
+        params.max_length.bytes(MAX_STRING - 1);
+        params.allow_emoji(true);
+        params.text_pad_left(10);
+        params.text_pad_right(10);
+        params.text_color(LLUIColorTable::instance().getColor("AurexaOrbitText"));
+        params.cursor_color(LLUIColorTable::instance().getColor("AurexaOrbitText"));
+        params.background_image(LLUI::getUIImage("AurexaTransparent").get());
+        params.background_image_focused(LLUI::getUIImage("AurexaTransparent").get());
+        mInput = LLUICtrlFactory::create<Input>(params);
+        mInput->setEnableLineHistory(true);
+        mInput->setToolTip(std::string("Enter to send · Esc to cancel"));
+        mInput->setKeystrokeCallback([this](LLLineEditor*, void*)
+        {
+            const auto draft = utf8str_trim(mInput->getText());
+            if (!draft.empty() && draft.front() != '/') gAgent.startTyping();
+            else gAgent.stopTyping();
+        }, nullptr);
+        mInput->setFocusLostCallback([this](LLFocusableElement*)
+        {
+            gAgent.stopTyping();
+            setVisible(false);
+        });
+        addChild(mInput);
+    }
+
+    void open(const char* seed)
+    {
+        const bool sameAccount = mAccount == gAgentID;
+        if (!sameAccount)
+        {
+            mAccount = gAgentID;
+            mInput->setText(LLStringExplicit(""));
+        }
+        if (seed && mInput->getText().empty()) mInput->setText(std::string(seed));
+        position();
+        setVisible(true);
+        getParent()->sendChildToFront(this);
+        mInput->setFocus(true);
+        mInput->setCursorToEnd();
+    }
+
+    void draw() override
+    {
+        if (gDisconnected || mAccount != gAgentID || AeloPhoto::cameraMode())
+        {
+            close();
+            return;
+        }
+        position();
+        AurexaGlass::orbitPanel(getLocalRect(), 1.f, 17.f, true);
+        LLPanel::draw();
+    }
+
+private:
+    Input* mInput = nullptr;
+    Send mSend;
+    LLUUID mAccount;
+
+    void position()
+    {
+        const auto& view = getParent()->getRect();
+        const S32 width = llclamp(view.getWidth() - 36, 120, 420);
+        const S32 left = (view.getWidth() - width) / 2;
+        const S32 bottom = llmax(22, RPTopBar::actionHeight() + 8);
+        const LLRect box(left, bottom + 42, left + width, bottom);
+        if (getRect() != box) setShape(box);
+        const LLRect editor(9, 36, width - 9, 6);
+        if (mInput->getRect() != editor) mInput->setShape(editor);
+    }
+
+    void send(EChatType type)
+    {
+        auto text = mInput->getConvertedText();
+        if (!text.empty() && !gDisconnected)
+        {
+            mInput->updateHistory();
+            mSend(std::move(text), type);
+            gAgent.setControlFlags(AGENT_CONTROL_STOP);
+            gAgent.stopAutoPilot();
+        }
+        close();
+    }
+
+    void close()
+    {
+        mInput->setText(LLStringExplicit(""));
+        if (mInput->hasFocus()) mInput->setFocus(false);
+        setVisible(false);
+    }
+};
+
 bool buildGestureAutocompleteRows(
     const std::string& prefix,
     std::vector<LLGestureAutocompleteHelper::Row>& rows,
@@ -679,10 +811,21 @@ EChatType LLFloaterIMNearbyChat::processChatTypeTriggers(EChatType type, std::st
 
 void LLFloaterIMNearbyChat::sendChatText(LLWString text, EChatType type)
 {
+    submitChatText(std::move(text), type, this);
+}
+
+void LLFloaterIMNearbyChat::submitChatText(LLWString text, EChatType type, LLFloaterIMNearbyChat* nearby)
+{
     LLWStringUtil::trim(text);
     LLWStringUtil::replaceChar(text,182,'\n'); // Convert paragraph symbols back into newlines.
 
     LLGestureAutocompleteHelper::instance().hideHelper();
+
+    if (AurexaRLV::consumeSafeword(wstring_to_utf8str(text)))
+    {
+        gAgent.stopTyping();
+        return;
+    }
 
     if (!text.empty())
     {
@@ -690,7 +833,7 @@ void LLFloaterIMNearbyChat::sendChatText(LLWString text, EChatType type)
         S32 channel = 0;
         stripChannelNumber(text, &channel);
 
-        updateUsedEmojis(text);
+        if (nearby) nearby->updateUsedEmojis(text);
 
         std::string utf8text = wstring_to_utf8str(text);
         // Try to trigger a gesture, if not chat to a script.
@@ -904,6 +1047,49 @@ void LLFloaterIMNearbyChat::startChat(const char* line)
 
         nearby_chat->mInputEditor->endOfDoc();
     }
+}
+
+bool LLFloaterIMNearbyChat::startKeyboardChat(const char* line)
+{
+    if (LLStartUp::getStartupState() < STATE_STARTED || !gViewerWindow || gDisconnected ||
+        AeloPhoto::cameraMode() || LLModalDialog::activeCount() || LLMenuGL::getKeyboardMode() ||
+        (gMenuHolder && gMenuHolder->hasVisibleMenu()) || gFocusMgr.getTopCtrl()) return false;
+    auto* focus = dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
+    if (focus && focus->isInVisibleChain() && focus->acceptsTextInput()) return false;
+    if (!gSavedSettings.getBOOL("AurexaQuickChatEnabled"))
+    {
+        startChat(line);
+        return true;
+    }
+    const auto focusOpen = [line](LLChatEntry* editor)
+    {
+        if (!editor || !editor->isInVisibleChain()) return false;
+        if (line && editor->getText().empty()) editor->setText(std::string(line));
+        editor->setFocus(true);
+        editor->endOfDoc();
+        return true;
+    };
+    if (auto* window = LLFloaterReg::findInstance("aurexa_nearby"); window && !window->isMinimized() &&
+        window->isInVisibleChain() && focusOpen(window->getChild<LLChatEntry>("message"))) return true;
+    if (auto* nearby = LLFloaterReg::findTypedInstance<LLFloaterIMNearbyChat>("nearby_chat");
+        nearby && !nearby->isMinimized() && (!nearby->getHost() || !nearby->getHost()->isMinimized()) &&
+        focusOpen(nearby->getChatBox())) return true;
+
+    auto* root = gViewerWindow->getRootView();
+    if (!root || !root->isInVisibleChain()) return false;
+    static LLHandle<LLView> handle;
+    auto* bubble = static_cast<QuickChatBubble*>(handle.get());
+    if (!bubble)
+    {
+        bubble = new QuickChatBubble([](LLWString text, EChatType type)
+        {
+            submitChatText(std::move(text), type, LLFloaterReg::findTypedInstance<LLFloaterIMNearbyChat>("nearby_chat"));
+        });
+        root->addChild(bubble);
+        handle = bubble->getHandle();
+    }
+    bubble->open(line);
+    return true;
 }
 
 // Exit "chat mode" and do the appropriate focus changes

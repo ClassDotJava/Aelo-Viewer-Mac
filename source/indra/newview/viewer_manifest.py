@@ -28,6 +28,7 @@ $/LicenseInfo$
 """
 import errno
 import glob
+import hashlib
 import itertools
 import json
 import os
@@ -52,6 +53,24 @@ from indra.util.llmanifest import LLManifest, main, path_ancestors, CHANNEL_VEND
 import llsd
 
 class ViewerManifest(LLManifest):
+    def configure_appearance_assets(self):
+        root = self.get_src_prefix()
+        with open(os.path.join(root, "app_settings", "aurexa_appearance_assets.json"), encoding="utf-8") as source:
+            manifest = json.load(source)
+        if manifest.get("schema_version") != 1 or manifest.get("license") != "CC0-1.0":
+            raise ManifestError("Aelo appearance asset manifest is invalid")
+        for asset in manifest["assets"]:
+            path = os.path.join(root, *asset["path"].split("/"))
+            try:
+                with open(path, "rb") as source:
+                    digest = hashlib.sha256(source.read()).hexdigest()
+            except OSError as exc:
+                raise ManifestError("Missing Aelo appearance asset " + asset["path"]) from exc
+            if digest != asset["sha256"]:
+                raise ManifestError("Aelo appearance asset differs from its license manifest: " + asset["path"])
+        for name in manifest["retired_texture_paths"]:
+            self.exclude(os.path.join(root, *name.split("/")))
+
     def is_packaging_viewer(self):
         # Some commands, files will only be included
         # if we are packaging the viewer on windows.
@@ -75,10 +94,12 @@ class ViewerManifest(LLManifest):
             self.path("*.yml")
 
         if self.is_packaging_viewer():
+            self.configure_appearance_assets()
             with self.prefix(src_dst="app_settings"):
                 self.exclude("logcontrol.xml")
                 self.exclude("logcontrol-dev.xml")
                 self.path("*.ini")
+                self.path("*.txt")
                 self.path("*.xml")
                 self.path("aurexa*.json") # RP defaults, schemas and sticker metadata.
 
@@ -87,6 +108,7 @@ class ViewerManifest(LLManifest):
                 self.path("aurexa_audio")
                 self.path("aurexa_luts")
                 self.path("aurexa_unpacker.lsl")
+                self.path("aurexa_shared_food.lsl")
                 # include the extracted list of contributors
                 contributions_path = os.path.join(self.args['source'], "..", "..", "doc", "contributions.txt")
                 contributor_names = self.extract_names(contributions_path)
@@ -147,6 +169,9 @@ class ViewerManifest(LLManifest):
                                  "settings_install.xml",
                                  src="environment")
 
+            # Include the full Luau license in the packaged viewer.
+            with self.prefix(src=pkgdir):
+                self.path("LICENSES/luau.txt")
 
             with self.prefix(src_dst="character"):
                 self.path("*.llm")
@@ -606,6 +631,9 @@ class Windows_x86_64_Manifest(ViewerManifest):
             self.path_optional("vcruntime140_1.dll")
             self.path_optional("vcruntime140_threads.dll")
 
+            # SDL3
+            self.path("SDL3.dll")
+
             # BugSplat
             if self.args.get('bugsplat'):
                 self.path("BsSndRpt64.exe")
@@ -825,12 +853,12 @@ class Windows_x86_64_Manifest(ViewerManifest):
         installer_base = self.installer_base_name()
         exclude_pattern = r'.*\.pdb|.*\.map|.*\.bat|.*\.exp|.*\.lib|.*\.nsi|.*\.tar\.xz|secondlife-bin\..*|.*_Setup\.exe|.*-Setup\.exe'
 
-        # Channel-specific icon for the Velopack installer.
-        # CMake copies icons/{channel}/secondlife.ico to res/ll_icon.ico at configure time.
-        # Try the CMake-generated copy first, fall back to the source icon.
-        icon_path = os.path.join(self.get_src_prefix(), 'res', 'll_icon.ico')
-        if not os.path.exists(icon_path):
-            icon_path = os.path.join(self.get_src_prefix(), self.icon_path(), 'secondlife.ico')
+        if self.is_aurexa():
+            icon_path = os.path.join(self.get_src_prefix(), 'res', 'aurexa_icon.ico')
+        else:
+            icon_path = os.path.join(self.get_src_prefix(), 'res', 'll_icon.ico')
+            if not os.path.exists(icon_path):
+                icon_path = os.path.join(self.get_src_prefix(), self.icon_path(), 'secondlife.ico')
 
         # In CI, defer Velopack packaging to the sign step where Azure credentials
         # are available. Emit metadata as GitHub outputs so the sign step can run
@@ -873,7 +901,6 @@ class Windows_x86_64_Manifest(ViewerManifest):
             '--shortcuts', '',
         ]
 
-        # Add icon — CMake copies the channel-appropriate secondlife.ico to res/ll_icon.ico
         if os.path.exists(icon_path):
             print("Using icon: %s" % icon_path)
             vpk_args.extend(['--icon', icon_path])
@@ -1066,7 +1093,7 @@ class Darwin_x86_64_Manifest(ViewerManifest):
             # Remember where we parked this car.
             with self.prefix(src=relpkgdir, dst="Frameworks"):
                 self.path("libndofdev.dylib")
-
+                self.path("libSDL3.dylib") # gamecontrol
 
                 if self.args.get('bugsplat'):
                     self.path2basename(relpkgdir, "BugsplatMac.framework")
@@ -1162,6 +1189,7 @@ class Darwin_x86_64_Manifest(ViewerManifest):
 
                 with self.prefix(src_dst="cursors_mac"):
                     self.path("*.tif")
+                    self.path("aelo_*.png")
 
                 self.path("licenses-mac.txt", dst="licenses.txt")
                 self.path("featuretable_mac.txt")
@@ -1338,10 +1366,11 @@ class Darwin_x86_64_Manifest(ViewerManifest):
         # The .app bundle path (e.g., "/path/to/Second Life Release.app")
         app_bundle = self.get_dst_prefix()
         # Bundle ID from args (e.g., "com.secondlife.viewer")
-        bundle_id = self.args.get('bundleid', 'com.secondlife.indra.viewer')
+        bundle_id = 'com.aurexa.viewer' if self.is_aurexa() else self.args.get('bundleid', 'com.secondlife.indra.viewer')
 
         # Icon path for macOS
-        icon_path = os.path.join(self.get_src_prefix(), self.icon_path(), 'secondlife.icns')
+        icon_path = (os.path.join(self.get_src_prefix(), 'res', 'aurexa_icon.icns') if self.is_aurexa()
+                     else os.path.join(self.get_src_prefix(), self.icon_path(), 'secondlife.icns'))
 
         # The main executable inside Contents/MacOS/ is named after the channel
         main_exe = self.channel()

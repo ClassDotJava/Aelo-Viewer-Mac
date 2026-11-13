@@ -12,8 +12,16 @@ public:
     void onOpen(const LLSD& key) override;
     void draw() override;
     void selectTheme(const std::string& mode);
+    void openShopHudPack(const std::string& id);
 private:
     bool mPremiumGallery=false;
+    bool mPackGallery=false;
+    unsigned mHudPackRevision = 0;
+    std::string mShopGallerySignature;
+    std::string mDownloadToShow;
+    S32 mPurchasedCardsInset = 0;
+    void refreshShopCards();
+    void activateShopCard(const std::string& id);
     void refresh() override;
 };
 class LLFloaterAurexaDock final : public LLFloater
@@ -22,6 +30,14 @@ class LLFloaterAurexaDock final : public LLFloater
 public:
     explicit LLFloaterAurexaDock(const LLSD& key) : LLFloater(key) {}
     bool postBuild() override;
+    void draw() override;
+private:
+    void refreshMode();
+    void refreshOrbitSizes();
+    void refreshButtonSize();
+    unsigned mSizeRevision = 0;
+    LLSD mSizableButtons;
+    bool mOrbit = false;
 };
 class LLFloaterAurexaToolbarTools final : public LLFloater
 {
@@ -31,13 +47,20 @@ public:
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;
+    bool handleKeyHere(KEY key, MASK mask) override;
 private:
     void refresh() override;
+    void refreshOrbit();
+    void updateOrbitActions();
+    void configureMode();
     void updateActions();
     void change(int action);
     int targetLocation() const;
     std::string signature() const;
     std::string mSignature;
+    bool mOrbit = false;
+    unsigned mOrbitRevision = 0;
+    int mOrbitVisible = -1;
 };
 class LLFloaterAurexaSounds final : public LLFloater
 {

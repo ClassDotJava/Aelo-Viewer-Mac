@@ -11,6 +11,8 @@ void onMouseCaptureLost() override;
 bool handleDragAndDrop(S32 x,S32 y,MASK mask,bool drop,EDragAndDropType type,
                        void* cargo,EAcceptance* accept,std::string& tooltip) override;
 void openFoodLabeler();
+void beginFoodPick(bool batch = false, bool same = false);
+void inspectWorldFood(const LLSD& recipe);
 private:
 void bindFoodLabeler();
 void resetFoodLabelAccount();
@@ -22,11 +24,15 @@ void setQuickInventory(bool visible);
 void saveQuickFood(bool eat);
 bool applyFoodLabel(LLSD recipe,bool save,bool eat);
 bool queueFoodLabel(const LLUUID& item);
+bool queueWorldFood(LLSD recipe);
+void refreshFoodHistory();
+void beginServingPick(const std::string& recipe);
 void showFoodLabel();
 void previewFoodLabel();
-void commitFoodLabel(bool save,bool eat);
+void commitFoodLabel(bool save,bool eat,bool share=false);
 std::vector<LLSD> mFoodLabels;
-LLSD mDeletedFood;
+LLSD mDeletedFood,mLastWorldFood,mFoodHistory;
+bool mBatchWorldFood=false;
 LLSD mQuickFood,mQuickChoices;
 LLUUID mFoodLabelAccount;
 F64 mFoodDropHighlight=0.,mFoodUndoUntil=0.;

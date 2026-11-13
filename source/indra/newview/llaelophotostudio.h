@@ -10,6 +10,7 @@ class LLToolset;class LLTool;
 namespace AeloPhoto {
 bool playing();bool hidingTags();void tick();void pause();void stop();
 bool cameraMode();
+bool hideLoadingEffects();
 bool takeNativeCamera();
 void updateWorkspace();
 bool focusTarget(LLVector3d& target);bool followingTarget();
@@ -38,10 +39,12 @@ public:
  bool handleScrollWheel(S32 x,S32 y,S32 clicks) override;
  void updateWorkspace();
  bool takeNativeCamera();
+ bool cleanView() const { return mClean; }
  bool pickSubject(S32 x,S32 y,MASK mask);
 private:
  void applyLens();void syncAspect();void isolate();void refreshSubjects();bool addSubject(LLViewerObject* object,bool exclude,bool update=true);void startFraming(const std::string& page);void restoreSession();void collapse();
- void beginWorkspace();void restoreWorkspace();void layoutWorkspace();void selectPage(const std::string& name,bool open=true);void showHelper(const std::string& name,const LLSD& key=LLSD());
+ void beginWorkspace();void restoreWorkspace();void layoutWorkspace();void setCleanView(bool clean);
+ void selectPage(const std::string& name,bool open=true);void showHelper(const std::string& name,const LLSD& key=LLSD());
  void rememberView(LLView* view,bool initial);void hideWorkspaceViews(bool initial);
  void capture(bool save);
  void poseControls();

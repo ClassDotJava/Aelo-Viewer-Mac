@@ -28,6 +28,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "lltoolbarview.h"
+#include "llrptopbar.h"
 #include "llaurexaglass.h"
 #include "llaurexalayout.h"
 #include "llaurexaradial.h"
@@ -51,6 +52,7 @@
 #include "llfloaterreg.h"  // HACK for destinations guide on startup
 #include "llviewercontrol.h"  // HACK for destinations guide on startup
 #include "llinventorymodel.h" // HACK to disable starter avatars button for NUX
+#include "llfloater.h"
 
 LLToolBarView* gToolBarView = NULL;
 
@@ -159,7 +161,7 @@ S32 LLToolBarView::hasCommand(const LLCommandId& commandId) const
 
 S32 LLToolBarView::addCommand(const LLCommandId& commandId, LLToolBarEnums::EToolBarLocation toolbar, int rank)
 {
-    if (toolbar < LLToolBarEnums::TOOLBAR_FIRST || toolbar > LLToolBarEnums::TOOLBAR_LAST ||
+    if (mOrbitLayout || toolbar < LLToolBarEnums::TOOLBAR_FIRST || toolbar > LLToolBarEnums::TOOLBAR_LAST ||
         !LLCommandManager::instance().getCommand(commandId)) return LLToolBarEnums::TOOLBAR_NONE;
     if (toolbar == LLToolBarEnums::TOOLBAR_RADIAL)
         mToolbars[toolbar]->removeCommand(commandId);
@@ -235,9 +237,8 @@ bool LLToolBarView::addCommandInternal(const LLCommandId& command, LLToolBar* to
     return true;
 }
 
-bool LLToolBarView::loadToolbars(bool force_default)
+bool LLToolBarView::readToolbars(ToolbarSet& toolbar_set, bool force_default) const
 {
-    LLToolBarView::ToolbarSet toolbar_set;
     bool err = false;
 
     // Each new workspace keeps its own native command arrangement per account.
@@ -288,9 +289,19 @@ bool LLToolBarView::loadToolbars(bool force_default)
         }
 
         // Try to load the default toolbars
-        return loadToolbars(true);
+        toolbar_set = ToolbarSet{};
+        return readToolbars(toolbar_set, true);
     }
+    return true;
+}
 
+bool LLToolBarView::loadToolbars(bool force_default)
+{
+    if (mOrbitLayout) return loadOrbitCommands();
+
+    ToolbarSet toolbar_set;
+    if (!readToolbars(toolbar_set, force_default)) return false;
+    const std::string layout_file = AurexaLayout::toolbarFile(AurexaGlass::decorativeStyle());
     loadRadialTools();
 
     // Clear the toolbars now before adding the loaded commands and settings
@@ -458,6 +469,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
 
 bool LLToolBarView::clearToolbars()
 {
+    if (mOrbitLayout) return false;
     for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
     {
         if (mToolbars[i])
@@ -467,6 +479,108 @@ bool LLToolBarView::clearToolbars()
     }
 
     return true;
+}
+
+bool LLToolBarView::loadOrbitCommands()
+{
+    mOrbitCommands.clear();
+    mOrbitToolLocations = LLSD::emptyMap();
+    const auto layout = AurexaLayout::toolbarFile(AurexaGlass::decorativeStyle());
+    const bool custom = gDirUtilp->fileExists(gDirUtilp->getExpandedFilename(LL_PATH_PER_SL_ACCOUNT, layout));
+    const auto add = [this](std::string name, const char* dock, bool migrate)
+    {
+        if (name == "voice") name = "voice_controls";
+        if (!name.empty() && std::find(mOrbitCommands.begin(), mOrbitCommands.end(), name) == mOrbitCommands.end())
+        {
+            if (migrate) mOrbitToolLocations[dock].append(name);
+            mOrbitCommands.push_back(std::move(name));
+        }
+    };
+    ToolbarSet settings;
+    const bool loaded = readToolbars(settings, false);
+    if (layout == mClassicLayoutFile)
+    {
+        constexpr const char* docks[]{"left", "right", "action", "overflow"};
+        for (S32 side = LLToolBarEnums::TOOLBAR_FIRST; side <= LLToolBarEnums::TOOLBAR_LAST; ++side)
+            for (const auto& id : mClassicCommands[side])
+                if (const auto* command = LLCommandManager::instance().getCommand(id))
+                    add(command->name(), docks[side - LLToolBarEnums::TOOLBAR_FIRST], custom);
+    }
+    else if (loaded)
+    {
+        const auto read = [&](const auto& toolbar, const char* dock)
+        {
+            if (toolbar.isProvided())
+                for (const LLCommandId::Params& command : toolbar.commands) add(command.name(), dock, custom);
+        };
+        read(settings.left_toolbar, "left");
+        read(settings.bottom_toolbar, "action");
+        read(settings.right_toolbar, "right");
+    }
+    const LLSD radial = gSavedPerAccountSettings.getLLSD("AurexaRadialCommands");
+    if (radial.isArray())
+        for (auto it = radial.beginArray(); it != radial.endArray(); ++it) add(it->asString(), "overflow", true);
+    mAurexaLayoutFile = layout;
+    LLAurexaAO::instance();
+    RPTopBar::loadTools();
+    return loaded;
+}
+
+void LLToolBarView::clearClassicPresentation()
+{
+    resetDragTool(nullptr);
+    for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; ++i)
+    {
+        auto* toolbar = mToolbars[i];
+        toolbar->clearCommandsList();
+        if (i != LLToolBarEnums::TOOLBAR_RADIAL)
+        {
+            toolbar->getParent()->setVisible(false);
+            if (gFloaterView) gFloaterView->setToolbarRect(LLToolBarEnums::EToolBarLocation(i), LLRect());
+        }
+    }
+    getChild<LLView>("wheel_panel")->setVisible(false);
+    getChild<LLView>("wheel_toggle")->setVisible(false);
+    getChild<LLView>("wheel_customize")->setVisible(false);
+}
+
+void LLToolBarView::setOrbitLayout(bool enabled)
+{
+    if (enabled == mOrbitLayout) return;
+    mOrbitLayout = enabled;
+    if (enabled)
+    {
+        const bool wasLoaded = mToolbarsLoaded;
+        if (wasLoaded)
+        {
+            mClassicLayoutFile = mAurexaLayoutFile;
+            for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; ++i)
+            {
+                mClassicCommands[i] = mToolbars[i]->getCommandsList();
+                mClassicButtonTypes[i] = mToolbars[i]->getButtonType();
+            }
+        }
+        mToolbarsLoaded = false;
+        mRadialLoaded = false;
+        clearClassicPresentation();
+        if (wasLoaded) loadOrbitCommands();
+        return;
+    }
+
+    const auto layout = AurexaLayout::toolbarFile(AurexaGlass::decorativeStyle());
+    if (mClassicLayoutFile == layout)
+    {
+        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; ++i)
+        {
+            mToolbars[i]->setButtonType(mClassicButtonTypes[i]);
+            for (const auto& command : mClassicCommands[i]) addCommandInternal(command, mToolbars[i]);
+        }
+        mAurexaLayoutFile = layout;
+        mToolbarsLoaded = true;
+        mRadialLoaded = true;
+        mClassicLayoutFile.clear();
+    }
+    else loadToolbars();
 }
 
 //static
@@ -507,6 +621,7 @@ bool LLToolBarView::clearAllToolbars()
 
 bool LLToolBarView::switchThemeLayout()
 {
+    if (mOrbitLayout) return loadOrbitCommands();
     if (!mToolbarsLoaded) return true; // Login will load the chosen workspace.
     const std::string previous = mAurexaLayoutFile;
     const std::string next = AurexaLayout::toolbarFile(AurexaGlass::decorativeStyle());
@@ -517,6 +632,7 @@ bool LLToolBarView::switchThemeLayout()
 
 void LLToolBarView::saveToolbars() const
 {
+    if (mOrbitLayout) return;
     if (mToolbarsLoaded && mRadialLoaded)
     {
         LLSD commands = LLSD::emptyArray();
@@ -696,6 +812,7 @@ void LLToolBarView::loadRadialTools()
 
 void LLToolBarView::resetRadialTools()
 {
+    if (mOrbitLayout) return;
     gSavedPerAccountSettings.getControl("AurexaRadialCommands")->resetToDefault();
     mRadialLoaded = false;
     loadRadialTools();
@@ -704,6 +821,11 @@ void LLToolBarView::resetRadialTools()
 
 void LLToolBarView::draw()
 {
+    if (mOrbitLayout)
+    {
+        LLUICtrl::draw();
+        return;
+    }
     LLRect toolbar_rects[LLToolBarEnums::TOOLBAR_COUNT];
     const bool radial = useRadial();
     bool dock_interaction = isToolDragged();

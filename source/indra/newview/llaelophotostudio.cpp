@@ -209,6 +209,14 @@ LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout){
 }
 bool AeloPhoto::hidingTags(){return AurexaVisibility::active()||suppressTags||(studioActive&&gSavedSettings.getBOOL("AeloPhotoHideTags"));}
 bool AeloPhoto::cameraMode(){return studioActive;}
+bool AeloPhoto::hideLoadingEffects()
+{
+ if(AurexaVisibility::active())return true;
+ if(!studioActive)return false;
+ if(gSavedSettings.getBOOL("AeloPhotoHideTags"))return true;
+ const auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio");
+ return studio&&studio->cleanView();
+}
 bool AeloPhoto::takeNativeCamera(){
  if(!studioActive)return false;
  auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio");
@@ -446,8 +454,8 @@ void LLFloaterAeloPhotoStudio::startFraming(const std::string& page){
  AeloFlycam::setNavigation(true);
  mReturnPage=page;if(mSubjectPick){mSubjectPick=0;choosingSubject=false;rebuildSubjects();}AeloPhoto::stop();focusLocked=followSubject=false;
  getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);getChild<LLCheckBoxCtrl>("follow_target")->setValue(false);
- mClean=true;layoutWorkspace();gFocusMgr.setKeyboardFocus(nullptr);AeloFlycam::setMouseLook(true);
- status("Frame your viewpoint: WASD move, mouse look, Q/E roll, R/F rise/lower. Tab returns to setup.");
+ setCleanView(true);AeloFlycam::setMouseLook(true);
+ status("WASD moves, Q/E rolls, R/F rises or lowers. Tab releases the cursor. Esc stops free camera.");
 }
 void LLFloaterAeloPhotoStudio::poseControls(){
  auto& pose=AurexaPose::session();auto* list=getChild<LLComboBox>("pose_bone");list->removeall();
@@ -591,6 +599,13 @@ void LLFloaterAeloPhotoStudio::showHelper(const std::string& name,const LLSD& ke
  if(!std::any_of(mHelpers.begin(),mHelpers.end(),[helper](const LLHandle<LLView>& handle){return handle.get()==helper;}))mHelpers.push_back(static_cast<LLView*>(helper)->getHandle());
  LLFloaterReg::showInstance(name,key);
 }
+void LLFloaterAeloPhotoStudio::setCleanView(bool clean)
+{
+    mClean = clean;
+    layoutWorkspace();
+    if (clean) gFocusMgr.setKeyboardFocus(nullptr);
+}
+
 void LLFloaterAeloPhotoStudio::layoutWorkspace(){
  if(!mWorkspace||!getParent())return;
  const auto bounds=getParent()->getLocalRect();if(getRect()!=bounds)setShape(bounds);
@@ -645,8 +660,8 @@ bool LLFloaterAeloPhotoStudio::postBuild(){
   const std::string name=page;getChild<LLButton>("workspace_"+name)->setClickedCallback([this,name](LLUICtrl*,const LLSD&){selectPage(name);});
  }
  getChild<LLButton>("workspace_controls")->setClickedCallback([this](LLUICtrl*,const LLSD&){mDockOpen=!mDockOpen;mClean=false;layoutWorkspace();});
- getChild<LLButton>("workspace_clean")->setClickedCallback([this](LLUICtrl*,const LLSD&){mClean=true;layoutWorkspace();gFocusMgr.setKeyboardFocus(nullptr);});
- getChild<LLButton>("workspace_show")->setClickedCallback([this](LLUICtrl*,const LLSD&){mClean=false;layoutWorkspace();});
+ getChild<LLButton>("workspace_clean")->setClickedCallback([this](LLUICtrl*,const LLSD&){setCleanView(true);});
+ getChild<LLButton>("workspace_show")->setClickedCallback([this](LLUICtrl*,const LLSD&){setCleanView(false);});
  getChild<LLButton>("exit_clean")->setClickedCallback([this](LLUICtrl*,const LLSD&){closeFloater();});
  auto* preview=new PhotoPreview;preview->setName("photo_preview_surface");preview->setRect(getChild<LLPanel>("photo_preview")->getLocalRect());preview->setFollowsAll();
  preview->texture=[this](){return mPreview.get();};getChild<LLPanel>("photo_preview")->addChild(preview);
@@ -853,9 +868,17 @@ bool LLFloaterAeloPhotoStudio::handleKeyHere(KEY key,MASK mask){
  auto* focus=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
  const bool worldFocus=!focus||!focus->isInVisibleChain()||focus==this;
  if(key==KEY_TAB&&mask==MASK_NONE&&worldFocus){
-  if(AeloFlycam::mouseLooking()){AeloFlycam::setNavigation(false);selectPage(mReturnPage);}else if(mClean){mClean=false;selectPage(mReturnPage);}else startFraming(getChild<LLTabContainer>("studio_tabs")->getCurrentPanel()->getName().substr(4));return true;
+  if (AeloFlycam::navigating())
+  {
+      const bool release = AeloFlycam::mouseLooking();
+      AeloFlycam::setMouseLook(!release);
+      setCleanView(!release);
+  }
+  else if (mClean) setCleanView(false);
+  else startFraming(getChild<LLTabContainer>("studio_tabs")->getCurrentPanel()->getName().substr(4));
+  return true;
  }
- if(key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT)){AeloFlycam::setNavigation(false);mClean=!mClean;layoutWorkspace();return true;}
+ if(key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT)){setCleanView(!mClean);return true;}
  if(key==KEY_RETURN&&mask==MASK_NONE&&!(focus&&focus->isInVisibleChain()&&focus->acceptsTextInput())){capture(true);return true;}
  if(key==KEY_ESCAPE){if(mSubjectPick){mSubjectPick=0;choosingSubject=false;rebuildSubjects();selectPage("output");status("Subject picking cancelled.");}else if(AeloFlycam::navigating()){AeloFlycam::setNavigation(false);selectPage(mReturnPage);}else if(mCaptureAt>0.){mCaptureAt=0.;status("Capture cancelled.");}else closeFloater();return true;}
  return LLFloater::handleKeyHere(key,mask);

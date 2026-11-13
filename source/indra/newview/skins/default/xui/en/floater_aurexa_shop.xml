@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
-<floater name="aurexa_shop" title="Aelo / Shop" width="1080" height="940" can_resize="false" save_rect="true" layout="topleft" header_height="25">
-  <check_box name="shop_low_power" left="740" top="3" width="260" height="20" layout="topleft" follows="right|top" label="Low power previews" control_name="AurexaShopLowPower" tool_tip="Animate the selected tile; keep other shop previews still. Equipped decorations keep their normal appearance." />
-  <scroll_container name="legacy_shop" left="0" top="32" width="1080" height="900" layout="topleft" follows="all" opaque="false" visible="false">
+<floater name="aurexa_shop" title="Aelo / Shop" width="1080" height="940" min_width="650" min_height="460" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+  <check_box name="shop_low_power" left="504" top="34" width="130" height="22" layout="topleft" follows="left|top" label="Low power previews" control_name="AurexaShopLowPower" tool_tip="Animate the selected tile; keep other shop previews still. Equipped decorations keep their normal appearance." />
+  <scroll_container name="legacy_shop" left="0" top="64" width="1080" height="868" layout="topleft" follows="all" opaque="false" visible="false">
     <panel name="legacy_content" left="0" top="0" width="1080" height="984" layout="topleft" background_visible="false">
       <text name="heading" left="24" top="40" width="400" height="34" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifHuge">Make your profile yours.</text>
       <text name="account" left="730" top="44" width="320" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Browse / Not connected</text>
@@ -218,18 +218,18 @@
       <button name="details" left="856" top="206" width="200" height="28" layout="topleft" label="Item details" />
     </panel>
   </scroll_container>
-  <panel name="shop_loading" left="0" top="32" width="1080" height="900" layout="topleft" follows="all" background_visible="true" background_opaque="true" bg_opaque_color="0.965 0.965 0.953 1">
-    <text name="shop_loading_text" left="80" top="90" width="900" height="70" layout="topleft" text_color="0.15 0.16 0.14 1" font="SansSerifLarge">Opening your shop…</text>
+  <panel name="shop_loading" left="0" top="64" width="1080" height="868" layout="topleft" follows="all" background_visible="true" background_opaque="true" bg_opaque_color="0.965 0.965 0.953 1">
+    <text name="shop_loading_text" left="24" top="45" width="1032" height="70" layout="topleft" follows="left|right|top" word_wrap="true" text_color="0.15 0.16 0.14 1" font="SansSerifLarge">Opening your shop…</text>
   </panel>
-  <panel name="marketplace_page" left="0" top="32" width="1080" height="900" layout="topleft" follows="all" visible="false" background_visible="true" background_opaque="true" bg_opaque_color="1 1 1 1">
-    <web_browser name="marketplace_browser" left="0" top="0" width="1080" height="808" layout="topleft" follows="all" />
-    <text name="marketplace_status" left="18" top="818" width="1044" height="34" layout="topleft" follows="left|right|bottom" text_color="0.25 0.26 0.23 1" font="SansSerifSmall" word_wrap="true">Browse freely. Connect your avatar to equip or create.</text>
-    <button name="web_external" left="18" top="862" width="180" height="28" layout="topleft" follows="left|bottom" label="Open in browser" />
-    <button name="web_retry" left="214" top="862" width="160" height="28" layout="topleft" follows="left|bottom" label="Reload website" />
-    <button name="web_native" left="390" top="862" width="200" height="28" layout="topleft" follows="left|bottom" label="Native collection" />
-    <button name="web_connect" left="606" top="862" width="210" height="28" layout="topleft" follows="left|bottom" label="Connect / create account" />
+  <panel name="marketplace_page" left="0" top="64" width="1080" height="868" layout="topleft" follows="all" visible="false" background_visible="true" background_opaque="true" bg_opaque_color="1 1 1 1">
+    <web_browser name="marketplace_browser" left="0" top="0" width="1080" height="776" layout="topleft" follows="all" />
+    <text name="marketplace_status" left="18" top="786" width="1044" height="34" layout="topleft" follows="left|right|bottom" text_color="0.25 0.26 0.23 1" font="SansSerifSmall" word_wrap="true">Browse freely. Connect your avatar to equip or create.</text>
+    <button name="web_external" left="18" top="830" width="130" height="28" layout="topleft" follows="left|bottom" label="Open in browser" />
+    <button name="web_retry" left="156" top="830" width="130" height="28" layout="topleft" follows="left|bottom" label="Reload website" />
+    <button name="web_native" left="294" top="830" width="140" height="28" layout="topleft" follows="left|bottom" label="Native collection" />
+    <button name="web_connect" left="442" top="830" width="180" height="28" layout="topleft" follows="left|bottom" label="Connect / create account" />
   </panel>
-  <button name="open_marketplace" left="866" top="36" width="190" height="26" layout="topleft" label="Creator dashboard" visible="false" />
-  <button name="decorate_stickers" left="516" top="3" width="200" height="22" label="Decorate profile · stickers" layout="topleft" />
-  <button name="receipts" left="310" top="3" width="150" height="22" layout="topleft" label="Latest receipt" />
+  <button name="open_marketplace" left="350" top="32" width="146" height="26" follows="left|top" layout="topleft" label="Creator dashboard" visible="false" />
+  <button name="decorate_stickers" left="156" top="32" width="186" height="26" follows="left|top" label="Decorate profile · stickers" layout="topleft" />
+  <button name="receipts" left="18" top="32" width="130" height="26" follows="left|top" layout="topleft" label="Latest receipt" />
 </floater>

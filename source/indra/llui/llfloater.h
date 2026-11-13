@@ -36,6 +36,7 @@
 #include "lluuid.h"
 //#include "llnotificationsutil.h"
 #include <set>
+#include <vector>
 #include <boost/signals2.hpp>
 
 class LLDragHandle;
@@ -44,6 +45,7 @@ class LLResizeBar;
 class LLButton;
 class LLMultiFloater;
 class LLFloater;
+class LLContextMenu;
 
 
 constexpr bool RESIZE_YES = true;
@@ -308,6 +310,8 @@ public:
     virtual bool    handleMiddleMouseDown(S32 x, S32 y, MASK mask);
 
     virtual bool    handleScrollWheel(S32 x, S32 y, S32 mask);
+    bool            handleAurexaViewKey(KEY key, MASK mask);
+    F32             getAurexaViewScale() const { return mAurexaEffectiveScale; }
 
     virtual void    draw();
     virtual void    drawShadow(LLPanel* panel);
@@ -413,6 +417,8 @@ protected:
     void            destroy(); // Don't call this directly.  You probably want to call closeFloater()
 
     virtual void    onClickCloseBtn(bool app_quitting = false);
+    enum class CloseAction { Button, Direct, Hosted };
+    bool            startCloseMotion(CloseAction action);
 
     virtual void    updateTitleButtons();
 
@@ -500,6 +506,25 @@ private:
     bool            mDragOnLeft;
     bool            mResizable;
     bool            mAutoClose;
+    bool            mHasAuthoredMinWidth = false;
+    bool            mHasAuthoredMinHeight = false;
+    bool            supportsAurexaView() const;
+    bool            restoreAurexaView();
+    void            updateAurexaViewScale(bool resize);
+    void            setAurexaViewPercent(S32 value);
+    void            showAurexaViewMenu(S32 x, S32 y);
+    bool            mRestoringAurexaView = false;
+    S32             mAurexaViewPercent = 100;
+    F64             mOpenMotionStart = -1.;
+    LLRect          mOpenMotionAnchor;
+    S32             mAeloTitleLayout = -1;
+    F64             mAeloCloseStart = -1.;
+    bool            mAeloAttachedSheet = false;
+    F32             mAurexaEffectiveScale = 1.f;
+    U32             mAurexaDisplayRevision = 0;
+    std::string     mAurexaViewKey;
+    LLHandle<LLContextMenu> mAurexaViewMenu;
+    std::vector<std::pair<LLHandle<LLView>, const LLFontGL*>> mAurexaViewFonts;
 
     LLFloaterEnums::EOpenPositioning    mPositioning;
     LLCoordFloater  mPosition;
@@ -565,6 +590,9 @@ public:
 protected:
     LLFloaterView (const Params& p);
     friend class LLUICtrlFactory;
+    friend class LLView;
+
+    void drawWindow(LLView* child);
 
 public:
 

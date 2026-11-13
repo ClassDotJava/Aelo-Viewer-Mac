@@ -1,6 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
 <menu_bar bg_visible="false" follows="left|top|right" name="Main Menu">
   <menu create_jump_keys="true" label="Me" name="Me" tear_off="true">
+    <menu_item_check label="Orbit HUD layout" name="RPOrbitToggle">
+      <menu_item_check.on_click function="ToggleControl" parameter="RPTopBarEnabled" />
+      <menu_item_check.on_check function="CheckControl" parameter="RPTopBarEnabled" />
+    </menu_item_check>
     <menu_item_call label="RLV (experimental)…" name="AurexaRLV">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" />
     </menu_item_call>
@@ -50,9 +54,9 @@
     <menu_item_call label="Aelo Studio..." name="AurexaAppearance">
       <menu_item_call.on_click function="Floater.Show" parameter="aurexa_theme" />
     </menu_item_call>
-    <menu_item_check label="Aelo Collection..." name="AurexaInventory" shortcut="control|I">
-      <menu_item_check.on_check function="Floater.Visible" parameter="aurexa_inventory" />
-      <menu_item_check.on_click function="Floater.Toggle" parameter="aurexa_inventory" />
+    <menu_item_check label="Inventory..." name="AurexaInventory" shortcut="control|I">
+      <menu_item_check.on_check function="Aurexa.InventoryOpen" />
+      <menu_item_check.on_click function="Aurexa.Inventory" />
     </menu_item_check>
     <menu_item_check label="Folder workspace..." name="Inventory" shortcut="control|alt|I" visible="true">
       <menu_item_check.on_check function="Floater.Visible" parameter="inventory" />
@@ -117,6 +121,9 @@
       <menu_item_check.on_click function="View.ShowHUDAttachments" />
     </menu_item_check>
     <menu_item_separator />
+    <menu_item_call label="Switch Accounts…" name="AeloSwitchAccounts">
+      <menu_item_call.on_click function="Floater.Toggle" parameter="aelo_switch_accounts" />
+    </menu_item_call>
     <menu_item_call label="Exit [APP_NAME]" name="Quit" shortcut="control|Q">
       <menu_item_call.on_click function="File.Quit" />
     </menu_item_call>
@@ -489,6 +496,10 @@
       <menu_item_check.on_click function="Build.Toggle" />
       <menu_item_check.on_enable function="Build.EnabledOrActive" />
     </menu_item_check>
+    <menu_item_check label="Use Edit Studio (after restart)" name="Aelo Edit Studio">
+      <menu_item_check.on_check function="CheckControl" parameter="AeloScrollableBuildTools" />
+      <menu_item_check.on_click function="ToggleControl" parameter="AeloScrollableBuildTools" />
+    </menu_item_check>
     <menu create_jump_keys="true" label="Select Build Tool" name="Select Tool" tear_off="true">
       <menu_item_call label="Focus Tool" name="Focus" shortcut="control|1">
         <menu_item_call.on_click function="Tools.SelectTool" parameter="focus" />
@@ -583,19 +594,19 @@
         <menu_item_check.on_check function="Floater.IsOpen" parameter="script_debug" />
         <menu_item_check.on_click function="Floater.ToggleOrBringToFront" parameter="script_debug" />
       </menu_item_check>
-      <menu_item_call label="Recompile Scripts (Mono)" name="Mono">
+      <menu_item_call label="Recompile LSL Scripts (Mono)" name="Mono">
         <menu_item_call.on_click function="Tools.SelectedScriptAction" parameter="compile mono" />
         <menu_item_call.on_enable function="EditableSelectedMono" />
       </menu_item_call>
-      <menu_item_call label="Recompile Scripts (LSL)" name="LSL">
+      <menu_item_call label="Recompile LSL Scripts (Legacy LSL)" name="LSL">
         <menu_item_call.on_click function="Tools.SelectedScriptAction" parameter="compile lsl" />
         <menu_item_call.on_enable function="EditableSelected" />
       </menu_item_call>
-      <menu_item_call label="Recompile Scripts (Lua)" name="Lua">
+      <menu_item_call label="Recompile Lua Scripts" name="Lua">
         <menu_item_call.on_click function="Tools.SelectedScriptAction" parameter="compile lua" />
         <menu_item_call.on_enable function="EditableSelectedLua" />
       </menu_item_call>
-      <menu_item_call label="Recompile Scripts (LSL on Luau)" name="LSL on Luau">
+      <menu_item_call label="Recompile LSL Scripts (LSL on Lua)" name="LSL on Luau">
         <menu_item_call.on_click function="Tools.SelectedScriptAction" parameter="compile lsl-luau" />
         <menu_item_call.on_enable function="EditableSelectedLua" />
       </menu_item_call>
@@ -759,7 +770,7 @@
         <menu_item_call.on_enable function="File.EnableUpload" />
         <menu_item_call.on_visible function="Upload.CalculateCosts" parameter="Upload Animation,animation" />
       </menu_item_call>
-      <menu_item_call label="Model..." layout="topleft" name="Upload Model" shortcut="alt|control|U">
+      <menu_item_call label="Upload Model..." layout="topleft" name="Upload Model" shortcut="alt|control|U">
         <menu_item_call.on_click function="File.UploadModel" parameter="" />
         <menu_item_call.on_enable function="File.EnableUploadModel" />
         <menu_item_call.on_visible function="File.VisibleUploadModel" />
@@ -769,12 +780,9 @@
         <menu_item_call.on_enable function="File.EnableUploadMaterial" />
       </menu_item_call>
       <menu_item_separator layout="topleft" />
-      <menu_item_call label="Multiple files..." layout="topleft" name="Bulk Upload Files">
+      <menu_item_call label="Bulk..." layout="topleft" name="Bulk Upload">
         <menu_item_call.on_visible function="Upload.CalculateCosts" parameter="Bulk Upload,texture" />
         <menu_item_call.on_click function="File.UploadBulk" parameter="" />
-      </menu_item_call>
-      <menu_item_call label="Folder..." layout="topleft" name="Bulk Upload Folder">
-        <menu_item_call.on_click function="File.UploadBulkFolder" parameter="" />
       </menu_item_call>
     </menu>
     <menu_item_separator />
@@ -1112,6 +1120,10 @@
       </menu_item_check>
     </menu>
     <menu create_jump_keys="true" label="Show Info" name="Display Info" tear_off="true">
+      <menu_item_check label="Show Game Controller State" name="Show Game Controller State">
+        <menu_item_check.on_check function="CheckControl" parameter="DebugShowControllerState" />
+        <menu_item_check.on_click function="ToggleControl" parameter="DebugShowControllerState" />
+      </menu_item_check>
       <menu_item_check label="Show Time" name="Show Time">
         <menu_item_check.on_check function="CheckControl" parameter="DebugShowTime" />
         <menu_item_check.on_click function="ToggleControl" parameter="DebugShowTime" />
@@ -1793,9 +1805,6 @@
     </menu_item_call>
     <menu_item_call label="Compress File Test" name="Compress File Test">
       <menu_item_call.on_click function="Advanced.CompressFileTest" />
-    </menu_item_call>
-    <menu_item_call label="Enable Visual Leak Detector" name="Enable Visual Leak Detector">
-      <menu_item_call.on_click function="Advanced.ToggleVisualLeakDetector" />
     </menu_item_call>
     <menu_item_check label="Output Debug Minidump" name="Output Debug Minidump">
       <menu_item_check.on_check function="CheckControl" parameter="SaveMinidump" />

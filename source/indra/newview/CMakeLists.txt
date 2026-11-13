@@ -2,6 +2,8 @@
 
 project(viewer)
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/validate_orbit_toolbars.cmake")
+
 include(00-Common)
 # DON'T move Linking.cmake to its place in the alphabetized list below: it
 # sets variables on which the 3p .cmake files depend.
@@ -10,6 +12,9 @@ include(Linking)
 include(Boost)
 include(bugsplat)
 include(BuildPackagesInfo)
+# Luau isn't an autobuild package, so stage its license separately.
+file(MAKE_DIRECTORY "${AUTOBUILD_INSTALL_DIR}/LICENSES")
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/luau.txt" "${AUTOBUILD_INSTALL_DIR}/LICENSES/luau.txt" COPYONLY)
 include(BuildVersion)
 include(CMakeCopyIfDifferent)
 include(CubemapToEquirectangularJS)
@@ -192,7 +197,6 @@ set(viewer_SOURCE_FILES
     llfloaterabout.cpp
     llfloateravatarwelcomepack.cpp
     llfloaterbvhpreview.cpp
-    llfloateraddpaymentmethod.cpp
     llfloaterauction.cpp
     llfloaterautoreplacesettings.cpp
     llfloateravatarpicker.cpp
@@ -270,7 +274,14 @@ set(viewer_SOURCE_FILES
     llaurexavoiceindicator.cpp
     llaurexarphudrenderer.cpp
     llaurexarpobjects.cpp
+    llaurexarpobjectpicker.cpp
     llaurexarpfood.cpp
+    llaurexarpinventoryindex.cpp
+    llaurexarpinventorybatch.cpp
+    llaurexarpinventorynav.cpp
+    llaurexarpinventorygroups.cpp
+    llaurexarpinventorytidy.cpp
+    llfloateraurexarpinventory.cpp
     llaurexarpwardrobe.cpp
     llfloateraurexarp.cpp
     llaurexarlv.cpp
@@ -284,6 +295,11 @@ set(viewer_SOURCE_FILES
     llaurexashoes.cpp
     llaurexaconversation.cpp
     llaurexaworkspace.cpp
+    rprigpreview/llpanelrprigpreview.cpp
+    rprigpreview/llrprigavatarsnapshot.cpp
+    rprigpreview/llrprigimport.cpp
+    rprigpreview/llrprigmodel.cpp
+    rprigpreview/llrprigrenderer.cpp
     llaurexaaudio.cpp
     llaurexahelp.cpp
     llaurexaalpha.cpp
@@ -291,7 +307,11 @@ set(viewer_SOURCE_FILES
     llaelobulkmeshqueue.cpp
     llaelobulkmeshcards.cpp
     llaelophotostudio.cpp
+    llaelomaterialize.cpp
     llaeloflycam.cpp
+    llrptopbar.cpp
+    llaelohudpack.cpp
+    llaeloaccountswitch.cpp
     llaelonowplaying.cpp
     llaurexashop.cpp
     rpsocial.cpp
@@ -377,6 +397,7 @@ set(viewer_SOURCE_FILES
     llfollowcam.cpp
     llfriendcard.cpp
     llflyoutcombobtn.cpp
+    llflycam.cpp
     llgesturelistener.cpp
     llgesturemgr.cpp
     llgiveinventory.cpp
@@ -550,6 +571,7 @@ set(viewer_SOURCE_FILES
     llpanelplaceprofile.cpp
     llpanelplaces.cpp
     llpanelplacestab.cpp
+    llpanelpreferencegamecontrol.cpp
     llpanelpresetscamerapulldown.cpp
     llpanelpresetspulldown.cpp
     llpanelprimmediacontrols.cpp
@@ -836,7 +858,14 @@ set(viewer_HEADER_FILES
     llaurexarphudpolicy.h
     llaurexarpstats.h
     llaurexarpobjects.h
+    llaurexarpobjectpicker.h
     llaurexarpfood.h
+    llaurexarpinventoryindex.h
+    llaurexarpinventorybatch.h
+    llaurexarpinventorynav.h
+    llaurexarpinventorygroups.h
+    llaurexarpinventorytidy.h
+    llfloateraurexarpinventory.h
     llaurexarpfoodpolicy.h
     llaurexarpwardrobe.h
     llfloateraurexarp.h
@@ -957,7 +986,6 @@ set(viewer_HEADER_FILES
     llfloaterabout.h
     llfloateravatarwelcomepack.h
     llfloaterbvhpreview.h
-    llfloateraddpaymentmethod.h
     llfloaterauction.h
     llfloaterautoreplacesettings.h
     llfloateravatarpicker.h
@@ -1042,6 +1070,11 @@ set(viewer_HEADER_FILES
     llaurexaconversation.h
     llaurexasocial.h
     llaurexaworkspace.h
+    rprigpreview/llpanelrprigpreview.h
+    rprigpreview/llrprigavatarsnapshot.h
+    rprigpreview/llrprigimport.h
+    rprigpreview/llrprigmodel.h
+    rprigpreview/llrprigrenderer.h
     llaurexaaudio.h
     llaurexahelp.h
     llaurexaguidepolicy.h
@@ -1053,6 +1086,7 @@ set(viewer_HEADER_FILES
     llaurexafolders.h
     llaurexaao.h
     llaurexaaopolicy.h
+    llaurexainventoryfetch.h
     llaurexacategories.h
     llaurexaobjectpreview.h
     llaurexacollectionlayout.h
@@ -1136,6 +1170,7 @@ set(viewer_HEADER_FILES
     llfollowcam.h
     llfriendcard.h
     llflyoutcombobtn.h
+    llflycam.h
     llgesturelistener.h
     llgesturemgr.h
     llgiveinventory.h
@@ -1183,7 +1218,6 @@ set(viewer_HEADER_FILES
     llinventoryitemslist.h
     llinventorylistener.h
     llinventorylistitem.h
-    llinventorycache.h
     llinventorymodel.h
     llinventorymodelbackgroundfetch.h
     llinventoryobserver.h
@@ -1299,6 +1333,7 @@ set(viewer_HEADER_FILES
     llpanelplaceprofile.h
     llpanelplaces.h
     llpanelplacestab.h
+    llpanelpreferencegamecontrol.h
     llpanelpresetscamerapulldown.h
     llpanelpresetspulldown.h
     llpanelprimmediacontrols.h
@@ -1885,6 +1920,7 @@ set(viewer_APPSETTINGS_FILES
     app_settings/toolbars.xml
     app_settings/trees.xml
     app_settings/viewerart.xml
+    app_settings/gamecontrollerdb.txt
     app_settings/message.xml
     ${CMAKE_SOURCE_DIR}/../scripts/messages/message_template.msg
     packages-info.txt
@@ -1942,7 +1978,10 @@ add_executable(${VIEWER_BINARY_NAME}
     ${viewer_SOURCE_FILES}
     )
 
-target_include_directories(${VIEWER_BINARY_NAME} PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(${VIEWER_BINARY_NAME}
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    PUBLIC ${CMAKE_CURRENT_BINARY_DIR}
+    )
 
 # add package files
 file(GLOB EVENT_HOST_SCRIPT_GLOB_LIST
@@ -2592,7 +2631,7 @@ if (LL_TESTS)
   set_property(SOURCE
     ${viewer_TEST_SOURCE_FILES}
     PROPERTY
-    LL_TEST_ADDITIONAL_LIBRARIES 
+    LL_TEST_ADDITIONAL_LIBRARIES
     ${test_libs}
   )
 
@@ -2689,6 +2728,9 @@ add_custom_command(TARGET ${VIEWER_BINARY_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/app_settings/aurexa_unpacker.lsl"
         "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings/aurexa_unpacker.lsl"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/app_settings/aurexa_shared_food.lsl"
+        "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings/aurexa_shared_food.lsl"
     VERBATIM)
 
 # Color lookup tables are needed by development and installed builds.

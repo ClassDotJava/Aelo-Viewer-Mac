@@ -11,5 +11,6 @@
 *.wav binary
 *.icns binary
 *.ico binary
+*.cur binary
 *.ttf binary
 *.otf binary

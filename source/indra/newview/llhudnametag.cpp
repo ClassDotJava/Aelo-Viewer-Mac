@@ -27,6 +27,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelomaterialize.h"
 #include <cstdlib>
 #include "llaurexaglass.h"
 #include "llaurexashop.h"
@@ -296,7 +297,9 @@ void LLHUDNameTag::renderText()
     LLGLDepthTest gls_depth(GL_TRUE, GL_FALSE, render_over_water ? GL_ALWAYS : GL_LEQUAL);
 
     const auto& layout=mOverheadLayout;
-    const F32 speech_lift=mSourceObject && mSourceObject->isAvatar() ? -.35f*AurexaConversation::arrivalOffset(mSourceObject->getID()) : 0.f;
+    const F32 speech_lift=mSourceObject && mSourceObject->isAvatar() &&
+        (!AeloAppearance::enabled() || !AeloAppearance::tokens.reduceMotion)
+        ? -.35f*AurexaConversation::arrivalOffset(mSourceObject->getID()) : 0.f;
     const F32 speech_alpha=mSourceObject&&mSourceObject->isAvatar()?AurexaConversation::arrivalAlpha(mSourceObject->getID()):1.f;
     const F32 base=F32(mOffsetY)-mHeight;
     static LLUIImagePtr normal_surface=LLUI::getUIImage("AurexaSpeechSurface");
@@ -316,11 +319,46 @@ void LLHUDNameTag::renderText()
         return LLRect(ll_round(-width*.5f),ll_round(base+bottom+height),
                       ll_round(width*.5f),ll_round(base+bottom));
     };
+    const bool modern = AeloAppearance::enabled();
+    const auto plate = [&](const LLRect& box, F32 radius, const LLColor4& color)
+    {
+        if (box.isEmpty()) return;
+        radius = llmin(radius, llmin(box.getWidth(), box.getHeight()) * .5f);
+        const auto vertex = [&](F32 x, F32 y)
+        {
+            const LLVector3 position = render_position + x * x_pixel_vec + y * y_pixel_vec;
+            gGL.vertex3fv(position.mV);
+        };
+        const auto& circle = AurexaProfileDraw::unitCircle();
+        constexpr S32 quarter = AurexaProfileDraw::circleSegments / 4;
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.color4fv(color.mV);
+        gGL.begin(LLRender::TRIANGLE_FAN);
+        vertex(F32(box.getCenterX()), F32(box.getCenterY()));
+        for (S32 corner = 0; corner <= 4; ++corner)
+        {
+            const S32 q = corner % 4;
+            const F32 x = q == 0 || q == 3 ? box.mRight - radius : box.mLeft + radius;
+            const F32 y = q < 2 ? box.mTop - radius : box.mBottom + radius;
+            for (S32 i = 0; i <= (corner == 4 ? 0 : quarter); i += 8)
+            {
+                const auto& point = circle[q * quarter + i];
+                const F32 u = std::copysign(std::sqrt(std::abs(point.mV[VX])), point.mV[VX]);
+                const F32 v = std::copysign(std::sqrt(std::abs(point.mV[VY])), point.mV[VY]);
+                vertex(x + u * radius, y + v * radius);
+            }
+        }
+        gGL.end();
+        gGL.color4f(1.f, 1.f, 1.f, 1.f);
+    };
     const bool name_avatar=layout.name_height>0 && mSourceObject && mSourceObject->isAvatar();
     const bool decorated_name=name_avatar && AurexaShop::nameTagEquipped(mSourceObject->getID());
     // Shop artwork replaces the native plate, including while its texture loads.
     // Its transparent areas must not reveal a second dark badge underneath.
-    if (!decorated_name && layout.name_height>0 && badge)
+    if (!decorated_name && layout.name_height > 0 && modern)
+        plate(rect(layout.name_width, 0, layout.name_height), 12.f,
+            AeloAppearance::tokens.surface % (fade * llclamp(F32(badge_opacity), .90f, 1.f)));
+    else if (!decorated_name && layout.name_height>0 && badge)
     {
         badge->draw3D(render_position,x_pixel_vec,y_pixel_vec,
             rect(layout.name_width,0,layout.name_height), tint % (fade*llclamp(F32(badge_opacity),.78f,1.f)));
@@ -329,10 +367,47 @@ void LLHUDNameTag::renderText()
             rect(llmin(32.f,layout.name_width-24.f),layout.name_height-3.f,2.f),highlight % (fade*.7f));
     }
     if (name_avatar)
+    {
         AurexaShop::drawNameTag(mSourceObject->getID(),render_position,x_pixel_vec,y_pixel_vec,
             rect(layout.name_width,0,layout.name_height),fade);
+        const auto loading = AeloMaterialize::tagProgress(*static_cast<const LLVOAvatar*>(mSourceObject.get()));
+        if (loading.fill >= 0.f)
+        {
+            constexpr S32 steps = 24;
+            const auto center = render_position + (layout.name_width * .5f + 9.f) * x_pixel_vec +
+                (base + layout.name_height * .5f) * y_pixel_vec;
+            const auto& circle = AurexaProfileDraw::unitCircle();
+            constexpr S32 samples = AurexaProfileDraw::circleSegments;
+            const auto ring = [&](S32 segments, const LLColor4& color)
+            {
+                gGL.color4fv(color.mV);
+                gGL.begin(LLRender::TRIANGLE_STRIP);
+                for (S32 i = 0; i <= segments; ++i)
+                {
+                    const auto& direction = circle[(i * samples / steps + samples / 4) % samples];
+                    const auto radius = direction.mV[VX] * x_pixel_vec + direction.mV[VY] * y_pixel_vec;
+                    gGL.vertex3fv((center + 4.f * radius).mV);
+                    gGL.vertex3fv((center + 6.f * radius).mV);
+                }
+                gGL.end();
+            };
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            const auto ink = AurexaChat::floatingInk(accent.get());
+            ring(steps, ink % (fade * .26f));
+            ring(loading.fill > 0.f ? llclamp(ll_round(steps * loading.fill), 1, steps) : 5,
+                 ink % (fade * (loading.fill > 0.f ? .92f : .45f + .4f * loading.pulse)));
+            gGL.color4f(1.f, 1.f, 1.f, 1.f);
+        }
+    }
     const bool portrait_name=mSourceObject && mSourceObject->isAvatar() && AurexaShop::nameTagPortraitEnabled();
-    if (layout.speech_height>0 && surface)
+    if (layout.speech_height > 0 && modern)
+    {
+        const F32 lift = AeloAppearance::tokens.reduceMotion ? 0.f : speech_lift;
+        plate(rect(layout.speech_width, layout.speech_bottom + lift, layout.speech_height), 14.f,
+            AeloAppearance::materialTint(AeloAppearance::Material::Toast)
+                % (fade * speech_alpha * llclamp(F32(bubble_opacity), .90f, 1.f)));
+    }
+    else if (layout.speech_height>0 && surface)
     {
         // Keep the native opacity preference, with a readable lower bound.
         const LLColor4 bubble=tint % (fade*speech_alpha*llclamp(F32(bubble_opacity),.78f,1.f));

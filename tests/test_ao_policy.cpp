@@ -30,7 +30,19 @@ int main() {
  assert(chooseState({"Walking"},false,true,true).empty());
  assert(chooseState({},false,true,false).empty());
  assert(chooseState({"Unknown animation"},false,true,false).empty());
- for(auto state:states) {assert(validState(state)); assert(chooseState({state},false,true,false)==state);}
+ for(auto state:states) {
+   assert(validState(state));
+   if(std::string(state)!="Typing") assert(chooseState({state},false,true,false)==state);
+ }
+ assert(chooseState({"Typing","Standing"},false,false,false)=="Standing");
+ assert(chooseState({"Typing","Walking"},false,false,false)=="Walking");
+ assert(chooseState({"Typing"},false,false,false).empty());
+ assert(firestormState("Standing:CY:RN:CT30")=="Standing");
+ assert(firestormState("Sitting On Ground")=="Ground sitting");
+ assert(firestormState("Pre Jumping")=="Pre-jump");
+ assert(firestormState("Hover.U")=="Flying up");
+ assert(firestormState("Typing")=="Typing");
+ assert(firestormState("Swimming Forward").empty());
  assert(!validState("Not an AO state"));
  assert(cycleIndex(0,0,false)==0);
  assert(cycleIndex(0,1,true)==0);

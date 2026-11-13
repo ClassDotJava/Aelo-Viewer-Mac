@@ -14,7 +14,12 @@ def prepared_hashes(manifest):
     return manifest['prepared_083_themes_sha256']
 
 def source_snapshot(manifest):
-    return hashlib.sha256(json.dumps(prepared_hashes(manifest),sort_keys=True).encode('utf-8')).hexdigest()
+    snapshot = {
+        'viewer_commit': manifest.get('viewer_commit'),
+        'variables_commit': manifest.get('variables_commit'),
+        'files': prepared_hashes(manifest),
+    }
+    return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode('utf-8')).hexdigest()
 
 def verify_source(source,manifest):
     from aelo_theme_update import digest
@@ -141,7 +146,7 @@ def build_native(source,environment,envdir,fingerprint,force=False,incremental=F
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--work-dir',type=Path,default=ROOT/'build-work-macos')
+    p.add_argument('--work-dir',type=Path)
     p.add_argument('--jobs',type=int,default=2)
     p.add_argument('--xcode',type=Path,help='Full Xcode app or Developer directory')
     p.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
@@ -160,7 +165,7 @@ def main(argv=None):
     if args.package_only and (args.prepare_only or args.configure_only or args.check_only or args.validate_kit):p.error('--package-only cannot be combined with preparation/check modes')
     validate_kit()
     if args.validate_kit:return
-    environment=dict(os.environ);work=args.work_dir.expanduser().resolve()
+    environment=dict(os.environ);work=(args.work_dir or common.default_work_dir('build-work-macos')).expanduser().resolve()
     if not args.prepare_only and sys.platform=='darwin':select_xcode(environment,args.xcode)
     if not shutil.which('git'):raise RuntimeError('Git is missing.')
     toolchain='' if args.prepare_only else preflight(environment,work)

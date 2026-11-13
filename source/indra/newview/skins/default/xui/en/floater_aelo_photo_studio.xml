@@ -2,7 +2,7 @@
 <floater name="aelo_photo_studio" title="" width="1280" height="800" min_width="0" min_height="0" header_height="0" legacy_header_height="0" can_resize="false" can_minimize="false" can_close="false" can_tear_off="false" save_rect="false" auto_focus="false" mouse_opaque="false" background_visible="false" layout="topleft">
   <panel name="workspace_topbar" left="0" top="0" width="1280" height="56" layout="topleft" mouse_opaque="true" background_visible="true" follows="left|top|right">
     <text name="workspace_brand" left="16" top="12" width="700" height="28" layout="topleft" font="SansSerifLarge" text_color="AurexaText" value="SNAPSHOT STUDIO" />
-    <button name="workspace_clean" left="872" top="12" width="112" height="32" label="Clean view" layout="topleft" />
+    <button name="workspace_clean" left="872" top="12" width="112" height="32" label="Clean view" tool_tip="Hide or show the interface with Ctrl+Shift+U. Active camera controls keep working." layout="topleft" />
     <button name="workspace_controls" left="996" top="12" width="104" height="32" label="Controls" layout="topleft" />
     <button name="exit" left="1112" top="12" width="152" height="32" label="Exit camera · Esc" layout="topleft" />
   </panel>
@@ -22,7 +22,7 @@
       <panel name="tab_camera" label="Camera" width="500" height="530" layout="topleft">
         <scroll_container name="camera_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
           <panel name="camera_content" left="0" top="0" width="484" height="870" layout="topleft" background_visible="false">
-            <text name="camera_help" left="16" top="16" width="452" height="76" layout="topleft" value="Free camera is off until enabled. WASD moves; mouse looks; Q/E rolls; R/F rises or lowers. Tab returns to settings and turns movement off. Choose keyboard/mouse or controller below." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <text name="camera_help" left="16" top="16" width="452" height="76" layout="topleft" value="Enable Free camera for WASD movement, mouse look, Q/E roll and R/F height. Tab releases the cursor, Ctrl+Shift+U toggles the interface, and Esc stops free camera." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <button name="flycam" left="16" top="94" width="216" height="30" layout="topleft" label="Enable free camera" label_shadow="false" />
             <button name="focus_self" left="252" top="94" width="216" height="30" layout="topleft" label="Focus my avatar" label_shadow="false" />
             <text name="orbit_label" left="16" top="142" width="452" height="28" layout="topleft" value="ORBIT · hold a button for smooth movement" word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
@@ -145,7 +145,7 @@
       <panel name="tab_scenes" label="Scenes" width="500" height="530" layout="topleft">
         <scroll_container name="scenes_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
           <panel name="scenes_content" left="0" top="0" width="484" height="824" layout="topleft" background_visible="false">
-            <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves; mouse looks; Q/E rolls; R/F rises or lowers. Tab returns here to name and save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves, Q/E rolls and R/F changes height. Tab releases the cursor so you can save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <line_editor name="scene_name" left="16" top="144" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name a new scene" />
             <combo_box name="scenes" left="16" top="186" width="452" height="30" layout="topleft" label="Choose a saved scene" />
             <line_editor name="frame_name" left="16" top="228" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name this viewpoint" />

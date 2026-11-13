@@ -77,6 +77,7 @@ public:
     virtual bool handleKeyHere( KEY key, MASK mask );
 
     static void startChat(const char* line);
+    static bool startKeyboardChat(const char* line);
     static void stopChat();
 
     static void sendChatFromViewer(const std::string &utf8text, EChatType type, bool animate);
@@ -100,7 +101,7 @@ protected:
     /*virtual*/ void onClickCloseBtn(bool app_qutting = false);
 
     static LLWString stripChannelNumber(const LLWString &mesg, S32* channel);
-    EChatType processChatTypeTriggers(EChatType type, std::string &str);
+    static EChatType processChatTypeTriggers(EChatType type, std::string &str);
 
     void displaySpeakingIndicator();
 
@@ -113,6 +114,7 @@ protected:
     S32 mExpandedHeight;
 
 private:
+    static void submitChatText(LLWString text, EChatType type, LLFloaterIMNearbyChat* nearby);
     /*virtual*/ void refresh();
 
     std::vector<LLChat> mMessageArchive;

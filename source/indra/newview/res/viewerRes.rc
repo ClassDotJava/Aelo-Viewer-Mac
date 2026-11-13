@@ -68,7 +68,7 @@ STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_VISIBLE
 FONT 8, "MS Sans Serif"
 BEGIN
     ICON            IDI_LL_ICON,IDC_STATIC,7,7,20,20
-    LTEXT           "Loading Aurexa Viewer...",666,36,13,211,8
+    LTEXT           "Loading Aelo Viewer...",666,36,13,211,8
 END
 
 
@@ -130,6 +130,20 @@ TOOLPATHFINDINGPATHSTARTADD CURSOR              "lltoolpathfindingpathstartadd.c
 TOOLPATHFINDINGPATHEND  CURSOR                  "lltoolpathfindingpathend.cur"
 TOOLPATHFINDINGPATHENDADD CURSOR                "lltoolpathfindingpathendadd.cur"
 TOOLNO                  CURSOR                  "llno.cur"
+AELO_POINTER            CURSOR                  "aelo_pointer.cur"
+AELO_FROST_POINTER      CURSOR                  "aelo_frost_pointer.cur"
+AELO_FROST_HAND         CURSOR                  "aelo_frost_hand.cur"
+AELO_ROSE_POINTER       CURSOR                  "aelo_rose_pointer.cur"
+AELO_ROSE_HAND          CURSOR                  "aelo_rose_hand.cur"
+AELO_HAND               CURSOR                  "aelo_hand.cur"
+AELO_GRAB               CURSOR                  "aelo_grab.cur"
+AELO_GRABBING           CURSOR                  "aelo_grabbing.cur"
+AELO_TEXT               CURSOR                  "aelo_text.cur"
+AELO_SIZEWE             CURSOR                  "aelo_sizewe.cur"
+AELO_SIZENS             CURSOR                  "aelo_sizens.cur"
+AELO_SIZENWSE           CURSOR                  "aelo_sizenwse.cur"
+AELO_SIZENESW           CURSOR                  "aelo_sizenesw.cur"
+#include "aelo_theme_cursors.rc"
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -153,13 +167,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Aurexa"
-            VALUE "FileDescription", "Aurexa Viewer"
+            VALUE "CompanyName", "Aelo"
+            VALUE "FileDescription", "Aelo Viewer"
             VALUE "FileVersion", "${VIEWER_VERSION_MAJOR}.${VIEWER_VERSION_MINOR}.${VIEWER_VERSION_PATCH}.${VIEWER_VERSION_REVISION}"
-            VALUE "InternalName", "Aurexa Viewer"
+            VALUE "InternalName", "Aelo Viewer"
             VALUE "LegalCopyright", "Copyright (c) 2026, Linden Research, Inc."
-            VALUE "OriginalFilename", "secondlife-bin.exe"
-            VALUE "ProductName", "Aurexa Viewer"
+            VALUE "OriginalFilename", "AeloViewer.exe"
+            VALUE "ProductName", "Aelo Viewer"
             VALUE "ProductVersion", "${VIEWER_VERSION_MAJOR}.${VIEWER_VERSION_MINOR}.${VIEWER_VERSION_PATCH}.${VIEWER_VERSION_REVISION}"
         END
     END

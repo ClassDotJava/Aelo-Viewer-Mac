@@ -4,7 +4,7 @@
 #include <string_view>
 namespace AurexaThemeClicks {
 struct Sound { const char* theme; const char* label; const char* uuid; const char* file; };
-inline constexpr std::array<Sound,32> sounds = {{
+inline constexpr std::array<Sound,36> sounds = {{
     {"modern", "Modern", "b5e5205f-8025-514c-a5a7-0097af47f1f4", "01_Modern_Soft_Pop.wav"},
     {"glass", "Glass", "ba347475-ccef-5a81-808e-d33ae8fda0a4", "02_Glass_Crystal_Tap.wav"},
     {"dashboard", "Dark Matte", "0f2472a8-71ba-54e6-9898-2e8760ef3e78", "03_Dark_Matte_Deep_Thock.wav"},
@@ -37,6 +37,10 @@ inline constexpr std::array<Sound,32> sounds = {{
     {"mecha_pulse_chat", "Mecha Pulse message", "f20503ea-1eac-5078-bdd1-fd87f514556d", "premium_mecha_pulse_message.wav"},
     {"moonveil", "Moonveil click", "8349927d-34ac-5bb5-a4b0-b95a321de57b", "premium_moonveil_click.wav"},
     {"moonveil_chat", "Moonveil message", "f572bbd4-20df-52f5-8743-72d247b166f8", "premium_moonveil_message.wav"},
+    {"contact_sheet", "Contact Sheet shutter", "41a81394-2db3-4b50-a24d-854041ff362f", "premium_contact_sheet_click.wav"},
+    {"contact_sheet_chat", "Contact Sheet paper tick", "480cbd2d-198e-466a-81b3-6d20c4569d9d", "premium_contact_sheet_message.wav"},
+    {"deep_current_chat", "Deep Current sonar drop", "c0141e75-9d31-4d3b-b43b-7fb6d171be32", "premium_deep_current_message.wav"},
+    {"velvet_hour_chat", "Velvet Hour footlight chime", "e063b82a-7df0-492b-81db-aa8d1cff2d15", "premium_velvet_hour_message.wav"},
 }};
 inline const Sound& forTheme(std::string_view theme) {
     for (const auto& sound : sounds) if (theme == sound.theme) return sound;

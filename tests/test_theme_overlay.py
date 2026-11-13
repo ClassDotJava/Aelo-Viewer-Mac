@@ -34,4 +34,57 @@ class OverlayTests(unittest.TestCase):
   (self.source/'old.h').write_text('local customization\n')
   with self.assertRaises(RuntimeError):self.apply()
   self.assertEqual((self.source/'old.h').read_text(),'local customization\n')
+
+
+class UpstreamOverlayTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.checkout = self.root / 'checkout'
+        self.payload = self.root / 'source'
+        (self.checkout / '.git').mkdir(parents=True)
+        self.payload.mkdir()
+        (self.checkout / 'tracked.cpp').write_bytes(b'upstream\r\n')
+        (self.payload / 'tracked.cpp').write_bytes(b'Aelo integration\n')
+        (self.payload / 'custom.cpp').write_bytes(b'custom code\n')
+        self.manifest = {
+            'viewer_release': '26.5',
+            'viewer_commit': 'fixture',
+            'viewer_upstream_sha256': {'tracked.cpp': update.digest(self.checkout / 'tracked.cpp')},
+            'prepared_083_themes_sha256': {path.name: update.digest(path) for path in self.payload.iterdir()},
+        }
+
+    def apply(self):
+        update.apply(self.checkout, self.root, self.manifest, lambda _: self.fail('Legacy patches invoked'))
+
+    def test_prepare_and_upgrade_incrementally(self):
+        self.apply()
+        self.apply()
+        for name in ('tracked.cpp', 'custom.cpp'):
+            (self.payload / name).write_bytes(b'new integration\n')
+            self.manifest['prepared_083_themes_sha256'][name] = update.digest(self.payload / name)
+        self.apply()
+        self.assertEqual((self.checkout / 'tracked.cpp').read_bytes(), b'new integration\n')
+        self.assertEqual((self.checkout / 'custom.cpp').read_bytes(), b'new integration\n')
+
+    def test_conflicting_edit_stops_before_writing(self):
+        (self.checkout / 'custom.cpp').write_bytes(b'local edit\n')
+        with self.assertRaisesRegex(RuntimeError, 'Conflicting Aelo source: custom.cpp'):
+            self.apply()
+        self.assertEqual((self.checkout / 'tracked.cpp').read_bytes(), b'upstream\r\n')
+
+    def test_missing_upstream_file_is_a_conflict(self):
+        (self.checkout / 'tracked.cpp').unlink()
+        with self.assertRaisesRegex(RuntimeError, 'Conflicting Aelo source: tracked.cpp'):
+            self.apply()
+        self.assertFalse((self.checkout / 'custom.cpp').exists())
+
+    def test_tampered_payload_stops_before_writing(self):
+        (self.payload / 'custom.cpp').write_bytes(b'corrupt\n')
+        with self.assertRaisesRegex(RuntimeError, 'checksum mismatch: custom.cpp'):
+            self.apply()
+        self.assertEqual((self.checkout / 'tracked.cpp').read_bytes(), b'upstream\r\n')
+
+
 if __name__=='__main__':unittest.main()

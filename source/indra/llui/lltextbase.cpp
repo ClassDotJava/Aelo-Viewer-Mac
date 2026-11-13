@@ -1574,7 +1574,12 @@ void LLTextBase::draw()
                             : hasFocus()
                                 ? mFocusBgColor.get()
                                 : mWriteableBgColor.get();
-        if (AurexaGlass::enabled(this)) AurexaGlass::draw(text_rect, alpha, .65f);
+        if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
+        {
+            const auto& token = AeloAppearance::tokens;
+            AeloAppearance::shape(bg_rect, 8.f, AurexaProfileDraw::mix(token.surface, token.accent, .035f) % alpha);
+        }
+        else if (AurexaGlass::enabled(this)) AurexaGlass::draw(text_rect, alpha, .65f);
         else gl_rect_2d(text_rect, bg_color % alpha, true);
     }
 

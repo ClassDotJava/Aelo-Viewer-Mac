@@ -315,7 +315,7 @@ Save all changes to clothing/body parts?
     <usetemplate name="okbutton" yestext="OK" />
   </notification>
   <notification icon="alertmodal.tga" name="AllowMultipleViewers" type="alertmodal">
-    Running multiple Second Life viewers is not supported. It can lead to texture cache collisions, corruption and degraded visuals and performance.
+    Running multiple instances of Aelo Viewer is not supported. It can lead to texture cache collisions, corruption and degraded visuals and performance.
     <usetemplate name="okbutton" yestext="OK" />
   </notification>
   <notification icon="alertmodal.tga" name="GrantModifyRights" type="alertmodal">
@@ -2556,6 +2556,14 @@ Join me in [REGION]
       </input>
       <button default="true" index="0" name="OK" text="OK" />
       <button index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification icon="alertmodal.tga" name="AurexaInventoryActionConfirm" type="alertmodal">
+    [MESSAGE]
+    <tag>confirm</tag>
+    <form name="form">
+      <button index="0" name="continue" text="Continue" />
+      <button index="1" name="cancel" text="Cancel" default="true" />
     </form>
   </notification>
   <notification icon="alertmodal.tga" name="TeleportFromLandmark" type="alertmodal">
@@ -6351,6 +6359,137 @@ Code: [CODE]
 Approve only if you just requested this exact code on that website. This sends a verification IM; no password or payment is sent.<form>
       <button index="0" name="Approve" text="Approve" />
       <button index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaRPFoodEat" type="alertmodal">
+Eat [FOOD]?
+[WARNING]
+    <form name="form">
+      <button index="0" name="Eat" text="Eat" />
+      <button index="1" name="Inspect" text="Inspect label" />
+      <button default="true" index="2" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaRPFoodTrashConsent" type="alertmodal">
+Allow Roleplay to move your eaten food to Trash?
+
+When eligible, eating attaches your item, detaches it into inventory, and moves it to Trash after its last serving. You can change this default for each food. A no-copy item can only be recovered until Trash is emptied.
+    <form name="form">
+      <button index="0" name="Allow" text="Allow Trash" />
+      <button default="true" index="1" name="Keep" text="Keep this item" />
+    </form>
+  </notification>
+  <notification name="AurexaRPSharedFoodTrashConsent" type="alertmodal">
+Publish [FOOD] with automatic pickup to Trash when its shared uses run out? This applies only to this object while your Roleplay viewer can reach it. You can recover it from Trash until Trash is emptied.
+    <form name="form">
+      <button index="0" name="Allow" text="Publish and allow Trash" />
+      <button default="true" index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaRPFoodAte" type="notify">
+[SUMMARY]
+    <form name="form">
+      <button index="0" name="Undo" text="Undo" />
+      <button default="true" index="1" name="Close" text="Close" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultRename" type="alertmodal">
+    Choose a new name for [NAME].
+    <form name="form">
+      <input name="message" type="text">[NAME]</input>
+      <button default="true" index="0" name="Rename" text="Rename" />
+      <button index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultTags" type="alertmodal">
+    Enter comma-separated tags for the selected items. Leave the field empty to clear their tags.
+    <form name="form">
+      <input name="message" type="text">[TAGS]</input>
+      <button default="true" index="0" name="Save" text="Save" />
+      <button index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultPatternKind" type="alertmodal">
+    Choose the name patterns to edit. Saving a pattern change pauses filing rules until you review them.
+    <form name="form">
+      <button index="0" name="Fits" text="Body fits" />
+      <button index="1" name="Variants" text="Sizes and colors" />
+      <button default="true" index="2" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultPatterns" type="alertmodal">
+    [KIND]. Enter comma-separated terms.
+    <form name="form">
+      <input name="message" type="text" width="440" max_chars="4096">[PATTERNS]</input>
+      <button default="true" index="0" name="Save" text="Save patterns" />
+      <button index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultAutorun" type="alertmodal">
+    Auto-sort up to [ITEMS] items in [GROUPS] groups into My Inventory → Wardrobe &amp; Vault → Type → Brand.
+    [REVIEW] entries from other suggested groups will stay available for review. Stop any time. History can undo the moves from this run.
+    <form name="form">
+      <button index="0" name="Sort" text="Start auto-sort" />
+      <button default="true" index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultAutorunReview" type="alertmodal">
+    Auto-sort up to [ITEMS] items in [GROUPS] groups into My Inventory → Wardrobe &amp; Vault → Type → Brand. This includes [SUGGESTED] suggested groups. Items with unknown or mixed creators go under their type’s Needs review folder.
+    [REVIEW] entries will stay available for manual review. Inventory links and protected folders stay in place. Stop any time. History can undo the moves from this run.
+    <form name="form">
+      <button index="0" name="Sort" text="Start auto-sort" />
+      <button default="true" index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultSavedReview" type="alertmodal">
+    Review the exact saved destinations before filing these groups.
+    [PREVIEW]
+    <form name="form">
+      <button index="0" name="File" text="File these groups" />
+      <button default="true" index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultFiled" type="notify">
+    [MESSAGE]
+    <form name="form">
+      <button index="0" name="Undo" text="Undo" />
+      <button default="true" index="1" name="Close" text="Close" />
+    </form>
+  </notification>
+  <notification name="AurexaVaultWearFolder" type="alertmodal">
+    Add [COUNT] wearable items from this folder to your avatar?
+    <form name="form">
+      <button index="0" name="Wear" text="Wear" />
+      <button default="true" index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AeloRLVEnable" type="alertmodal">
+    Enable experimental RLV? Objects you own can ask to restrict nearby chat, movement, or teleporting. Use Ctrl+Shift+F12 or your safeword to release restrictions at any time.
+    <form name="form">
+      <button index="0" name="enable" text="Enable RLV"/>
+      <button default="true" index="1" name="cancel" text="Cancel"/>
+    </form>
+  </notification>
+  <notification name="AeloRLVObjectApproval" type="alertmodal">
+    [OBJECT] is requesting RLV control. You can manage saved decisions in RLV Controls.
+    <form name="form">
+      <button index="0" name="allow_session" text="Allow this session"/>
+      <button index="1" name="always_allow" text="Always allow"/>
+      <button default="true" index="2" name="block" text="Block"/>
+    </form>
+  </notification>
+  <notification name="AeloConfirmAccountSwitch" type="alertmodal">
+    Sign out and reopen Aelo with [ACCOUNT] selected at sign-in?
+    <form name="form">
+      <button index="0" name="switch" text="Switch account" />
+      <button default="true" index="1" name="cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AeloConfirmAddAccount" type="alertmodal">
+    Sign out and reopen Aelo so you can sign in with another account?
+    <form name="form">
+      <button index="0" name="continue" text="Continue to sign-in" />
+      <button default="true" index="1" name="cancel" text="Cancel" />
     </form>
   </notification>
 </notifications>

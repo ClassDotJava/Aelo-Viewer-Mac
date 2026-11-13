@@ -488,9 +488,18 @@ void LLMenuItemGL::draw( void )
     // let disabled items be highlighted, just don't draw them as such
     if( getEnabled() && getHighlight() && !mBriefItem)
     {
-        gGL.color4fv( mHighlightBackground.get().mV );
-
-        gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0 );
+        if (AeloAppearance::enabled())
+        {
+            LLRect row = getLocalRect();
+            row.stretch(-2);
+            AeloAppearance::shape(row, 6.f, AurexaProfileDraw::mix(
+                AeloAppearance::tokens.surface, AeloAppearance::tokens.accent, .17f));
+        }
+        else
+        {
+            gGL.color4fv( mHighlightBackground.get().mV );
+            gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0 );
+        }
     }
 
     LLColor4 color;
@@ -3246,7 +3255,7 @@ void LLMenuGL::draw( void )
         arrange();
         mNeedsArrange = false;
     }
-    if (mDropShadowed && !mTornOff)
+    if (mDropShadowed && !mTornOff && !AeloAppearance::enabled())
     {
         static LLUIColor color_drop_shadow = LLUIColorTable::instance().getColor("ColorDropShadow");
         gl_drop_shadow(0, getRect().getHeight(), getRect().getWidth(), 0,
@@ -3255,7 +3264,9 @@ void LLMenuGL::draw( void )
 
     if( mBgVisible )
     {
-        if (AurexaGlass::enabled(this)) AurexaGlass::draw(getLocalRect(), getCurrentTransparency());
+        if (AeloAppearance::enabled())
+            AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, getCurrentTransparency());
+        else if (AurexaGlass::enabled(this)) AurexaGlass::draw(getLocalRect(), getCurrentTransparency());
         else gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0, mBackgroundColor.get() );
     }
     LLView::draw();

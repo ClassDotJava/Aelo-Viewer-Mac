@@ -64,7 +64,9 @@ void AurexaStickers::registerItems(const LLSD& entries){
  for(const auto& row:llsd::inArray(entries)){
   const auto id=row["id"].asString();if(row["kind"].asString()!="sticker"||!safe(id))continue;
   if(local.count(id)){metadata[id]=local[id];metadata[id]["name"]=row["name"];continue;}
-  const auto hash=row["asset"].asString();if(id.substr(0,7)!="custom_"||hash.size()!=64||hash.find_first_not_of("0123456789abcdef")!=std::string::npos)continue;
+  const auto hash=row["asset"].asString();
+  const bool arcade=id.starts_with("arcade_cabinet_sticker_") && row["premium"].asBoolean();
+  if((!id.starts_with("custom_")&&!arcade)||hash.size()!=64||hash.find_first_not_of("0123456789abcdef")!=std::string::npos)continue;
   const int frames=row["frames"].asInteger();if(frames<1||frames>16||!std::isfinite(row["fps"].asReal())||row["fps"].asReal()<1||row["fps"].asReal()>12)continue;
   if(metadata.size()<2048||metadata.count(id))metadata[id]=row;
  }
@@ -77,7 +79,9 @@ LLUIImagePtr AurexaStickers::image(const std::string& id,bool animate,int varian
   Loaded v;if(native){auto source=LLUI::getUIImage("AurexaSticker_"+id);if(!source)return LLUIImagePtr();v.image=new LLUIImage(id,source->getImage());v.clip=source->getClipRegion();}else{auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(key,FTT_DEFAULT,false,LLGLTexture::BOOST_UI);if(!texture)return LLUIImagePtr();v.image=new LLUIImage(key,LLPointer<LLTexture>(texture));v.clip=LLRectf(0,1,1,0);}loaded=cache.emplace(key,v).first;
  }
  auto& v=loaded->second;const F64 now=LLFrameTimer::getElapsedSeconds();v.touched=now;const int frames=llclamp(item["frames"].asInteger(),1,16);const int variants=native?llclamp(item["variants"].asInteger(),1,3):1;const int cols=native?item["atlas_cols"].asInteger():(frames==1?1:4),rows=native?item["atlas_rows"].asInteger():(frames==1?1:4);if(cols<1||rows<1)return LLUIImagePtr();
- const int frame=animate&&!gSavedSettings.getBOOL("AurexaReducedMotion")?int(std::fmod(now*llclamp(item["fps"].asReal(),1.,12.),F64(frames))):0;
+ const bool motion=animate&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
+  (!item["premium"].asBoolean()||gSavedSettings.getBOOL("AurexaPremiumMotion"));
+ const int frame=motion?int(std::fmod(now*llclamp(item["fps"].asReal(),1.,12.),F64(frames))):0;
  const int cell=llclamp(variant,0,variants-1)*frames+frame;const F32 w=v.clip.getWidth()/cols,h=v.clip.getHeight()/rows;v.image->setClipRegion(LLRectf(v.clip.mLeft+(cell%cols)*w,v.clip.mTop-(cell/cols)*h,v.clip.mLeft+(cell%cols+1)*w,v.clip.mTop-(cell/cols+1)*h));
  if(now>=v.stats){v.stats=now+.5;if(auto* texture=dynamic_cast<LLViewerFetchedTexture*>(static_cast<LLTexture*>(v.image->getImage())))texture->addTextureStats(F32(cols*rows)*256.f*256.f);}
  return v.image;

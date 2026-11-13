@@ -28,6 +28,7 @@
 #define LL_LLSIDEPANELINVENTORY_H
 
 #include "llpanel.h"
+#include "llaurexainventoryfetch.h"
 
 class LLButton;
 class LLFolderViewItem;
@@ -49,7 +50,8 @@ public:
 private:
     void updateInbox();
     F64 mNextInboxCheck = 0;
-    bool mInboxRootRequested = false;
+    F64 mNextInboxRootRequest = 0.;
+    AurexaInventory::SubtreeFetch mInboxFetch;
 
 public:
     void observeInboxCreation();

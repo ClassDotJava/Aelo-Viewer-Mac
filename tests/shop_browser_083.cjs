@@ -8,6 +8,10 @@ const chrome=process.env.CHROME_BIN||'C:/Program Files/Google/Chrome/Application
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'aelo-shop-qa-'));
 const avatar='22222222-2222-4222-8222-222222222222',csrf='fixture-only';
 const catalog=Array.from({length:2400},(_,i)=>({id:'test_'+String(i).padStart(4,'0'),name:'Original '+i,description:i===2399?'Unique needle':'Original studio artwork',collection:'Summer',theme:'breeze',kind:i%2?'banner':'border',price:2400-i,available:i!==1,store_id:i%2?'studio_b':'studio_a',store_name:i%2?'Studio B':'Studio A',...(i%3===0?{custom:true,asset:i.toString(16).padStart(64,'0')}:{})}));
+Object.assign(catalog[0],{frames:5,fps:4});
+Object.assign(catalog[3],{frames:1,fps:4});
+Object.assign(catalog[4],{preview_frames:12});
+Object.assign(catalog[5],{preview_frames:12});
 const personal={id:'custom_personal',name:'Private personal original',kind:'banner',price:1,personal:true,custom:true,asset:'f'.repeat(64)};
 const privateItem={id:'custom_owned',name:'Private owned original',kind:'border',price:20,available:false,custom:true,asset:'e'.repeat(64)};
 const stores=[{id:'studio_a',name:'Studio A'},{id:'studio_b',name:'Studio B'}];
@@ -19,7 +23,7 @@ const server=http.createServer(async(req,res)=>{
  const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  if(name.startsWith('/previews/')||name.startsWith('/assets/')){
   ++imageRequests;++activeImages;maxImages=Math.max(maxImages,activeImages);
-  setTimeout(()=>{--activeImages;if(name==='/previews/test_0002.png'){res.writeHead(404);res.end();return;}res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'});res.end(png);},90);return;
+  setTimeout(()=>{--activeImages;if(['/previews/test_0002.png','/previews/test_0005.atlas.png'].includes(name)){res.writeHead(404);res.end();return;}res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'});res.end(png);},90);return;
  }
  const files={'/shop':'marketplace.html','/shop.js':'marketplace.js','/shop.css':'marketplace.css','/appearance.js':'appearance.js','/appearance.css':'appearance.css','/shop-ui-common.js':'shop-ui-common.js','/shop-workspace.js':'shop-workspace.js','/shop-workspace.css':'shop-workspace.css','/creator-worker.js':'creator-worker.js'};
  if(files[name]){res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});res.end(fs.readFileSync(path.join(web,files[name])));return;}
@@ -55,6 +59,7 @@ const deadline=setTimeout(()=>{console.error('Shop browser QA timed out');child?
  const {targetId}=await send('Target.createTarget',{url:'about:blank'}),{sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
  await send('Page.enable',{},sessionId);await send('Runtime.enable',{},sessionId);
  await send('Emulation.setDeviceMetricsOverride',{width:1080,height:760,deviceScaleFactor:1,mobile:false},sessionId);
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]},sessionId);
  await send('Page.navigate',{url:base+'/shop?viewer=1&avatar='+avatar},sessionId);
  async function evaluate(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
  async function until(expression){for(let n=0;n<100;++n){if(await evaluate(expression))return;await pause(40);}throw Error('Condition timed out: '+expression);}
@@ -68,11 +73,39 @@ const deadline=setTimeout(()=>{console.error('Shop browser QA timed out');child?
  await evaluate("window.__card=document.querySelector('.product-card');window.__art=__card.querySelector('.art');window.__favorite=__card.querySelector('.favorite-button');__favorite.focus();__favorite.click()");
  assert(await evaluate("document.querySelector('.product-card')===__card&&__card.querySelector('.art')===__art&&document.activeElement===__favorite&&__favorite.getAttribute('aria-pressed')==='true'"),'favorite rebuilt cards or lost focus');
  await pause(250);assert.equal(imageRequests,initialImages,'favorite restarted preview requests');
+ await evaluate("window.__tile=__card.querySelector('.art-tile');__tile.scrollIntoView({block:'center'})");
+ assert.equal(await evaluate("document.getElementById('preview-motion').value"),'play');
+ assert(await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"));
+ await until("__tile.getAnimations()[0]?.playState==='running'&&getComputedStyle(__tile).backgroundPositionY!=='0%'");
+ await evaluate("window.chooseGifMotion=value=>{const control=document.getElementById('preview-motion');control.value=value;control.dispatchEvent(new Event('change'));};chooseGifMotion('match-system')");
+ await until("__tile.getAnimations()[0]?.playState==='paused'&&__tile.getAnimations()[0].currentTime===0");
+ assert.equal(await evaluate('getComputedStyle(__tile).backgroundPosition'),'0% 0%');
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]},sessionId);
+ await until("__tile.getAnimations()[0]?.playState==='running'");
+ await evaluate("chooseGifMotion('pause')");
+ await until("__tile.getAnimations()[0]?.playState==='paused'&&__tile.getAnimations()[0].currentTime===0");
+ assert.equal(await evaluate("localStorage.getItem('aelo.shop.preview-motion')"),'pause');
+ await evaluate("chooseGifMotion('play')");
+ await until("__tile.getAnimations()[0]?.playState==='running'");
+ await evaluate("window.scrollTo(0,document.body.scrollHeight)");
+ await until("__tile.getAnimations()[0]?.playState==='paused'");
  await evaluate("document.getElementById('products').scrollIntoView();");await pause(700);
  assert(await evaluate("document.querySelectorAll('.art.unavailable').length>=1"),'missing image did not show a fallback');
+ await evaluate("window.__staticTile=[...document.querySelectorAll('.product-card')].find(card=>card.querySelector('h3').textContent==='Original 3').querySelector('.art-tile');__staticTile.scrollIntoView({block:'center'})");
+ await until("__staticTile.style.backgroundImage!==''");
+ assert.equal(await evaluate('__staticTile.getAnimations().length'),0,'static artwork animated');
+ await evaluate("window.__builtIn=[...document.querySelectorAll('.product-card')].find(card=>card.querySelector('h3').textContent==='Original 4').querySelector('.art-tile');__builtIn.scrollIntoView({block:'center'})");
+ await until("__builtIn.style.backgroundImage.includes('test_0004.atlas.png')&&__builtIn.getAnimations()[0]?.playState==='running'");
+ await evaluate("window.__fallback=[...document.querySelectorAll('.product-card')].find(card=>card.querySelector('h3').textContent==='Original 5');__fallback.scrollIntoView({block:'center'})");
+ await until("__fallback.querySelector('.art img')?.src.endsWith('/previews/test_0005.png')");
+ await evaluate("__card.querySelector('.product-open').click()");
+ await until("document.querySelector('#product-art .art-tile')?.getAnimations()[0]?.playState==='running'");
+ await evaluate("document.getElementById('product-dialog').close()");
+ await until("document.querySelector('#product-art .art-tile')?.getAnimations()[0]?.playState==='paused'");
  await evaluate("window.__mutations=0;window.__observer=new MutationObserver(es=>{for(const e of es)if(e.type==='childList')++__mutations;});__observer.observe(document.getElementById('products'),{childList:true});var q=document.getElementById('search');for(const value of ['un','unique','unique needle']){q.value=value;q.dispatchEvent(new Event('input'));}");
  await pause(70);assert.equal(await evaluate('window.__mutations'),0,'search rendered before the debounce');
  await until("document.getElementById('result-count').textContent==='1 decoration'");
+ assert.equal(await evaluate('__tile.getAnimations().length'),0,'removed card retained its animation');
  assert.equal(await evaluate("document.querySelector('.product-info h3').textContent"),'Original 2399');
  assert.equal(await evaluate('window.__mutations'),1,'typing rebuilt the grid more than once');
  await evaluate("var q=document.getElementById('search');q.value='';q.dispatchEvent(new Event('input'));");
@@ -110,9 +143,12 @@ const deadline=setTimeout(()=>{console.error('Shop browser QA timed out');child?
  assert.deepEqual(posts,['/shop/logout']);assert.equal(errors.length,0,JSON.stringify(errors));assert(maxImages<=2);
  // A fresh guest page must not tear down public cards on each expected 401.
  await send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__gridRebuilds=0;const replace=Element.prototype.replaceChildren;Element.prototype.replaceChildren=function(...nodes){if(this.id==='products')++window.__gridRebuilds;return replace.apply(this,nodes);};"},sessionId);
+ await evaluate("localStorage.setItem('aelo.shop.preview-motion','system')");
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]},sessionId);
  await send('Page.navigate',{url:base+'/shop?viewer=1&avatar='+avatar},sessionId);
  await until("document.getElementById('result-count')?.textContent==='2399 decorations'&&document.getElementById('connection-label').textContent==='Sign in'");await pause(350);
  assert.equal(await evaluate('window.__gridRebuilds'),1,'guest sign-in check rebuilt the public grid');
+ assert.equal(await evaluate("document.getElementById('preview-motion').value"),'play','saved Auto mode should migrate to playback');
  await route('account');
  for(const [width,height] of [[1920,1080],[3840,2160]]){await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId);await pause(100);assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'));const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},sessionId);fs.writeFileSync(path.join(root,'build-work','website-shop-account-'+width+'.png'),Buffer.from(screenshot.data,'base64'));}
  assert.equal(errors.length,0,JSON.stringify(errors));

@@ -15,6 +15,7 @@ public:
     explicit LLFloaterAurexaNearby(const LLSD& key) : LLFloater(key) {}
     bool postBuild() override;
     void draw() override;
+    void reshape(S32 width, S32 height, bool called_from_parent = true) override;
     bool handleKeyHere(KEY key, MASK mask) override;
     void onClose(bool app_quitting) override;
     void setupConversation();
@@ -22,8 +23,12 @@ public:
 private:
     U64 mConversationRevision = 0;
     S32 mConversationWidth = 0;
-    std::string mConversationFilter, mConversationStyle;
+    std::string mConversationFilter, mConversationFontSize, mConversationFontFamily;
+    F32 mConversationScale = 1.f;
+    bool mConversationOrbit = false;
+    bool mConversationCompact = false;
     bool mConversationLatest = true;
+    bool mCompactLayouts = false;
     void send(S32 type = -1);
 };
 class LLFloaterAurexaEnvironment final : public LLFloater, public LLInventoryObserver

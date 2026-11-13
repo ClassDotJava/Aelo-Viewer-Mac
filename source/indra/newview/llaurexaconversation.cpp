@@ -6,6 +6,9 @@
 #include "llaurexaworkspace.h"
 #include "llaurexasocial.h"
 #include "llaurexaglass.h"
+#include "llaurexaprofiledraw.h"
+#include "llaurexathemepalette.h"
+#include "llrptopbar.h"
 #include "llaurexachatstyle.h"
 #include "llaurexachatfont.h"
 #include "llaurexashop.h"
@@ -15,6 +18,7 @@
 #include "llagent.h"
 #include "llavatarnamecache.h"
 #include "llavataractions.h"
+#include "llavatariconctrl.h"
 #include "llcallingcard.h"
 #include "llchat.h"
 #include "llbutton.h"
@@ -33,6 +37,38 @@
 #include <deque>
 #include <map>
 #include <set>
+
+F32 AurexaConversation::windowOpacity()
+{
+    static LLCachedControl<F32> opacity(gSavedSettings, "AurexaChatWindowOpacity", 1.f);
+    return llclamp(F32(opacity), 0.f, 1.f);
+}
+
+bool AurexaConversation::compactRows()
+{
+    static LLCachedControl<bool> compact(gSavedSettings, "AurexaCompactChatRows", true);
+    return RPTopBar::enabled() && compact;
+}
+
+LLColor4 AurexaConversation::messageInk()
+{
+    return AurexaThemePalette::current().text;
+}
+
+void AurexaConversation::drawMessageSurface(const LLRect& box, bool mine, F32 alpha)
+{
+    const auto& theme = AurexaThemePalette::current();
+    const LLColor4 fill = AurexaProfileDraw::mix(theme.surface,
+        mine ? theme.accent : theme.text, mine ? .13f : .055f);
+    const LLColor4 shade = AurexaProfileDraw::mix(fill, theme.surface, .45f);
+    AurexaProfileDraw::rounded(box, 8.f, fill % alpha, shade % alpha);
+    if (mine)
+    {
+        const S32 x = box.mRight - 3;
+        gl_line_2d(x, box.mBottom + 8, x, box.mTop - 8, theme.accent % (.65f * alpha));
+    }
+}
+
 namespace
 {
 class ChatCanvas final : public LLPanel
@@ -41,7 +77,11 @@ public:
     ChatCanvas():LLPanel(LLPanel::Params()){setMouseOpaque(false);setFollows(FOLLOWS_ALL);}
     void draw() override
     {
-        if(AurexaShop::chatStyled())gl_rect_2d(getLocalRect(),AurexaShop::chatSurface() % getDrawContext().mAlpha);
+        if (AurexaShop::chatStyled())
+        {
+            const F32 opacity = RPTopBar::enabled() ? AurexaConversation::windowOpacity() : 1.f;
+            gl_rect_2d(getLocalRect(), AurexaShop::chatSurface() % (opacity * getDrawContext().mAlpha));
+        }
     }
 };
 struct Message { U64 serial; LLChat chat; F64 arrived; };
@@ -71,22 +111,48 @@ public:
         p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.max_text_length=65536;p.allow_scroll=false;p.read_only=true;
         mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
         mBody->setText(mEntry.chat.mText);
+        if (mEntry.chat.mSourceType == CHAT_SOURCE_AGENT && mEntry.chat.mFromID.notNull())
+        {
+            LLAvatarIconCtrl::Params icon;
+            icon.name("message_avatar");
+            icon.mouse_opaque(false);
+            icon.visible(false);
+            mPortrait = LLUICtrlFactory::create<LLAvatarIconCtrl>(icon);
+            mPortrait->setValue(mEntry.chat.mFromID);
+            addChild(mPortrait);
+        }
         setToolTip(mEntry.chat.mFromName+" · "+mEntry.chat.mTimeStr);
     }
-    S32 arrange(S32 width, bool grouped, const std::string& font)
+    S32 arrange(S32 width, bool grouped, const LLFontGL* face, const LLFontGL* caption)
     {
-        const auto* face=AurexaChat::font();
-        if(width!=mWidth || grouped!=mGrouped || font!=mFont || llmax(20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())
+        const bool orbit = RPTopBar::enabled();
+        const bool compact = AurexaConversation::compactRows();
+        const S32 padding = compact ? 10 : 14;
+        const S32 minBody = compact ? 16 : 20;
+        const S32 bodyWidth = llmax(40, width - (orbit ? 2 * padding : 76));
+        if(width!=mWidth || grouped!=mGrouped || face!=mFont || caption!=mCaption ||
+            orbit!=mOrbit || compact!=mCompact ||
+            llmax(minBody,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())
         {
-            mWidth=width;mGrouped=grouped;mFont=font;
-            mBody->setFont(face);mBody->reshape(width-76,20);
-            const S32 body_height=llmax(20,mBody->getTextPixelHeight());
-            const S32 header=grouped?0:24;
-            reshape(width,body_height+24+header);
-            mBody->reshape(width-76,body_height);mBody->setOrigin(14,12);
-            mSender->reshape(width-76,20);mSender->setOrigin(14,getRect().getHeight()-30);
+            mWidth=width;mGrouped=grouped;mFont=face;mCaption=caption;mOrbit=orbit;mCompact=compact;
+            mBody->setFont(face);mBody->reshape(bodyWidth,minBody);
+            mSender->setFont(caption);
+            mTimestamp->setFont(caption);
+            const S32 body_height=llmax(minBody,mBody->getTextPixelHeight());
+            mCaptionHeight = llmax(compact ? 20 : 24, caption->getLineHeight() + 6);
+            const S32 header=grouped?0:mCaptionHeight;
+            reshape(width,body_height+(compact?14:24)+header);
+            mBody->reshape(bodyWidth,body_height);mBody->setOrigin(padding,compact?7:12);
+            const S32 senderLeft = padding + (mPortrait && orbit ? 20 : 0);
+            mSender->reshape(llmax(1, bodyWidth - (senderLeft - padding)),mCaptionHeight);
+            mSender->setOrigin(senderLeft,getRect().getHeight()-mCaptionHeight-(compact?4:6));
             mSender->setVisible(!grouped);
-            mTimestamp->setVisible(!grouped&&!mEntry.chat.mTimeStr.empty());
+            mTimestamp->setVisible(!orbit&&!grouped&&!mEntry.chat.mTimeStr.empty());
+            if (mPortrait)
+            {
+                mPortrait->setShape(LLRect(padding, getRect().getHeight()-5, padding+16, getRect().getHeight()-21));
+                mPortrait->setVisible(orbit && !grouped);
+            }
         }
         const bool agent=mEntry.chat.mSourceType==CHAT_SOURCE_AGENT;
         const bool favorite=agent && AurexaSocial::favorite(mEntry.chat.mFromID);
@@ -98,17 +164,25 @@ public:
     void draw() override
     {
         const bool mine=mEntry.chat.mFromID==gAgent.getID() && mEntry.chat.mSourceType==CHAT_SOURCE_AGENT;
-        const bool solid=AurexaGlass::solidStyle();
-        LLUIImagePtr image=solid?AurexaGlass::themedImage("Card"):LLUI::getUIImage("AurexaConversationBubble");
-        LLColor4 fill=LLColor4::white;
-        if(!solid && mine)fill=LLColor4(.66f,.82f,1.f,1.f);
         const F32 elapsed=F32(LLFrameTimer::getTotalSeconds()-mEntry.arrived);
         const F32 offset=AurexaShop::chatArrival(elapsed);
         LLViewDrawContext arrival_context(AurexaShop::chatFade(elapsed));
         LLUI::pushMatrix();LLUI::translate(0.f,-offset);
-        if(AurexaShop::chatStyled())AurexaShop::drawChatBubble(getLocalRect(),elapsed,mine,getDrawContext().mAlpha);else if(image)image->draw(getLocalRect(),fill%getDrawContext().mAlpha);
-        mBody->setOrigin(14,12+ll_round(AurexaShop::chatTextShift(mine,elapsed)));
-        const LLColor4 bodyInk=AurexaShop::chatText(mine,elapsed);if(bodyInk!=mBodyInk){mBodyInk=bodyInk;mBody->setColor(bodyInk);mBody->setReadOnlyColor(bodyInk);}
+        const F32 alpha = getDrawContext().mAlpha;
+        const bool styled = AurexaShop::chatStyled();
+        if (styled) AurexaShop::drawChatBubble(getLocalRect(), elapsed, mine, alpha);
+        else if (mOrbit) AurexaConversation::drawMessageSurface(getLocalRect(), mine, alpha);
+        else
+        {
+            const bool solid = AurexaGlass::solidStyle();
+            auto image = solid ? AurexaGlass::themedImage("Card") : LLUI::getUIImage("AurexaConversationBubble");
+            if (image) image->draw(getLocalRect(), (!solid && mine ? LLColor4(.66f,.82f,1.f,1.f) : LLColor4::white) % alpha);
+        }
+        const S32 bodyY = (mCompact ? 7 : 12) + ll_round(AurexaShop::chatTextShift(mine,elapsed));
+        const S32 bodyX = mCompact ? 10 : 14;
+        if (mBody->getRect().mLeft != bodyX || mBody->getRect().mBottom != bodyY) mBody->setOrigin(bodyX, bodyY);
+        const LLColor4 bodyInk = mOrbit && !styled ? AurexaConversation::messageInk() : AurexaShop::chatText(mine,elapsed);
+        if(bodyInk!=mBodyInk){mBodyInk=bodyInk;mBody->setColor(bodyInk);mBody->setReadOnlyColor(bodyInk);}
         LLColor4 ink=LLUIColorTable::instance().getColor("AurexaText").get();
         if(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT)
             AurexaSocial::nameColor(mEntry.chat.mFromID,LLAvatarTracker::instance().isBuddy(mEntry.chat.mFromID),ink);
@@ -118,7 +192,8 @@ public:
             mFavorite=favorite;
             mSender->setText((favorite?"★ ":"")+mEntry.chat.mFromName);
         }
-        if(AurexaShop::chatStyled())ink=AurexaShop::chatInk();
+        if(styled)ink=AurexaShop::chatInk();
+        else if (mOrbit) ink = AurexaProfileDraw::mix(AurexaConversation::messageInk(), ink, .24f);
         else ink=(AurexaGlass::lightSurface()||AurexaGlass::kitty())?AurexaGlass::ink(ink):AurexaChat::floatingInk(ink);
         if(!mHasInk || ink!=mInk)
         {
@@ -130,16 +205,16 @@ public:
             : RPSocial::BadgeAppearance{};
         if (!mGrouped)
         {
-            const S32 width=llmax(0,getRect().getWidth()-76);
+            const S32 width=llmax(0,getRect().getWidth()-(mOrbit?mSender->getRect().mLeft+10:76));
             const S32 timeWidth=mTimestamp->getVisible()
-                ? llmin(width/3,LLFontGL::getFontSansSerifSmall()->getWidth(mEntry.chat.mTimeStr)
+                    ? llmin(width/3,mCaption->getWidth(mEntry.chat.mTimeStr)
                     +2*mTimestamp->getHPad()+2) : 0;
             const S32 nameWidth=llmax(0,width-(timeWidth?timeWidth+8:0)-badge.space());
-            if (mSender->getRect().getWidth()!=nameWidth) mSender->reshape(nameWidth,20);
+            if (mSender->getRect().getWidth()!=nameWidth) mSender->reshape(nameWidth,mCaptionHeight);
             if (timeWidth)
             {
-                if (mTimestamp->getRect().getWidth()!=timeWidth) mTimestamp->reshape(timeWidth,20);
-                mTimestamp->setOrigin(14+width-timeWidth,getRect().getHeight()-30);
+                if (mTimestamp->getRect().getWidth()!=timeWidth) mTimestamp->reshape(timeWidth,mCaptionHeight);
+                mTimestamp->setOrigin(14+width-timeWidth,getRect().getHeight()-mCaptionHeight-6);
             }
         }
         AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT?mEntry.chat.mFromID:LLUUID::null,AurexaShop::chatStyled()?AurexaShop::chatSurface(mine).mV[0]<.5f:!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
@@ -147,14 +222,18 @@ public:
         if(badge)
             RPSocial::drawNameBadge(badge,mSender->getRect(),mSender->getTextPixelWidth()+mSender->getHPad(),getDrawContext().mAlpha);
         LLUI::popMatrix();
-        if(llmax(20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())++revision;
+        if(llmax(mCompact?16:20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())++revision;
     }
     U64 serial() const {return mEntry.serial;}
 private:
     Message mEntry;
     LLTextBox *mSender=nullptr,*mTimestamp=nullptr,*mBody=nullptr;
+    LLAvatarIconCtrl* mPortrait=nullptr;
     LLColor4 mInk,mBodyInk;bool mHasInk=false;
-    S32 mWidth=0;bool mGrouped=false,mFavorite=false;std::string mFont;
+    S32 mWidth=0, mCaptionHeight=20;
+    bool mGrouped=false,mFavorite=false,mOrbit=false,mCompact=false;
+    const LLFontGL* mFont=nullptr;
+    const LLFontGL* mCaption=nullptr;
 };
 LLUUID selectedPerson(LLFloater* floater)
 {
@@ -216,16 +295,23 @@ void LLFloaterAurexaNearby::refreshConversation()
     auto* scroller=getChild<LLScrollContainer>("timeline");
     auto* content=getChild<LLPanel>("messages");
     std::string filter=getChild<LLLineEditor>("search")->getText();LLStringUtil::toLower(filter);
-    const std::string font=gSavedSettings.getString("AurexaConversationFontSize")+gSavedSettings.getString("AurexaConversationFontFamily");
-    const std::string style=AurexaGlass::presentation()+font+gSavedSettings.getString("AurexaConversationFontFamily");
+    static LLCachedControl<std::string> fontSize(gSavedSettings, "AurexaConversationFontSize", "Medium");
+    static LLCachedControl<std::string> fontFamily(gSavedSettings, "AurexaConversationFontFamily", "SansSerif");
+    const F32 scale = getAurexaViewScale();
+    const bool orbit = RPTopBar::enabled();
+    const bool compact = AurexaConversation::compactRows();
     const S32 width=llmax(180,scroller->getRect().getWidth()-24);
-    if(mConversationRevision==revision && width==mConversationWidth && filter==mConversationFilter && style==mConversationStyle)
+    if(mConversationRevision==revision && width==mConversationWidth && filter==mConversationFilter &&
+        fontSize() == mConversationFontSize && fontFamily() == mConversationFontFamily &&
+        scale == mConversationScale && orbit == mConversationOrbit && compact == mConversationCompact)
     {
         getChild<LLButton>("latest")->setVisible(!scroller->isAtBottom()||!filter.empty());return;
     }
     const bool follow=mConversationLatest || (filter==mConversationFilter && scroller->isAtBottom());
     const S32 old_pos=scroller->getDocPosVertical();
     const bool filtering=filter!=mConversationFilter;
+    const auto* bodyFont = LLFontGL::scaledWindowFont(AurexaChat::font(), scale);
+    const auto* captionFont = LLFontGL::scaledWindowFont(LLFontGL::getFontSansSerifSmall(), scale);
     std::map<U64,Bubble*> existing;
     for(auto* child:*content->getChildList())if(auto* row=dynamic_cast<Bubble*>(child))existing[row->serial()]=row;
     U64 anchor=0;S32 anchor_offset=0;
@@ -244,7 +330,7 @@ void LLFloaterAurexaNearby::refreshConversation()
         if(!existing.count(entry.serial))content->addChild(row);
         kept.insert(entry.serial);rows.push_back(row);gaps.push_back(grouped?4:12);
         const S32 row_width=width-34;
-        height+=row->arrange(row_width,grouped,font)+gaps.back();
+        height+=row->arrange(row_width,grouped,bodyFont,captionFont)+gaps.back();
         previous=entry.chat.mFromID;previous_name=entry.chat.mFromName;previous_time=entry.arrived;
     }
     for(const auto& entry:existing)if(!kept.count(entry.first)){content->removeChild(entry.second);delete entry.second;}
@@ -268,7 +354,9 @@ void LLFloaterAurexaNearby::refreshConversation()
     }
     getChild<LLTextBox>("aurexa_pack_text_empty")->setVisible(rows.empty());
     getChild<LLTextBox>("aurexa_pack_text_empty")->setText(std::string(filter.empty()?"Messages appear here as nearby chat arrives.":"No messages match your search."));
-    mConversationLatest=false;mConversationRevision=revision;mConversationWidth=width;mConversationFilter=filter;mConversationStyle=style;
+    mConversationLatest=false;mConversationRevision=revision;mConversationWidth=width;mConversationFilter=filter;
+    mConversationFontSize=fontSize();mConversationFontFamily=fontFamily();mConversationScale=scale;
+    mConversationOrbit=orbit;mConversationCompact=compact;
 }
 bool LLFloaterAurexaPeople::postBuild()
 {

@@ -33,6 +33,7 @@
     <combo_box.item label="Turning left" value="Turning left" />
     <combo_box.item label="Turning right" value="Turning right" />
     <combo_box.item label="Pre-jump" value="Pre-jump" />
+    <combo_box.item label="Typing" value="Typing" />
   </combo_box>
   <button name="open_inventory" left="40" top="366" width="188" height="32" layout="topleft" follows="left|top" label="Open inventory" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_disabled="AurexaGlassDisabled" label_color="White" label_color_selected="AurexaSelectedInk" draw_focus_border="true" hover_glow_amount="0.07" tool_tip="Open inventory" image_pressed_selected="AurexaGlassSelected" image_disabled_selected="AurexaGlassDisabled" label_color_disabled="0.75 0.77 0.80 1" label_shadow="false" image_color="AurexaControl" selected_image_color="AurexaSelected" />
   <text name="assign_label" left="260" top="130" width="436" height="18" layout="topleft" follows="left|top" font="SansSerifSmall" text_color="AurexaText" font_shadow="none">ANIMATIONS FOR THIS MOVEMENT</text>
@@ -58,7 +59,11 @@
   <check_box name="random_stands" label="Random stand order (when cycling)" left="260" top="452" width="436" height="26" layout="topleft" tool_tip="Choose a different stand at each cycle instead of following list order." follows="left|top">
     <check_box.label_text text_color="AurexaText" />
   </check_box>
-  <text name="set_guide" left="40" top="418" width="188" height="96" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none">1. Choose or create a set.
+  <button name="import_firestorm" left="40" top="408" width="188" height="32" layout="topleft" follows="left|top" label="Import Firestorm sets"
+    tool_tip="Import saved sets from #Firestorm / #AO in your inventory." image_unselected="AurexaChromeNeutral"
+    image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_disabled="AurexaGlassDisabled"
+    label_color="AurexaText" label_color_selected="AurexaSelectedInk" label_shadow="false" image_color="AurexaControl" />
+  <text name="set_guide" left="40" top="456" width="188" height="76" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none">1. Choose or create a set.
 2. Choose a movement.
 3. Drag animations into the list.
 Turn AO on when ready.</text>

@@ -880,7 +880,7 @@ void LLToolBar::draw()
         const auto geometry = AurexaDock::geometry(S32(size), magnify && mButtonType == BTNTYPE_ICONS_ONLY, F32(peak));
         const std::string premium=AurexaGlass::artStyle();
         if(mDockArtStyle!=premium){mDockArtStyle=premium;mNeedsLayout=true;}
-        const S32 extra_gap=premium=="moonveil"?8:AeloCoastal::supported(premium)?6:premium=="seaside_reverie"?6:premium=="sakura_daydream"?4:premium=="velvet_senpai"?3:premium=="gothic_eclipse"?2:0;
+        const S32 extra_gap=premium=="moonveil"?8:premium=="contact_sheet"?4:AeloCoastal::supported(premium)?6:premium=="seaside_reverie"?6:premium=="sakura_daydream"?4:premium=="velvet_senpai"?3:premium=="gothic_eclipse"?2:0;
         const S32 next_size = geometry.size, gap = geometry.gap+extra_gap, pad = geometry.padding;
         if (next_size != mDockSize || mPadBetween != gap || mPadLeft != pad)
         {
@@ -937,34 +937,21 @@ void LLToolBar::draw()
     LLUI::pushMatrix();
     LLUI::translate((F32)getRect().mLeft, (F32)getRect().mBottom);
 
-    // Each standard dock uses its own surface palette, in the same moving panel
-    // transform as the controls. Modern keeps blue-gray; Dark Matte charcoal.
-    if(isAurexaDock() && !isRadial() && !mButtons.empty() &&
-       (AurexaGlass::modern() || AurexaGlass::outlineDock()) && mDockVisibility.amount>0.f) {
-        LLRect bounds;mButtonPanel->localRectToOtherView(mButtonPanel->getLocalRect(),&bounds,this);
-        const bool light=AurexaGlass::whiteMatte();const F32 alpha=getDrawContext().mAlpha*mDockVisibility.amount;
-        if(auto plate=AurexaGlass::themedImage("Surface"))plate->draw(bounds,LLColor4::white%alpha);
-        AurexaMacOS::rounded(bounds,10.f,(light?LLColor4(.38f,.43f,.49f,.45f):LLColor4(.72f,.78f,.85f,.30f))%alpha,false);
-    }
-    // Backing follows the same moving panel as the hit targets, including auto-hide.
-    if (isAurexaDock() && !isRadial() && !mButtons.empty() && !AurexaGlass::artStyle().empty() && mDockVisibility.amount > 0.f)
+    // Use the visible panel transform during auto-hide and hover magnification.
+    if (isAurexaDock() && !isRadial() && !mButtons.empty() && mDockVisibility.amount > 0.f)
     {
         LLRect bounds;
         mButtonPanel->localRectToOtherView(mButtonPanel->getLocalRect(), &bounds, this);
-        // Horizontal cradle artwork is never stretched vertically onto a side dock.
-        if (AurexaGlass::macOS()) { bounds.stretch(6); AurexaMacOS::pane(bounds,getDrawContext().mAlpha*mDockVisibility.amount); }
-        else if (bounds.getWidth() > bounds.getHeight())
-            AurexaAtelier::draw(AurexaGlass::artStyle(),"Cradle",bounds,getDrawContext().mAlpha*mDockVisibility.amount);
-        else
-            AurexaAtelier::draw(AurexaGlass::artStyle(),"Frame",bounds,getDrawContext().mAlpha*mDockVisibility.amount);
-    }
-    if (isAurexaDock() && !isRadial() && AurexaGlass::presentation() == "glass" && mDockVisibility.amount > 0.f)
-    {
-        static LLUIImagePtr plate = LLUI::getUIImage("AurexaConversationDock");
-        LLRect bounds;
-        mButtonPanel->localRectToOtherView(mButtonPanel->getLocalRect(), &bounds, this);
-        bounds.stretch(7);
-        if (plate) plate->draw(bounds, LLColor4::white % (getDrawContext().mAlpha * mDockVisibility.amount));
+        LLRect clip(bounds);
+        const bool scene = AurexaGlass::premiumScene() != AeloPremiumScenes::Style::None;
+        clip.stretch(AurexaGlass::premiumStyle() == "glasshouse" || scene ? 42 : 12);
+        if (mSideType == SIDE_BOTTOM && AurexaGlass::outlineDock() && getParent())
+            getParent()->localRectToOtherView(getParent()->getLocalRect(), &clip, this);
+        LLCoordGL pointer;
+        if (scene) LLUI::getInstance()->getMousePositionLocal(this, &pointer.mX, &pointer.mY);
+        AurexaGlass::dockBackdrop(bounds, clip, getDrawContext().mAlpha * mDockVisibility.amount,
+            getOrientation(mSideType) == LLLayoutStack::HORIZONTAL, mSideType == SIDE_RIGHT ? -1 : 1,
+            scene && bounds.pointInRect(pointer.mX, pointer.mY) ? &pointer : nullptr);
     }
     if (isRadial())
     {
@@ -1100,10 +1087,17 @@ void LLToolBarButton::draw()
     static LLUIColor accent = LLUIColorTable::instance().getColor("AurexaSelected");
     const bool glass_theme = AurexaGlass::presentation() == "glass";
     const bool glass = glass_theme || std::string(style) == "glass";
-    if (mDockStyle && mDockGlyphArt && mDockColorArt)
+    if (mDockStyle && AeloAppearance::enabled())
+    {
+        mImageOverlay = mDockGlyphArt;
+        mImageOverlayColor = AeloAppearance::tokens.ink;
+        mImageOverlaySelectedColor = AeloAppearance::tokens.onAccent;
+    }
+    if (mDockStyle && mDockGlyphArt && mDockColorArt && !AeloAppearance::enabled())
     {
         const bool decorative = AurexaGlass::decorative();
         const bool character = AurexaGlass::kitty() || AurexaGlass::kuromi();
+        const auto included = AurexaGlass::includedStyle();
         // Decorative outlines follow the artwork, not a rectangular tile.
         mImageSelected = mImagePressed = mImagePressedSelected = mImageHoverSelected =
             decorative ? AurexaGlass::themedImage("DockOutline") : LLUI::getUIImage("AurexaSlotSelected");
@@ -1116,34 +1110,40 @@ void LLToolBarButton::draw()
             mImageSelected = mImagePressed = mImagePressedSelected = mImageHoverSelected = AurexaGlass::themedImage("Selected");
             mImageHoverUnselected = AurexaGlass::themedImage("Hover");
         }
-        if (!AurexaGlass::artStyle().empty()) {
+        if (!AurexaGlass::artStyle().empty() || included != AeloIncludedThemes::Style::None) {
             mImageSelected=mImagePressed=mImagePressedSelected=mImageHoverSelected=mImageHoverUnselected=LLUI::getUIImage("AurexaTransparent");
         }
-        // Dark Matte inherits the earlier clean Modern treatment. Modern keeps
-        // the filled Control/Hover/Selected states resolved from its own assets.
+        // The shared dock backing supplies the resting surface for the outline themes.
         const bool outline_dock=AurexaGlass::outlineDock();
         if(outline_dock){
             mImageUnselected=LLUI::getUIImage("AurexaTransparent");
-            mImageSelected=mImagePressed=mImagePressedSelected=mImageHoverSelected=LLUI::getUIImage(AurexaGlass::whiteMatte()?"AeloModernLightOutline":"AeloModernOutline");
-            mImageHoverUnselected=LLUI::getUIImage(AurexaGlass::whiteMatte()?"AeloModernLightHover":"AeloModernHover");
+            mImageSelected=mImagePressed=mImagePressedSelected=mImageHoverSelected=AurexaGlass::outlineDockImage(true);
+            mImageHoverUnselected=AurexaGlass::outlineDockImage(false);
         }
         const bool layered = dashboard || decorative || glass || match;
         mImageOverlay = layered ? mDockGlyphArt : mDockColorArt;
         if (character)
             if (LLCommand* command = LLCommandManager::instance().getCommand(mId))
                 if (LLUIImagePtr face = AurexaGlass::themedImage("Dock_" + command->name())) mImageOverlay = face;
-        if (AurexaGlass::pupcore() || AurexaGlass::cutecore() || AurexaGlass::chromeHearts())
+        const bool cuteCollection = AurexaGlass::cuteCollection();
+        bool themedGlyph = false;
+        if (cuteCollection || AurexaGlass::chromeHearts())
             if (LLCommand* command = LLCommandManager::instance().getCommand(mId))
-                if (LLUIImagePtr glyph = AurexaGlass::themedImage("Glyph_" + command->name())) mImageOverlay = glyph;
+                if (LLUIImagePtr glyph = AurexaGlass::themedImage("Glyph_" + command->name()))
+                {
+                    mImageOverlay = glyph;
+                    themedGlyph = true;
+                }
         mImageOverlayColor = AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,1.f) : AurexaGlass::lightSurface() ? LLColor4(.19f,.23f,.28f,1.f) : dashboard ? LLColor4(.78f,.82f,.85f,1.f) : LLColor4::white;
         mImageOverlaySelectedColor = !AurexaGlass::artStyle().empty() ? AurexaAtelier::controlInk(AurexaGlass::artStyle()) : AurexaGlass::kitty() ? LLColor4(.30f,.08f,.22f,1.f) : AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,1.f) : AurexaGlass::desktopStyle() ? LLColor4(.19f,.23f,.28f,1.f) : dashboard ? LLUIColorTable::instance().getColor("AurexaSelectedInk").get() : LLColor4::white;
         if (!AurexaGlass::artStyle().empty()) mImageOverlayColor = mImageOverlaySelectedColor = AurexaAtelier::controlInk(AurexaGlass::artStyle());
         if(outline_dock)mImageOverlaySelectedColor=mImageOverlayColor;
         if (AurexaGlass::macOS()) mImageOverlayColor = mImageOverlaySelectedColor = LLColor4(.08f,.25f,.55f,1.f);
-        if (AurexaGlass::pupcore() || AurexaGlass::cutecore())
+        if (cuteCollection)
         {
-            // Keep themed semantic icons sharp and let the resident's HUD color tint them.
-            mImageOverlayColor = match ? AurexaGlass::ink(accent.get(), this) : LLUIColorTable::instance().getColor("AurexaText").get();
+            // The full-color charm and glyph already carry the theme's ink.
+            mImageOverlayColor = themedGlyph ? LLColor4::white :
+                LLUIColorTable::instance().getColor("AurexaText").get();
             mImageOverlaySelectedColor = mImageOverlayColor;
         }
         if (AurexaGlass::chromeHearts())
@@ -1173,8 +1173,11 @@ void LLToolBarButton::draw()
             if (glass_theme) color = LLColor4(.80f+.20f*accent.get().mV[0],.80f+.20f*accent.get().mV[1],.80f+.20f*accent.get().mV[2],1.f);
             if (decorative) color = match ? LLColor4(.75f + .25f * accent.get().mV[0],
                 .75f + .25f * accent.get().mV[1], .75f + .25f * accent.get().mV[2], 1.f) : LLColor4::white;
-            if (AurexaGlass::lofi() || AurexaGlass::pupcore() || AurexaGlass::cutecore() || AurexaGlass::chromeHearts()) color = LLColor4::white;
-            if (!AurexaGlass::artStyle().empty())
+            if (AurexaGlass::lofi() || cuteCollection || AurexaGlass::chromeHearts()) color = LLColor4::white;
+            if (included != AeloIncludedThemes::Style::None)
+                AeloIncludedThemes::button(getLocalRect(), included, getDrawContext().mAlpha * (isInEnabledChain() ? 1.f : .45f),
+                    getToggleState(), hasMouseCapture(), hasFocus() ? 1.f : mAurexaHover);
+            else if (!AurexaGlass::artStyle().empty())
                 AurexaPremium::buttonSurface(AurexaGlass::artStyle(),getLocalRect(),getDrawContext().mAlpha*(isInEnabledChain()?1.f:.45f),getToggleState(),false,mAurexaHover,true);
             else if (tile) tile->draw(LLRect(left,bottom+height,left+width,bottom),
                 color % (getDrawContext().mAlpha * (isInEnabledChain() ? 1.f : .45f)));
@@ -1205,9 +1208,18 @@ void LLToolBarButton::draw()
         static LLUIImagePtr ring = LLUI::getUIImage("AurexaSlotSelected");
         static LLUIImagePtr dot = LLUI::getUIImage("AurexaNotificationDot");
         const LLColor4 light = AurexaGlass::lofi() ? LLColor4(.61f,.27f,.13f,1.f) : AurexaGlass::lightSurface() ? LLColor4(.10f,.36f,.42f,1.f) : AurexaGlass::kitty() ? LLColor4(.65f,.04f,.30f,1.f) : LLColor4(.82f,.92f,1.f,1.f);
-        if (ring) ring->draw(getLocalRect(), light % (opacity * getDrawContext().mAlpha));
-        if (dot) dot->draw(LLRect(getRect().getWidth()-14,getRect().getHeight()-1,
-            getRect().getWidth()-1,getRect().getHeight()-14), light % getDrawContext().mAlpha);
+        if (AeloAppearance::enabled())
+        {
+            const auto rect = getLocalRect();
+            AeloAppearance::shape(LLRect(rect.mRight - 12, rect.mTop - 4, rect.mRight - 4, rect.mTop - 12),
+                4.f, AeloAppearance::tokens.accent % (opacity * getDrawContext().mAlpha));
+        }
+        else
+        {
+            if (ring) ring->draw(getLocalRect(), light % (opacity * getDrawContext().mAlpha));
+            if (dot) dot->draw(LLRect(getRect().getWidth()-14,getRect().getHeight()-1,
+                getRect().getWidth()-1,getRect().getHeight()-14), light % getDrawContext().mAlpha);
+        }
     }
 }
 
@@ -1281,6 +1293,7 @@ void LLToolBarButton::callIfEnabled(LLUICtrl::commit_callback_t commit, LLUICtrl
 
     if (!mIsEnabledSignal || (*mIsEnabledSignal)(this, command->isEnabledParameters()))
     {
+        const AeloAppearance::ScopedWindowOrigin origin(calcScreenRect());
         commit(ctrl, param);
     }
 }
@@ -1331,6 +1344,25 @@ LLToolBarButton* LLToolBar::createButton(const LLCommandId& id)
     button->mDockStyle = isAurexaDock();
     if (button->mDockStyle)
     {
+        using AeloAppearance::Glyph;
+        using Entry = std::pair<std::string_view, Glyph>;
+        static constexpr std::array glyphs{
+            Entry{"chat", Glyph::Chat}, Entry{"aurexa_nearby", Glyph::Chat}, Entry{"conversations", Glyph::Chat},
+            Entry{"people", Glyph::People}, Entry{"friends", Glyph::People}, Entry{"groups", Glyph::People},
+            Entry{"inventory", Glyph::Inventory}, Entry{"aurexa_rp_inventory", Glyph::Inventory},
+            Entry{"snapshot", Glyph::Snapshot}, Entry{"360capture", Glyph::Snapshot}, Entry{"view", Glyph::Camera},
+            Entry{"search", Glyph::Search}, Entry{"worldmap", Glyph::Map}, Entry{"map", Glyph::Map},
+            Entry{"minimap", Glyph::Map}, Entry{"preferences", Glyph::Settings}, Entry{"aurexa_theme", Glyph::Settings},
+            Entry{"aurexa_dock", Glyph::Settings}, Entry{"aurexa_tools", Glyph::Settings},
+            Entry{"speak", Glyph::Voice}, Entry{"aurexa_overhead", Glyph::Chat}, Entry{"places", Glyph::Location},
+            Entry{"move", Glyph::Move}, Entry{"aurexa_shop", Glyph::Shop}, Entry{"environment", Glyph::World},
+            Entry{"aurexa_environment", Glyph::World}, Entry{"aurexa_home", Glyph::Home},
+        };
+        button->setAeloAppearanceRole("toolbar");
+        const auto icon = std::find_if(glyphs.begin(), glyphs.end(), [commandp](const Entry& pair)
+            { return pair.first == commandp->name(); });
+        if (mButtonType == BTNTYPE_ICONS_ONLY && icon != glyphs.end())
+            button->setAeloAppearanceGlyph(S32(icon->second));
         button->mDockColorArt = button_p.image_overlay;
         button->mDockGlyphArt = LLUI::getUIImage("AurexaGlyph_" + commandp->name());
         if (!button->mDockGlyphArt) button->mDockGlyphArt = LLUI::getUIImage(commandp->icon());
@@ -1379,7 +1411,12 @@ LLToolBarButton* LLToolBar::createButton(const LLCommandId& id)
         {
             button->setFunctionName(commandp->executeFunctionName());
             LL_DEBUGS("UIUsage") << "button function name b -> " << commandp->executeFunctionName() << LL_ENDL;
-            button->setCommitCallback(executeParam);
+            const auto execute = initCommitCallback(executeParam);
+            button->setCommitCallback([execute](LLUICtrl* source, const LLSD& value)
+            {
+                const AeloAppearance::ScopedWindowOrigin origin(source->calcScreenRect());
+                execute(source, value);
+            });
         }
 
         // Set up "is running" query callback

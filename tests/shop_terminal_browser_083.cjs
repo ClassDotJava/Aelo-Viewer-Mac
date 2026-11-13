@@ -6,7 +6,7 @@ const web=path.resolve(__dirname,'../Decoration-Shop'),posts=[],unknown=[];
 const job='99999999-9999-4999-8999-999999999999',avatar='22222222-2222-4222-8222-222222222222';let paused=false;
 run(async(req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1'),name=url.pathname;
- const files={'/admin':'admin.html','/owner-studio.js':'owner-studio.js','/owner-workspace.js':'owner-workspace.js','/owner-studio.css':'owner-studio.css','/shop-ui-common.js':'shop-ui-common.js','/appearance.js':'appearance.js','/appearance.css':'appearance.css'};
+ const files={"/bot-management.js":"bot-management.js","/bot-management.css":"bot-management.css",'/admin':'admin.html','/owner-studio.js':'owner-studio.js','/owner-workspace.js':'owner-workspace.js','/owner-studio.css':'owner-studio.css','/shop-ui-common.js':'shop-ui-common.js','/appearance.js':'appearance.js','/appearance.css':'appearance.css'};
  if(files[name]){res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(path.join(web,files[name])));return;}
  const json=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
  if(req.method==='POST'){

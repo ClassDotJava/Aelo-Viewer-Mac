@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 namespace AurexaLoginBackground {
+bool draw(int width, int height, bool home);
 inline bool acceptable(long long bytes,int width,int height) {
  return bytes>0 && bytes<=32LL*1024*1024 && width>0 && height>0 && width<=8192 && height<=8192 && static_cast<long long>(width)*height<=16777216LL;
 }

@@ -1,6 +1,7 @@
 /** Local home-object registry and bounded interactions. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarpobjects.h"
+#include "llaurexarpobjectpicker.h"
 #include "llaurexarp.h"
 #include "llaurexathemepalette.h"
 #include "llviewerparcelmgr.h"
@@ -23,11 +24,12 @@
 #include "message.h"
 #include <set>
 namespace {
-std::string pending,activeID,activeLabel;double elapsed=0,amount=0,nextFallback=0;LLUUID region;
+std::string activeID,activeLabel;double elapsed=0,amount=0,nextFallback=0;LLUUID region;
 std::map<LLUUID,std::string> names;std::set<LLUUID> requested;std::vector<LLUUID> queue;
+std::map<LLUUID,LLUUID> owners;
 std::string objectName(LLViewerObject* object){
  if(auto* node=LLSelectMgr::instance().getSelection()->findNode(object);node&&!node->mName.empty())return node->mName;
- auto it=names.find(object->getID());return it==names.end()?object->getID().asString():it->second;
+ auto it=names.find(object->getID());return it==names.end()?std::string():it->second;
 }
 void ask(LLViewerObject* object){if(object&&requested.size()<512&&requested.insert(object->getID()).second)queue.push_back(object->getID());}
 LLViewerObject* resolve(LLSD& entry){
@@ -49,9 +51,17 @@ bool sittingOn(LLViewerObject* object){auto* parent=isAgentAvatarValid()?dynamic
 }
 namespace AurexaRPObjects {
 std::string name(LLViewerObject* object){if(!object)return "";ask(object);return objectName(object);}
-void properties(const LLUUID& object,const std::string& name){
+LLUUID owner(LLViewerObject* object)
+{
+    if (!object) return LLUUID::null;
+    ask(object);
+    const auto found=owners.find(object->getID());
+    return found==owners.end()?LLUUID::null:found->second;
+}
+void properties(const LLUUID& object,const std::string& name,const LLUUID& owner){
  if(!requested.count(object))return;
  if(names.size()<512||names.count(object))names[object]=name.substr(0,255);
+ if(owners.size()<512||owners.count(object))owners[object]=owner;
  auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["object"].asUUID()==object)entries[i]["original_name"]=name.substr(0,255);
 }
 LLSD nearby(){
@@ -72,18 +82,23 @@ bool assign(LLViewerObject* object,const std::string& type,const std::string& la
 }
 void remove(const std::string& id){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id){entries.erase(i);break;}AurexaRP::save();}
 void rename(const std::string& id,const std::string& name){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id)entries[i]["name"]=name.substr(0,80);AurexaRP::save();}
-void beginPick(const std::string& type){if(AurexaRP::active()&&AurexaRP::config()["objects"].has(type)){pending=type;AurexaRP::setStatus("Click a home object in the world to assign it, or press Esc to cancel.");}}
-bool picking(){return !pending.empty();}
-void reset(){cancelPick();region.setNull();names.clear();requested.clear();queue.clear();nextFallback=0;}
-void cancelPick(){pending.clear();activeID.clear();activeLabel.clear();elapsed=amount=0;}
-bool pick(S32 x,S32 y){if(pending.empty())return false;const auto type=pending;pending.clear();auto object=gViewerWindow->pickImmediate(x,y,true,true).getObject();if(!assign(object.get(),type,type))AurexaRP::setStatus("Choose a loaded world object, not an avatar or attachment.");return true;}
+void beginPick(const std::string& type)
+{
+    if (!AurexaRP::config()["objects"].has(type)) return;
+    AurexaRPObjectPicker::begin({"Assign " + type, {}, false}, [type](const AurexaRPObjectPicker::Hit* hit)
+    {
+        if (hit) assign(gObjectList.findObject(hit->object), type, type);
+    });
+}
+void reset(){cancelPick();region.setNull();names.clear();owners.clear();requested.clear();queue.clear();nextFallback=0;}
+void cancelPick(){AurexaRPObjectPicker::cancel();activeID.clear();activeLabel.clear();elapsed=amount=0;}
 bool nearType(const std::string& type){if(!AurexaRP::active())return false;auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["type"].asString()==type)if(auto* object=resolve(entries[i])){
  const double radius=type=="Wardrobe"?gSavedPerAccountSettings.getF32("AurexaRPWardrobeRadius"):std::clamp(entries[i]["radius"].asReal(),.5,20.);
  if(AurexaRPStats::withinRange((object->getPositionGlobal()-gAgent.getPositionGlobal()).length(),radius,true))return true;
  }return false;}
 void update(double dt){
  if(!gAgent.getRegion())return;
- if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();names.clear();requested.clear();queue.clear();cancelPick();if(AurexaRP::data()["objects"].size())nearby();}
+ if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();names.clear();owners.clear();requested.clear();queue.clear();if(AurexaRP::data()["objects"].size())nearby();}
  const double now=LLFrameTimer::getElapsedSeconds();if(now>=nextFallback){nextFallback=now+15.;bool missing=false;for(const auto& e:llsd::inArray(AurexaRP::data()["objects"]))if(e["region"].asUUID()==region&&!gObjectList.findObject(e["object"].asUUID()))missing=true;if(missing){requested.clear();queue.clear();nearby();}}
  for(int n=0;n<4&&!queue.empty();++n){const auto id=queue.back();queue.pop_back();if(auto* object=gObjectList.findObject(id)){LLMessageSystem* msg=gMessageSystem;msg->newMessageFast(_PREHASH_RequestObjectPropertiesFamily);msg->nextBlockFast(_PREHASH_AgentData);msg->addUUIDFast(_PREHASH_AgentID,gAgent.getID());msg->addUUIDFast(_PREHASH_SessionID,gAgent.getSessionID());msg->nextBlockFast(_PREHASH_ObjectData);msg->addU32Fast(_PREHASH_RequestFlags,0);msg->addUUIDFast(_PREHASH_ObjectID,id);msg->sendReliable(object->getRegion()->getHost());}}
  auto& entries=AurexaRP::data()["objects"];S32 chosen=-1;double best=1.e9;
@@ -93,8 +108,13 @@ void update(double dt){
  }
  if(chosen<0){activeID.clear();activeLabel.clear();elapsed=amount=0;return;}
  auto& entry=entries[chosen];if(activeID!=entry["id"].asString()){activeID=entry["id"].asString();elapsed=0;}
- activeLabel=entry["name"].asString();elapsed+=std::clamp(dt,0.,2.);const double duration=std::clamp(entry["duration"].asReal(),1.,300.);amount=std::min(1.,elapsed/duration);
- if(amount>=1.){double bonus=entry["type"].asString()=="TV"&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()?std::clamp(AurexaRP::config()["tv_seated_bonus"].asReal(),1.,3.):1.;AurexaRP::restore(entry["effects"],dt*bonus);}
+ activeLabel=entry["name"].asString();
+ const auto type=entry["type"].asString();
+ const double speed=AurexaRP::interactionSpeed(AurexaRP::InteractionKind::Object,type);
+ elapsed+=std::clamp(dt,0.,2.)*speed;
+ const double duration=std::clamp(entry["duration"].asReal(),1.,300.);
+ amount=std::min(1.,elapsed/duration);
+ if(amount>=1.){double bonus=type=="TV"&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()?std::clamp(AurexaRP::config()["tv_seated_bonus"].asReal(),1.,3.):1.;AurexaRP::restore(entry["effects"],dt*bonus);}
 }
 double progress(){return AurexaRPZones::interaction().empty()?amount:AurexaRPZones::progress();}
 std::string interaction(){const auto zone=AurexaRPZones::interaction();return zone.empty()?activeLabel:zone;}
@@ -140,6 +160,12 @@ LLUUID zoneRegion,touched;
 int zoneParcel=0;
 double zoneElapsed=0.,zoneProgress=0.,lastTouch=0.;
 std::string zoneLabel;
+
+double zoneDuration(const LLSD& zone)
+{
+    const auto& duration=zone["duration"];
+    return duration.isDefined()?std::clamp(duration.asReal(),1.,300.):12.;
+}
 
 int parcelID(){return LLViewerParcelMgr::instance().getAgentParcelId();}
 
@@ -682,7 +708,7 @@ LLSD servingSpots(bool nearby)
     return result;
 }
 
-bool setServingSpot(const std::string& label,const std::string& recipe,const LLUUID& remove)
+bool setServingSpot(const std::string& label,const std::string& recipe,const LLUUID& remove,const LLVector3d* point)
 {
     if(!AurexaRP::active()||selectedZone["type"].asString()!="Fridge/Kitchen"||!currentParcel(selectedZone)) return false;
     const auto& zones=AurexaRP::savedData()["zones"];
@@ -707,7 +733,9 @@ bool setServingSpot(const std::string& label,const std::string& recipe,const LLU
             spot["id"]=LLUUID::generateNewID();
             spot["name"]=label.empty()?"Serving spot":label.substr(0,80);
             spot["recipe"]=recipe;
-            spot["offset"]=ll_sd_from_vector3(gAgent.getRegion()->getPosRegionFromGlobal(gAgent.getPositionGlobal())-points.front());
+            const auto position=gAgent.getRegion()->getPosRegionFromGlobal(point?*point:gAgent.getPositionGlobal());
+            if(point&&!inside(points,position,zoneHeight(zone))) return false;
+            spot["offset"]=ll_sd_from_vector3(position-points.front());
             spots.append(spot);
         }
         AurexaRP::data()["zones"][i]=zone;
@@ -775,8 +803,13 @@ void update(double dt)
             if(!inZone&&!(bed&&bedPartInside(points,height,object))) continue;
         }
         else if(!inZone) continue;
-        if(mode=="touch"&&(touched.isNull()||touched!=zone["object"].asUUID()||!localRoot(touched)
-                          ||LLFrameTimer::getElapsedSeconds()-lastTouch>std::clamp(zone["duration"].asReal()+2.,14.,302.))) continue;
+        if(mode=="touch")
+        {
+            if(touched.isNull()||touched!=zone["object"].asUUID()||!localRoot(touched)) continue;
+            const bool inProgress=zoneElapsed>0.&&zone["id"].asString()==selectedZone["id"].asString();
+            const double touchWindow=std::max(14.,zoneDuration(zone)+2.);
+            if(!inProgress&&LLFrameTimer::getElapsedSeconds()-lastTouch>touchWindow) continue;
+        }
         const F32 size=area(points);
         const bool resting=bed&&seat;
         const auto priority=zone["priority"].asInteger();
@@ -798,12 +831,13 @@ void update(double dt)
         zoneLabel=std::move(bedHint);
         return;
     }
-    if(chosen["type"].asString()=="Wardrobe") return;
+    const auto type=chosen["type"].asString();
+    if(type=="Wardrobe") return;
     const auto id=chosen["id"].asString();
     const auto now=double(std::time(nullptr));
     const double prior=AurexaRP::savedData()["zone_cooldowns"][id].asReal();
     const double cooldown=chosen["cooldown"].isDefined()?std::clamp(chosen["cooldown"].asReal(),15.,3600.):60.;
-    const bool bed=chosen["type"].asString()=="Bed";
+    const bool bed=type=="Bed";
     if(prior>0.&&now>=prior&&now-prior<cooldown)
     {
         if(bed)
@@ -813,9 +847,10 @@ void update(double dt)
         }
         return;
     }
-    const double duration=chosen["duration"].isDefined()?std::clamp(chosen["duration"].asReal(),1.,300.):12.;
+    const double duration=zoneDuration(chosen);
+    const double speed=AurexaRP::interactionSpeed(AurexaRP::InteractionKind::Zone,type);
     zoneLabel=(bed?"Resting · ":"")+chosen["name"].asString();
-    zoneElapsed+=dt;
+    zoneElapsed+=dt*speed;
     zoneProgress=std::clamp(zoneElapsed/duration,0.,1.);
     if(zoneProgress>=1.)
     {
@@ -824,7 +859,7 @@ void update(double dt)
         const double recoveryScale=strength*(prior>0&&now-prior<cooldown*2.?.65:1.);
         if(!bed||custom)
         {
-            const auto effects=custom?chosen["effects"]:AurexaRP::config()["objects"][chosen["type"].asString()];
+            const auto effects=custom?chosen["effects"]:AurexaRP::config()["objects"][type];
             AurexaRP::restore(effects,duration*recoveryScale);
         }
         if(bed)

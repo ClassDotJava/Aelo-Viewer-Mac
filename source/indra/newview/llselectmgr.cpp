@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarpobjects.h"
+#include "llaurexarpobjectpicker.h"
+#include "llaurexathemepalette.h"
 #include "llaurexarpwardrobe.h"
 
 // file include
@@ -208,6 +210,12 @@ void LLSelectMgr::cleanupGlobals()
 //-----------------------------------------------------------------------------
 // LLSelectMgr()
 //-----------------------------------------------------------------------------
+namespace
+{
+LLObjectSelectionHandle rpPickObject;
+bool rpPickChild = false;
+}
+
 LLSelectMgr::LLSelectMgr()
  : mHideSelectedObjects(LLCachedControl<bool>(gSavedSettings, "HideSelectedObjects", false)),
    mRenderHighlightSelections(LLCachedControl<bool>(gSavedSettings, "RenderHighlightSelections", true)),
@@ -3248,18 +3256,13 @@ void LLSelectMgr::adjustTexturesByScale(bool send_to_sim, bool stretch)
 
                             LLVector2 scales = selectNode->mGLTFScales[te_num][i];
                             LLVector2 offsets = selectNode->mGLTFOffsets[te_num][i];
-                            F32 scale_delta_x = (scales[VX] - scale_x) * 0.5f;
-                            F32 scale_delta_y = (scales[VY] - scale_y) * 0.5f;
-                            F32 rotation = material->mTextureTransform[i].mRotation;
-                            F32 cos_rotation = cosf(rotation);
-                            F32 sin_rotation = sinf(rotation);
                             F64 int_part = 0;
-                            offset_x = (F32)modf(offsets[VX] + cos_rotation * scale_delta_x + sin_rotation * scale_delta_y, &int_part);
+                            offset_x = (F32)modf((offsets[VX] + (scales[VX] - scale_x)) / 2, &int_part);
                             if (offset_x < 0)
                             {
                                 offset_x++;
                             }
-                            offset_y = (F32)modf(offsets[VY] - sin_rotation * scale_delta_x + cos_rotation * scale_delta_y, &int_part);
+                            offset_y = (F32)modf((offsets[VY] + (scales[VY] - scale_y)) / 2, &int_part);
                             if (offset_y < 0)
                             {
                                 offset_y++;
@@ -6121,11 +6124,14 @@ void LLSelectMgr::processObjectProperties(LLMessageSystem* msg, void** user_data
             node->mInventorySerial = inv_serial;
             node->mSitName.assign(sit_name);
             node->mTouchName.assign(touch_name);
+        }
 
-            if (auto ws_server = LLScriptEditorWSServer::getServer())
-            {
-                ws_server->onObjectPropertyChanged(id, name, desc, inv_serial);
-            }
+        // Published objects need property updates even when not selected.
+        LLScriptEditorWSServer::ptr_t ws_server = LLScriptEditorWSServer::getServer();
+        if (ws_server)
+        {
+            ws_server->onObjectPropertyChanged(id, name, desc, inv_serial);
+            ws_server->onObjectPermissionsReceived(id, owner_id, owner_mask, next_owner_mask);
         }
     }
 
@@ -6167,7 +6173,7 @@ void LLSelectMgr::processObjectPropertiesFamily(LLMessageSystem* msg, void** use
     // unpack name & desc
     std::string name;
     msg->getStringFast(_PREHASH_ObjectData, _PREHASH_Name, name);
-    AurexaRPObjects::properties(id,name); // Local RP assignment name cache.
+    AurexaRPObjects::properties(id,name,owner_id); // Local RP object metadata.
 
 
     std::string desc;
@@ -6228,6 +6234,7 @@ void LLSelectMgr::processObjectPropertiesFamily(LLMessageSystem* msg, void** use
     if (auto ws_server = LLScriptEditorWSServer::getServer())
     {
         ws_server->onObjectPropertyChanged(id, name, desc);
+        ws_server->onObjectPermissionsReceived(id, owner_id, owner_mask, next_owner_mask);
     }
 }
 
@@ -6303,6 +6310,33 @@ void LLSelectMgr::updateSilhouettes()
     std::vector<LLViewerObject*> changed_objects;
 
     updateSelectionSilhouette(mSelectedObjects, num_sils_genned, changed_objects);
+    const auto& rpHit = AurexaRPObjectPicker::highlighted();
+    if (rpHit.object.notNull() && rpPickObject.isNull())
+        rpPickObject = new LLObjectSelection();
+    if (rpPickObject.notNull())
+    {
+        auto* target = gObjectList.findObject(rpHit.object);
+        if (!target || target->isDead() || target->isAvatar() || target->isAttachment())
+            rpPickObject = nullptr;
+        else if (rpPickObject->getFirstObject() != target || rpPickChild != rpHit.child)
+        {
+            rpPickObject->deleteAllNodes();
+            rpPickChild = rpHit.child;
+            const auto addOutline = [](LLViewerObject* object)
+            {
+                auto* node = new LLSelectNode(object, true);
+                node->selectAllTEs(true);
+                node->setTransient(true);
+                rpPickObject->addNodeAtEnd(node);
+            };
+            addOutline(target);
+            if (!rpHit.child)
+                for (const auto& child : target->getChildren())
+                    if (child.notNull() && !child->isDead() && !child->isAvatar()) addOutline(child.get());
+        }
+        if (rpPickObject.notNull())
+            updateSelectionSilhouette(rpPickObject, num_sils_genned, changed_objects);
+    }
     if (mRectSelectedObjects.size() > 0)
     {
         //gGLSPipelineSelection.set();
@@ -6655,6 +6689,27 @@ void LLSelectMgr::renderSilhouettes(bool for_hud)
             shader->bind();
         }
     };
+
+    if (!for_hud && rpPickObject.notNull() && AurexaRPObjectPicker::highlighted().object.notNull())
+    {
+        auto color = AurexaRPObjectPicker::validHighlight()
+            ? AurexaThemePalette::current().accent : LLColor4(1.f, .35f, .40f, 1.f);
+        color.mV[VALPHA] = AurexaRPObjectPicker::highlightAlpha();
+        const F32 oldAlpha = sHighlightAlpha;
+        const bool oldHidden = sRenderHiddenSelections;
+        sHighlightAlpha = color.mV[VALPHA];
+        sRenderHiddenSelections = false;
+        for (auto node = rpPickObject->begin(); node != rpPickObject->end(); ++node)
+        {
+            auto* object = (*node)->getObject();
+            if (!object || !object->mDrawable) continue;
+            auto* volume = object->mDrawable->getVOVolume();
+            if (volume && volume->isMesh()) renderMeshSelection_f(*node, object, color);
+            else (*node)->renderOneSilhouette(color);
+        }
+        sHighlightAlpha = oldAlpha;
+        sRenderHiddenSelections = oldHidden;
+    }
 
     if (mSelectedObjects->getNumNodes())
     {

@@ -12,9 +12,15 @@ public:
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;
+    void reshape(S32 width, S32 height, bool called_from_parent = true) override;
     std::vector<LLUUID> creatorSelection() const;
 private:
     LLSidepanelInventory* mInventory = nullptr;
+    bool mCompactLayouts = false;
+    bool mIsCompact = false;
+    bool mShowGuide = true;
+    bool mShowCompactGuide = false;
+    void layoutInventory();
     void showFolder(const LLUUID& id);
     LLSD mPendingOpen;
     void applyOpenRequest();

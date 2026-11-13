@@ -7,6 +7,7 @@
 #include "llmotion.h"
 #include "llaurexapose.h"
 #include "llagent.h"
+#include "llaisapi.h"
 #include "llanimationstates.h"
 #include "llappviewer.h"
 #include "llbutton.h"
@@ -28,6 +29,8 @@
 #include "llviewerregion.h"
 #include "llvoavatarself.h"
 #include "llrand.h"
+#include <limits>
+#include <cmath>
 
 LLAurexaAO::LLAurexaAO() : LLEventTimer(0.2f) {}
 
@@ -35,7 +38,7 @@ const LLViewerInventoryItem* LLAurexaAO::resolve(const LLUUID& id) const
 {
     auto* item = gInventory.getItem(id);
     if (item) item = gInventory.getItem(item->getLinkedUUID());
-    if (!item || item->getIsLinkType() || item->getType() != LLAssetType::AT_ANIMATION || item->getAssetUUID().isNull()) return nullptr;
+    if (!item || !item->isFinished() || item->getIsLinkType() || item->getType() != LLAssetType::AT_ANIMATION || item->getAssetUUID().isNull()) return nullptr;
     if (!gInventory.isObjectDescendentOf(item->getUUID(), gInventory.getRootFolderID())) return nullptr;
     const auto trash = gInventory.findCategoryUUIDForType(LLFolderType::FT_TRASH);
     if (trash.notNull() && gInventory.isObjectDescendentOf(item->getUUID(), trash)) return nullptr;
@@ -122,15 +125,50 @@ void LLAurexaAO::stop()
     // revoke permissions or stop arbitrary furniture/HUD/gesture animations.
     if (mOwned && mActiveAsset.notNull() && mAccount == gAgent.getID())
     {
-        gAgent.sendAnimationRequest(mActiveAsset, ANIM_REQUEST_STOP);
-        if (isAgentAvatarValid()) gAgentAvatarp->stopMotion(mActiveAsset);
+        if (mActiveAsset==mTypingAsset) mTypingOwned=true;
+        else
+        {
+            gAgent.sendAnimationRequest(mActiveAsset, ANIM_REQUEST_STOP);
+            if (isAgentAvatarValid()) gAgentAvatarp->stopMotion(mActiveAsset);
+        }
     }
     mActiveAsset.setNull(); mOwned = false; mSeenActive = false; mRecoveryAttempts = 0;
 }
 
 void LLAurexaAO::shutdown()
 {
-    stop(); mShutdown = true; mReady = false;
+    stopTypingAnimation(); stop(); mShutdown = true; mReady = false;
+}
+
+bool LLAurexaAO::startTypingAnimation()
+{
+    if (!enabled() || mShutdown || mAccount!=gAgent.getID() || !isAgentAvatarValid()
+        || !gAgent.getRegion() || gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE
+        || AurexaPose::movementLocked()) return false;
+    const auto choices=available("Typing");
+    if (choices.empty()) return false;
+    mTypingAsset=choices[mIndices["Typing"]%choices.size()];
+    mTypingOwned=mTypingAsset!=mActiveAsset && !gAgentAvatarp->mSignaledAnimations.count(mTypingAsset);
+    if (mTypingOwned) gAgent.sendAnimationRequest(mTypingAsset,ANIM_REQUEST_START);
+    return true;
+}
+
+bool LLAurexaAO::stopTypingAnimation()
+{
+    if (mTypingAsset.isNull()) return false;
+    const auto asset=mTypingAsset;
+    mTypingAsset.setNull();
+    if (mTypingOwned && mAccount==gAgent.getID())
+    {
+        if (asset==mActiveAsset) mOwned=true;
+        else
+        {
+            if (gAgent.getRegion() && !gDisconnected) gAgent.sendAnimationRequest(asset,ANIM_REQUEST_STOP);
+            if (isAgentAvatarValid()) gAgentAvatarp->stopMotion(asset);
+        }
+    }
+    mTypingOwned=false;
+    return true;
 }
 
 std::string LLAurexaAO::stateForAvatar() const
@@ -159,15 +197,19 @@ bool LLAurexaAO::tick()
     if (mShutdown) return false;
     if (gDisconnected || LLStartUp::getStartupState() != STATE_STARTED || gAgent.getID().isNull() ||
         !gInventory.isInventoryUsable() || !isAgentAvatarValid() || !gAgent.getRegion())
-    { stop(); return false; }
+    { stopTypingAnimation(); stop(); return false; }
     if (mAccount != gAgent.getID())
-    { stop(); mAccount = gAgent.getID(); mRegion.setNull(); mIndices.clear(); mState.clear(); load(); }
+    {
+        stopTypingAnimation(); stop(); mImportDeadline=0.;
+        mAccount = gAgent.getID(); mRegion.setNull(); mIndices.clear(); mState.clear(); load();
+    }
     if (gAgent.getTeleportState() != LLAgent::TELEPORT_NONE)
-    { stop(); mState.clear(); mStatus = "Paused during teleport."; return false; }
+    { stopTypingAnimation(); stop(); mState.clear(); mStatus = "Paused during teleport."; return false; }
     if (mRegion != gAgent.getRegion()->getRegionID())
-    { stop(); mRegion = gAgent.getRegion()->getRegionID(); mState.clear(); }
+    { stopTypingAnimation(); stop(); mRegion = gAgent.getRegion()->getRegionID(); mState.clear(); }
+    if (importing()) tickImport();
     if (!enabled()) { stop(); mStatus = "AO is off."; return false; }
-    if (AurexaPose::movementLocked()) { stop(); mState.clear(); mStatus = "Paused for pose mode."; return false; }
+    if (AurexaPose::movementLocked()) { stopTypingAnimation(); stop(); mState.clear(); mStatus = "Paused for pose mode."; return false; }
     const std::string state = stateForAvatar();
     if (state != mState) { stop(); mState = state; mStandTimer.reset(); }
     if (state.empty()) { stop(); mStatus = "AO on / paused for this avatar state."; return false; }
@@ -187,7 +229,7 @@ bool LLAurexaAO::tick()
     {
         stop(); mActiveAsset = desired; mRequestTimer.reset();
         // If a gesture/HUD already started this exact asset, don't claim ownership.
-        mOwned = !gAgentAvatarp->mSignaledAnimations.count(desired);
+        mOwned = desired!=mTypingAsset && !gAgentAvatarp->mSignaledAnimations.count(desired);
         if (mOwned) gAgent.sendAnimationRequest(desired, ANIM_REQUEST_START);
     }
     auto* motion = gAgentAvatarp->findMotion(desired);
@@ -217,7 +259,7 @@ void LLAurexaAO::setEnabled(bool value)
 {
     if (!writable()) return;
     if (value && !hasAssignments()) { mStatus = "Add an inventory animation to a movement first."; return; }
-    stop(); mState.clear(); mData["enabled"] = value; save(); tick();
+    stopTypingAnimation(); stop(); mState.clear(); mData["enabled"] = value; save(); tick();
 }
 
 void LLAurexaAO::toolbarClick(LLUICtrl*, const LLSD&)
@@ -233,7 +275,7 @@ void LLAurexaAO::toolbarClick(LLUICtrl*, const LLSD&)
 void LLAurexaAO::selectSet(const std::string& name)
 {
     if (!writable() || !sets().has(name)) return;
-    stop(); mState.clear(); mIndices.clear(); mData["active"] = name; save(); tick();
+    stopTypingAnimation(); stop(); mState.clear(); mIndices.clear(); mData["active"] = name; save(); tick();
 }
 
 void LLAurexaAO::createSet(std::string name)
@@ -309,6 +351,253 @@ void LLAurexaAO::selectAnimation(const std::string& state, const LLUUID& id)
     }
 }
 
+namespace
+{
+std::vector<std::string> firestormFolderParts(const std::string& name)
+{
+    std::vector<std::string> parts;
+    for (size_t start=0;start<=name.size();)
+    {
+        const auto next=name.find(':',start);
+        parts.push_back(name.substr(start,next==std::string::npos?next:next-start));
+        if (next==std::string::npos) break;
+        start=next+1;
+    }
+    return parts;
+}
+
+LLUUID namedChild(const LLUUID& parent,const std::string& name,bool& duplicate)
+{
+    LLInventoryModel::cat_array_t* folders=nullptr;
+    LLInventoryModel::item_array_t* items=nullptr;
+    gInventory.getDirectDescendentsOf(parent,folders,items);
+    LLUUID found;
+    if (folders)
+        for (const auto& folder : *folders)
+            if (folder && LLStringUtil::compareInsensitive(folder->getName(),name)==0)
+            {
+                if (found.notNull()) duplicate=true;
+                found=folder->getUUID();
+            }
+    return found;
+}
+}
+
+void LLAurexaAO::importFirestorm()
+{
+    if (!writable() || importing()) return;
+    if (sets().size()>=32)
+    {
+        mSaveStatus="The AO has reached its 32-set limit.";
+        return;
+    }
+    mImportRoot.setNull();
+    mImportDiscovery.setNull();
+    mImportFetch={};
+    mImportFolders.clear();
+    mImportRequests.clear();
+    mImportDraft=LLSD::emptyArray();
+    mImportAt=mImportMissing=mImportUnsupported=0;
+    mImportDiscoveryAt=mImportTargetAt=0.;
+    mImportDeadline=LLFrameTimer::getTotalSeconds()+120.;
+    mSaveStatus="Finding Firestorm's saved AO sets…";
+    ++mRevision;
+}
+
+void LLAurexaAO::tickImport()
+{
+    const auto now=LLFrameTimer::getTotalSeconds();
+    if (now>=mImportDeadline)
+    {
+        finishImport("Some Firestorm folders were still loading. Open Import Firestorm again to pick up the remaining sets.");
+        return;
+    }
+    if (mImportRoot.isNull())
+    {
+        bool duplicate=false;
+        const auto personal=gInventory.getRootFolderID();
+        if (personal.isNull()) return;
+        const auto firestorm=namedChild(personal,"#Firestorm",duplicate);
+        const auto ao=firestorm.notNull()?namedChild(firestorm,"#AO",duplicate):LLUUID::null;
+        if (duplicate) { finishImport("More than one Firestorm AO folder was found. Keep one #Firestorm / #AO folder and try again."); return; }
+        if (ao.isNull())
+        {
+            const auto parent=firestorm.isNull()?personal:firestorm;
+            if (parent!=mImportDiscovery)
+            {
+                mImportDiscovery=parent;
+                mImportDiscoveryAt=now+12.;
+                LLInventoryModelBackgroundFetch::instance().scheduleFolderFetch(parent,true);
+            }
+            else if (now>=mImportDiscoveryAt && gInventory.isCategoryComplete(parent))
+                finishImport("No saved Firestorm AO sets were found under #Firestorm / #AO.");
+            return;
+        }
+        mImportRoot=ao;
+        mImportFetch.open(ao,now,true);
+        mImportDiscoveryAt=now+3.;
+        mSaveStatus="Loading Firestorm AO folders and animation links…";
+    }
+
+    mImportFetch.tick(now);
+    if (mImportFetch.pending()) return;
+    if (mImportFolders.empty())
+    {
+        LLInventoryModel::cat_array_t* folders=nullptr;
+        LLInventoryModel::item_array_t* items=nullptr;
+        gInventory.getDirectDescendentsOf(mImportRoot,folders,items);
+        if (folders)
+            for (const auto& folder : *folders) if (folder) mImportFolders.push_back(folder->getUUID());
+        if (mImportFolders.empty())
+        {
+            if (now>=mImportDiscoveryAt) finishImport("The Firestorm AO folder has no saved sets.");
+            return;
+        }
+    }
+    if (mImportAt>=mImportFolders.size() || sets().size()+mImportDraft.size()>=32)
+    {
+        finishImport(mImportAt<mImportFolders.size()?"The AO reached its 32-set limit.":std::string());
+        return;
+    }
+
+    const auto source=mImportFolders[mImportAt];
+    const auto* folder=gInventory.getCategory(source);
+    const auto advance=[this] { ++mImportAt; mImportTargetAt=0.; mImportRequests.clear(); };
+    if (!folder || folder->getParentUUID()!=mImportRoot) { advance(); return; }
+    for (const auto& entry : llsd::inMap(sets()))
+        if (entry.second["firestorm_source"].asUUID()==source) { advance(); return; }
+
+    const auto options=firestormFolderParts(folder->getName());
+    LLSD draft;
+    draft["name"]=options.front();
+    draft["firestorm_source"]=source;
+    draft["states"]=LLSD::emptyMap();
+    draft["sits"]=std::find(options.begin()+1,options.end(),"SO")!=options.end();
+    draft["cycle"]=false;
+    draft["random"]=false;
+    draft["seconds"]=30.;
+
+    LLInventoryModel::cat_array_t* states=nullptr;
+    LLInventoryModel::item_array_t* items=nullptr;
+    gInventory.getDirectDescendentsOf(source,states,items);
+    size_t missing=0, unsupported=0, requested=0;
+    bool waiting=false;
+    if (mImportTargetAt==0.) mImportTargetAt=now+12.;
+    if (states)
+        for (const auto& state : *states)
+        {
+            if (!state) continue;
+            const auto movement=AurexaAO::firestormState(state->getName());
+            LLInventoryModel::cat_array_t* layers=nullptr;
+            LLInventoryModel::item_array_t* animations=nullptr;
+            gInventory.getDirectDescendentsOf(state->getUUID(),layers,animations);
+            if (movement.empty())
+            {
+                if ((layers && !layers->empty()) || (animations && !animations->empty())) ++unsupported;
+                continue;
+            }
+            if (layers) unsupported+=layers->size();
+            if (movement=="Standing")
+            {
+                const auto parts=firestormFolderParts(state->getName());
+                for (auto option=parts.begin()+1;option!=parts.end();++option)
+                {
+                    if (*option=="CY") draft["cycle"]=true;
+                    else if (*option=="RN") draft["random"]=true;
+                    else if (option->starts_with("CT"))
+                    {
+                        F32 seconds=0.f;
+                        if (LLStringUtil::convertToF32(option->substr(2),seconds) && std::isfinite(seconds))
+                            draft["seconds"]=llclamp(seconds,5.f,300.f);
+                    }
+                }
+            }
+            if (!animations) continue;
+            std::vector<std::pair<S32,LLUUID>> sorted;
+            for (const auto& animation : *animations)
+            {
+                if (!animation || (animation->getActualType()!=LLAssetType::AT_LINK
+                    && animation->getActualType()!=LLAssetType::AT_ANIMATION)) continue;
+                if (const auto* item=resolve(animation->getUUID()))
+                {
+                    S32 order=std::numeric_limits<S32>::max();
+                    S32 position=0;
+                    if (LLStringUtil::convertToS32(animation->getActualDescription(),position) && position>=0) order=position;
+                    sorted.emplace_back(order,item->getUUID());
+                    continue;
+                }
+                const auto id=animation->getLinkedUUID();
+                const auto* target=gInventory.getItem(id);
+                if (id.notNull() && (!target || !target->isFinished()) && now<mImportTargetAt)
+                {
+                    if (target || AISAPI::isAvailable())
+                    {
+                        waiting=true;
+                        if (requested<8 && mImportRequests.insert(id).second)
+                        {
+                            if (target) LLInventoryModelBackgroundFetch::instance().scheduleItemFetch(id,true);
+                            else AISAPI::FetchItem(id,AISAPI::ITEM_TYPE::INVENTORY);
+                            ++requested;
+                        }
+                    }
+                }
+                ++missing;
+            }
+            std::stable_sort(sorted.begin(),sorted.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+            auto& out=draft["states"][movement];
+            if (!out.isArray()) out=LLSD::emptyArray();
+            std::unordered_set<LLUUID> seen;
+            for (const auto& id : llsd::inArray(out)) seen.insert(id.asUUID());
+            for (const auto& [position,id] : sorted)
+            {
+                if (!seen.insert(id).second) continue;
+                if (out.size()>=200) {++missing;continue;}
+                out.append(id);
+            }
+        }
+    if (waiting) return;
+    mImportMissing+=missing;
+    mImportUnsupported+=unsupported;
+    bool assigned=false;
+    for (const auto& row : llsd::inMap(draft["states"])) assigned=assigned || row.second.size()>0;
+    if (assigned) mImportDraft.append(draft);
+    advance();
+    mSaveStatus=llformat("Reading Firestorm sets · %u of %u",U32(mImportAt),U32(mImportFolders.size()));
+}
+
+void LLAurexaAO::finishImport(const std::string& error)
+{
+    mImportDeadline=0.;
+    size_t imported=0;
+    for (auto set : llsd::inArray(mImportDraft))
+    {
+        if (sets().size()>=32) break;
+        auto base=set["name"].asString();
+        set.erase("name");
+        LLStringUtil::trim(base);
+        if (base.empty()) base="Firestorm AO";
+        auto name=utf8str_truncate(base,48);
+        for (size_t attempt=1;sets().has(name);++attempt)
+        {
+            const auto suffix=attempt==1?std::string(" (Firestorm)"):" (Firestorm "+std::to_string(attempt)+")";
+            name=utf8str_truncate(base,48-S32(suffix.size()))+suffix;
+        }
+        mData["sets"][name]=set;
+        ++imported;
+    }
+    mImportDraft.clear();
+    mImportFetch={};
+    if (imported) save();
+    else ++mRevision;
+    const bool saved= !mSaveStatus.starts_with("Save failed");
+    mSaveStatus=imported?llformat("Imported %u Firestorm sets.",U32(imported)):
+        error.empty()?"No new Firestorm sets with supported animations to import.":error;
+    if (mImportMissing) mSaveStatus+=llformat(" %u animation entries unavailable.",U32(mImportMissing));
+    if (mImportUnsupported) mSaveStatus+=llformat(" %u unsupported states or layers skipped.",U32(mImportUnsupported));
+    if (imported && !error.empty()) mSaveStatus+=" "+error;
+    if (imported && !saved) mSaveStatus+=" Save failed. Imported sets are available this session.";
+}
+
 bool LLFloaterAurexaAO::postBuild()
 {
     auto refresh_after = [this](LLUICtrl*, const LLSD&) { refresh(); };
@@ -338,6 +627,9 @@ bool LLFloaterAurexaAO::postBuild()
         LLAurexaAO::instance().createSet(getChild<LLLineEditor>("set_name")->getText()); refresh();
     });
     getChild<LLButton>("open_inventory")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("inventory"); });
+    getChild<LLButton>("import_firestorm")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        LLAurexaAO::instance().importFirestorm(); refresh();
+    });
     getChild<LLButton>("remove")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         LLAurexaAO::instance().removeAnimation(selectedState(), getChild<LLScrollListCtrl>("animations")->getValue().asUUID()); refresh();
     });
@@ -372,6 +664,7 @@ void LLFloaterAurexaAO::draw()
         if (ao.revision() != mRevision) refresh();
         getChild<LLTextBox>("ao_status")->setText(std::string(ao.status()));
         getChild<LLTextBox>("save_status")->setText(std::string(ao.saveStatus()));
+        getChild<LLTextBox>("save_status")->setToolTip(ao.saveStatus());
     }
     LLFloater::draw();
 }
@@ -394,6 +687,7 @@ void LLFloaterAurexaAO::refresh()
     list->selectByID(selection);
     getChild<LLCheckBoxCtrl>("ao_enabled")->set(ao.enabled());
     getChild<LLCheckBoxCtrl>("ao_enabled")->setEnabled(ao.writable());
+    getChild<LLButton>("import_firestorm")->setEnabled(ao.writable() && !ao.importing());
     getChild<LLCheckBoxCtrl>("cycle_stands")->set(ao.currentSet()["cycle"].asBoolean());
     getChild<LLCheckBoxCtrl>("random_stands")->set(ao.currentSet()["random"].asBoolean());
     getChild<LLCheckBoxCtrl>("random_stands")->setEnabled(ao.writable());

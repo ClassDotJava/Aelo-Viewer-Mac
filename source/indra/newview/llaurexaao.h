@@ -7,6 +7,7 @@
 #include "llfloater.h"
 #include "llsd.h"
 #include "lluuid.h"
+#include "llaurexainventoryfetch.h"
 #include <map>
 #include <vector>
 class LLViewerInventoryItem;
@@ -22,6 +23,10 @@ public:
     bool writable() const { return mReady && mWritable; }
     bool hasAssignments() const;
     void setEnabled(bool enabled);
+    bool startTypingAnimation();
+    bool stopTypingAnimation();
+    void importFirestorm();
+    bool importing() const { return mImportDeadline>0.; }
     void selectSet(const std::string& name);
     void createSet(std::string name);
     void setOptions(bool cycle, F32 seconds, bool sits, bool random);
@@ -43,10 +48,20 @@ private:
     void load();
     void save();
     void stop();
+    void tickImport();
+    void finishImport(const std::string& error={});
     std::string stateForAvatar() const;
     std::vector<LLUUID> available(const std::string& state) const;
     LLSD mData;
     LLUUID mAccount, mRegion, mActiveAsset;
+    LLUUID mTypingAsset,mImportRoot,mImportDiscovery;
+    bool mTypingOwned=false;
+    AurexaInventory::SubtreeFetch mImportFetch;
+    LLSD mImportDraft;
+    std::vector<LLUUID> mImportFolders;
+    std::unordered_set<LLUUID> mImportRequests;
+    F64 mImportDeadline=0.,mImportDiscoveryAt=0.,mImportTargetAt=0.;
+    size_t mImportAt=0,mImportMissing=0,mImportUnsupported=0;
     std::string mPath, mState, mStatus = "Log in to configure your AO.", mSaveStatus;
     U32 mRecoveryAttempts = 0;
     bool mReady = false, mWritable = false, mOwned = false, mSeenActive = false, mShutdown = false;

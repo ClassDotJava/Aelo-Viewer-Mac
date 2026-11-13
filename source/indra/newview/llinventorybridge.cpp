@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarpwardrobe.h"
+#include "llaurexainventoryactivate.h"
 #include "llinventorybridge.h"
 
 // external projects
@@ -431,6 +432,16 @@ void LLInvFVBridge::showProperties()
     {
         show_item_profile(mUUID);
     }
+}
+
+bool LLInvFVBridge::activateItem(MASK mask, const std::vector<LLFolderViewModelItem*>& selection)
+{
+    if (getInventoryModel() != &gInventory || isMarketplaceListingsFolder()) return false;
+    uuid_vec_t ids;
+    for (const auto* view : selection)
+        if (const auto* item = dynamic_cast<const LLInvFVBridge*>(view); item && !item->isMarketplaceListingsFolder())
+            ids.push_back(item->getUUID());
+    return RPInventory::activateItem(mUUID, mask, ids);
 }
 
 void LLInvFVBridge::navigateToFolder(bool new_window, bool change_mode)
@@ -6518,6 +6529,188 @@ static bool open_landmark_callback(const LLSD& notification, const LLSD& respons
     return false;
 }
 static LLNotificationFunctorRegistration open_landmark_callback_reg("TeleportFromLandmark", open_landmark_callback);
+
+namespace
+{
+enum class InventoryActivation { Default, Wear, Add, Preview, Teleport, Ignore };
+
+const char* activationControl(LLAssetType::EType type)
+{
+    switch (type)
+    {
+        case LLAssetType::AT_CLOTHING: return "AurexaDoubleClickClothing";
+        case LLAssetType::AT_BODYPART: return "AurexaDoubleClickBodyPart";
+        case LLAssetType::AT_OBJECT: return "AurexaDoubleClickObject";
+        case LLAssetType::AT_CATEGORY: return "AurexaDoubleClickOutfit";
+        case LLAssetType::AT_ANIMATION: return "AurexaDoubleClickAnimation";
+        case LLAssetType::AT_GESTURE: return "AurexaDoubleClickGesture";
+        case LLAssetType::AT_LANDMARK: return "AurexaDoubleClickLandmark";
+        case LLAssetType::AT_NOTECARD: return "AurexaDoubleClickNotecard";
+        case LLAssetType::AT_TEXTURE: return "AurexaDoubleClickTexture";
+        case LLAssetType::AT_SOUND: return "AurexaDoubleClickSound";
+        case LLAssetType::AT_LSL_TEXT: return "AurexaDoubleClickScript";
+        default: return "AurexaDoubleClickOther";
+    }
+}
+
+bool wearableType(LLAssetType::EType type)
+{
+    return type == LLAssetType::AT_OBJECT || type == LLAssetType::AT_CLOTHING || type == LLAssetType::AT_BODYPART;
+}
+
+LLAssetType::EType activationType(const LLUUID& id)
+{
+    if (const auto* item = gInventory.getItem(id)) return item->getType();
+    if (const auto* folder = gInventory.getCategory(id); folder && folder->getPreferredType() == LLFolderType::FT_OUTFIT)
+        return LLAssetType::AT_CATEGORY;
+    return LLAssetType::AT_NONE;
+}
+
+InventoryActivation itemActivation(LLAssetType::EType type, MASK mask)
+{
+    using Action = InventoryActivation;
+    if (mask & MASK_ALT) return Action::Preview;
+    Action action = Action(llmin(gSavedSettings.getU32(activationControl(type)), U32(Action::Ignore)));
+    if (action == Action::Default)
+    {
+        if (type == LLAssetType::AT_CATEGORY || type == LLAssetType::AT_BODYPART) action = Action::Wear;
+        else if (wearableType(type)) action = gSavedSettings.getBOOL("AurexaDoubleClickAdd") ? Action::Add : Action::Wear;
+        else action = type == LLAssetType::AT_LANDMARK ? Action::Teleport : Action::Preview;
+    }
+    if (type == LLAssetType::AT_BODYPART && action == Action::Add) return Action::Wear;
+    if ((mask & MASK_SHIFT) && type != LLAssetType::AT_BODYPART)
+    {
+        if (action == Action::Wear) return Action::Add;
+        if (action == Action::Add) return Action::Wear;
+    }
+    return action;
+}
+
+bool blockedInventoryAction(const LLUUID& id)
+{
+    for (const auto folderType : {LLFolderType::FT_TRASH, LLFolderType::FT_MARKETPLACE_LISTINGS})
+    {
+        const auto folder = gInventory.findCategoryUUIDForType(folderType);
+        if (folder.notNull() && gInventory.isObjectDescendentOf(id, folder)) return true;
+    }
+    return false;
+}
+
+void previewInventoryItem(const LLUUID& id, LLAssetType::EType type)
+{
+    if (type == LLAssetType::AT_LANDMARK)
+        LLFloaterSidePanelContainer::showPanel("places", LLSD().with("type", "landmark").with("id", id));
+    else if (wearableType(type) || type == LLAssetType::AT_CATEGORY || type == LLAssetType::AT_LINK_FOLDER)
+        show_item_profile(id);
+    else
+        LLInvFVBridgeAction::doAction(type, id, &gInventory);
+}
+
+void confirmInventoryAction(const std::string& message, std::function<void()> action)
+{
+    const LLUUID account = gAgentID;
+    LLNotificationsUtil::add("AurexaInventoryActionConfirm", LLSD().with("MESSAGE", message), LLSD(),
+        [account, action = std::move(action)](const LLSD& notification, const LLSD& response)
+        {
+            if (account == gAgentID && LLNotificationsUtil::getSelectedOption(notification, response) == 0) action();
+        });
+}
+}
+
+bool RPInventory::activateItem(const LLUUID& clicked, MASK mask, const uuid_vec_t& selection)
+{
+    using Action = InventoryActivation;
+    static LLCachedControl<bool> enabled(gSavedSettings, "AurexaInventoryDoubleClickEnabled", true);
+    if (!enabled || clicked.isNull()) return false;
+    const auto type = activationType(clicked);
+    if (type == LLAssetType::AT_NONE || blockedInventoryAction(clicked)) return false;
+    const Action action = itemActivation(type, mask);
+    if (action == Action::Ignore) return true;
+    if (action == Action::Preview)
+    {
+        if (type == LLAssetType::AT_CATEGORY) return false;
+        const auto target = gInventory.getLinkedItemID(clicked);
+        if (!blockedInventoryAction(target)) previewInventoryItem(target, type);
+        return true;
+    }
+    if (action == Action::Teleport && type == LLAssetType::AT_LANDMARK)
+    {
+        if (const auto* item = gInventory.getItem(clicked); item && item->getAssetUUID().notNull())
+            confirmInventoryAction("Teleport to " + item->getName() + "?", [clicked]
+            {
+                if (const auto* item = gInventory.getItem(clicked); item && !blockedInventoryAction(clicked) &&
+                    item->getType() == LLAssetType::AT_LANDMARK && item->getAssetUUID().notNull())
+                    teleport_via_landmark(item->getAssetUUID());
+            });
+        return true;
+    }
+    if (action != Action::Wear && action != Action::Add) return false;
+    if (type == LLAssetType::AT_CATEGORY)
+    {
+        if (auto* folder = gInventory.getCategory(clicked))
+            LLAppearanceMgr::instance().wearInventoryCategoryOnAvatar(folder, action == Action::Add);
+        return true;
+    }
+    if (!wearableType(type)) return false;
+    uuid_vec_t ids;
+    bool containsNoCopy = false;
+    const auto add = [&](const LLUUID& id)
+    {
+        const auto resolved = gInventory.getLinkedItemID(id);
+        const auto* item = gInventory.getItem(resolved);
+        if (!item || !item->isFinished() || !wearableType(item->getType()) ||
+            itemActivation(item->getType(), mask) != action || blockedInventoryAction(id) ||
+            blockedInventoryAction(resolved) || std::find(ids.begin(), ids.end(), resolved) != ids.end()) return;
+        ids.push_back(resolved);
+        if (!item->getPermissions().allowCopyBy(gAgentID)) containsNoCopy = true;
+    };
+    add(clicked);
+    if (std::find(selection.begin(), selection.end(), clicked) != selection.end())
+        for (const auto& id : selection)
+            if (id != clicked) add(id);
+    if (ids.empty()) return true;
+    if (!AurexaRPWardrobe::allow(ids)) return true;
+    static LLUUID warnedAccount;
+    const bool warnNoCopy = containsNoCopy && warnedAccount != gAgentID &&
+        gSavedSettings.getBOOL("AurexaDoubleClickWarnNoCopy");
+    const U32 threshold = llclamp(gSavedSettings.getU32("AurexaDoubleClickConfirmCount"), 1u, 100u);
+    const auto wear = [ids, action, warnNoCopy]
+    {
+        uuid_vec_t valid;
+        for (const auto& id : ids)
+            if (const auto* item = gInventory.getItem(id); item && item->isFinished() &&
+                wearableType(item->getType()) && !blockedInventoryAction(id)) valid.push_back(id);
+        if (valid.empty()) return;
+        if (warnNoCopy) warnedAccount = gAgentID;
+        LLAppearanceMgr::instance().wearItemsOnAvatar(valid, true, action == Action::Wear);
+    };
+    if (warnNoCopy || ids.size() > threshold)
+    {
+        auto message = llformat("%s %d selected inventory item%s?", action == Action::Wear ? "Wear" : "Add",
+            int(ids.size()), ids.size() == 1 ? "" : "s");
+        if (warnNoCopy) message += "\nYour selection includes a no-copy item.";
+        confirmInventoryAction(message, wear);
+    }
+    else wear();
+    return true;
+}
+
+std::string RPInventory::activationHint(const LLUUID& id)
+{
+    if (!gSavedSettings.getBOOL("AurexaInventoryDoubleClickEnabled")) return {};
+    const auto type = activationType(id);
+    if (type == LLAssetType::AT_NONE) return {};
+    switch (itemActivation(type, MASK_NONE))
+    {
+        case InventoryActivation::Wear: return type == LLAssetType::AT_BODYPART ? "Double-click: Wear" :
+            "Double-click: Wear · Shift: Add";
+        case InventoryActivation::Add: return "Double-click: Add · Shift: Wear";
+        case InventoryActivation::Preview: return "Double-click: Open or preview";
+        case InventoryActivation::Teleport: return "Double-click: Confirm teleport";
+        case InventoryActivation::Ignore: return "Double-click: Do nothing";
+        default: return {};
+    }
+}
 
 
 void LLLandmarkBridge::openItem()

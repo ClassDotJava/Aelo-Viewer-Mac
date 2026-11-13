@@ -1,6 +1,7 @@
-/** Static macOS-inspired glass controls. SPDX-License-Identifier: LGPL-2.1-only */
+/** macOS-inspired glass controls. SPDX-License-Identifier: LGPL-2.1-only */
 #pragma once
 #include "llrender2dutils.h"
+#include "llaeloappearance.h"
 #include <cmath>
 #include <string>
 namespace AurexaMacOS {
@@ -21,22 +22,41 @@ inline void rounded(const LLRect& b,F32 radius,const LLColor4& color,bool fill) 
   else gl_line_2d(ll_round(px[i]),ll_round(py[i]),ll_round(px[k]),ll_round(py[k]),color);
  }
 }
-inline void pane(const LLRect& box,F32 alpha,bool card=false) {
- LLRect b=box;b.stretch(-2);
- if(!card){LLRect shadow=b;shadow.mTop-=3;shadow.mBottom-=3;rounded(shadow,14.f,LLColor4(.04f,.12f,.20f,alpha*.14f),true);}
- rounded(b,card?10.f:14.f,LLColor4(.86f,.95f,.98f,alpha*(card?.74f:.88f)),true);
- rounded(b,card?10.f:14.f,LLColor4(1.f,1.f,1.f,alpha*.66f),false);
- LLRect inset=b;inset.stretch(-1);
- rounded(inset,card?9.f:13.f,LLColor4(.45f,.65f,.76f,alpha*.19f),false);
+inline void pane(const LLRect& box, F32 alpha, bool card = false, bool dock = false)
+{
+    using namespace AeloAppearance;
+    if (box.getWidth() < 5 || box.getHeight() < 5) return;
+    const F32 radius = dock ? 22.f : card ? 14.f : 18.f;
+    const LLColor4 rim(.98f,.99f,1.f), shade(.62f,.71f,.83f);
+    LLRect shadow(box);
+    shadow.translate(0, -3);
+    shape(shadow, radius, LLColor4(.05f,.09f,.18f,alpha * .20f));
+    LLRect inner(box);
+    inner.stretch(-1);
+    shape(box, radius, rim % (.88f * alpha), shade % (.65f * alpha));
+    const bool blur = !tokens.reduceTransparency && sampleScene &&
+        sampleScene(inner, radius - 1.f, dock ? 25.f : 28.f, 1.18f, .004f, alpha);
+    static LLUICachedControl<F32> opacitySetting("AurexaGlassOpacity", .86f);
+    const F32 opacity = blur ? llclamp(F32(opacitySetting) - (dock ? .31f : .08f), .39f, .92f) : 1.f;
+    shape(inner, radius - 1.f, LLColor4(.97f,.985f,1.f,alpha * opacity),
+        LLColor4(dock ? .81f : .89f,dock ? .87f : .93f,.975f,alpha * opacity));
+    if (box.getWidth() > 70 && box.getHeight() > 35)
+        gl_rect_2d(box.mLeft + 18, box.mTop - 3, box.mRight - 18, box.mTop - 4, rim % (.78f * alpha));
 }
-inline void button(const LLRect& box,F32 alpha,bool selected,bool pressed,F32 hover,bool dock=false) {
- LLRect b=box;b.stretch(-2);const F32 radius=dock?12.f:8.f;
- LLRect shadow=b;shadow.mTop-=2;shadow.mBottom-=2;
- rounded(shadow,radius,LLColor4(.04f,.13f,.22f,alpha*.12f),true);
- const F32 h=llclamp(hover,0.f,1.f);
- const LLColor4 fill=selected?LLColor4(.58f,.79f,.98f,.94f):pressed?LLColor4(.68f,.83f,.91f,.95f):LLColor4(.92f,.98f,1.f,.70f+.20f*h);
- rounded(b,radius,fill%alpha,true);
- rounded(b,radius,selected?LLColor4(.12f,.42f,.83f,alpha*.85f):LLColor4(1.f,1.f,1.f,alpha*(.55f+.30f*h)),false);
+inline void button(const LLRect& box, F32 alpha, bool selected, bool pressed, F32 hover, bool dock = false)
+{
+    using namespace AeloAppearance;
+    const Shape style = tokens.shape == Shape::Theme ? Shape::Squircle : tokens.shape;
+    const F32 radius = tokens.shape == Shape::Theme ? (dock ? 11.f : 8.f) : controlRadius(box);
+    const F32 glow = llclamp(hover, 0.f, 1.f);
+    LLRect inner(box);
+    inner.stretch(-1);
+    const auto accent = LLColor4(.22f,.49f,.88f);
+    const auto fill = selected ? LLColor4(.73f,.85f,1.f) : LLColor4(.91f,.95f,.99f);
+    const auto highlight = AurexaProfileDraw::mix(fill, LLColor4::white, .55f + .33f * glow);
+    const auto edge = AurexaProfileDraw::mix(LLColor4(.69f,.77f,.87f), accent, selected || pressed ? .72f : .28f * glow);
+    plate(box, radius, LLColor4::white % alpha, edge % alpha, style);
+    plate(inner, radius - 1.f, (pressed ? fill : highlight) % alpha, fill % alpha, style);
 }
 inline void component(const std::string& part,const LLRect& box,F32 alpha) {
  if(part=="Frame") {LLRect b=box;b.stretch(-2);rounded(b,14.f,LLColor4(1.f,1.f,1.f,alpha*.65f),false);}

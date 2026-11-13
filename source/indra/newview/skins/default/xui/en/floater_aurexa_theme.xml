@@ -1,5 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
-<floater name="aurexa_theme" title="Aelo Studio" width="1000" height="710" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+<floater name="aurexa_theme" title="Aelo Studio" width="1000" height="734" min_width="500" min_height="360" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <scroll_container name="appearance_scroll" left="0" top="24" width="1000" height="710" follows="all" opaque="false" layout="topleft">
+    <panel name="appearance_content" left="0" top="0" width="980" height="710" background_visible="false" layout="topleft">
   <text name="heading" left="564" top="44" width="310" height="28" font="SansSerifLarge" text_color="AurexaText" layout="topleft" follows="left|top" font_shadow="none">Make it yours.</text>
   <text name="help" left="564" top="81" width="390" height="36" word_wrap="true" text_color="AurexaMuted" layout="topleft" follows="left|top" font_shadow="none">Choose a theme card, then adjust its color and controls here.</text>
   <text name="palette_label" left="564" top="232" width="240" height="18" text_color="AurexaText" layout="topleft" follows="left|top" font_shadow="none">COLOR PALETTE</text>
@@ -7,13 +9,28 @@
   <color_swatch name="accent" label="Custom" left="850" top="232" width="105" height="58" can_apply_immediately="false" layout="topleft" follows="left|top">
     <color_swatch.caption_text text_color="AurexaText" />
   </color_swatch>
-  <button name="preview_normal" label="Standard" left="564" top="309" width="185" height="32" layout="topleft" tool_tip="Preview of a standard control" follows="left|top" label_shadow="false" draw_focus_border="true" />
-  <button name="preview_selected" label="Selected" left="760" top="309" width="195" height="32" layout="topleft" tool_tip="Preview of your selected color" follows="left|top" label_shadow="false" draw_focus_border="true" />
-  <check_box name="reduce_motion" label="Reduce interface motion" control_name="AurexaReducedMotion" left="564" top="357" width="330" height="24" layout="topleft" follows="left|top">
+  <text name="button_family_label" left="564" top="125" width="391" height="18" text_color="AurexaText" follows="left|top">BUTTON STYLE</text>
+  <combo_box name="button_family" left="564" top="147" width="391" height="30" follows="left|top" tool_tip="Keep this theme's style or mix another family with its colors">
+    <item label="Theme default" value="0" />
+    <item label="Arcane" value="1" />
+    <item label="Holo" value="2" />
+    <item label="Soft Orb" value="3" />
+    <item label="Carbon" value="4" />
+    <item label="Paper / Ink" value="5" />
+  </combo_box>
+  <button name="preview_normal" label="Standard" left="564" top="309" width="124" height="32" layout="topleft" tool_tip="Hover or press to preview the button states" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="preview_selected" label="Selected" left="697" top="309" width="124" height="32" layout="topleft" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="preview_disabled" label="Disabled" left="831" top="309" width="124" height="32" layout="topleft" follows="left|top" label_shadow="false" enabled="false" />
+  <check_box name="reduce_motion" label="Reduce interface motion" control_name="AurexaReducedMotion" left="564" top="357" width="200" height="24" layout="topleft" follows="left|top">
     <check_box.label_text text_color="AurexaText" />
   </check_box>
+  <check_box name="appearance_left_controls" label="Window controls on left" control_name="AeloAppearanceControlsLeft" left="773" top="357" width="183" height="24" layout="topleft" follows="left|top" />
   <button name="reset" label="Reset colors" left="564" top="628" width="185" height="32" layout="topleft" follows="left|top" label_shadow="false" draw_focus_border="true" />
   <button name="done" label="Done" left="760" top="628" width="195" height="32" layout="topleft" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <text name="cursor_style_label" left="564" top="664" width="184" height="16" layout="topleft" text_color="AurexaText">Cursor style</text>
+  <text name="appearance_shape_label" left="760" top="664" width="195" height="16" layout="topleft" text_color="AurexaText">Button shape</text>
+  <combo_box name="cursor_style" left="564" top="682" width="184" height="26" layout="topleft" follows="left|top" tool_tip="Choose the pointer and hand style or follow your theme." />
+  <combo_box name="appearance_shape" left="760" top="682" width="195" height="26" layout="topleft" follows="left|top" tool_tip="Choose how rounded buttons are across themes." />
   <text name="chat_label" left="564" top="438" width="390" height="18" text_color="AurexaText" layout="topleft" follows="left|top" font_shadow="none">NEARBY CHAT</text>
   <combo_box name="nearby_chat_mode" left="564" top="464" width="391" height="30" layout="topleft" tool_tip="How to notify you when nearby chat is not visible" follows="left|top" />
   <check_box name="avatar_bubbles" label="Chat bubbles above avatar heads" control_name="UseChatBubbles" left="564" top="507" width="391" height="24" layout="topleft" tool_tip="Show nearby speech above avatars; works together with side popups" follows="left|top">
@@ -24,74 +41,92 @@
   <button name="dock_settings" label="Dock &amp; layout" left="564" top="391" width="122" height="28" layout="topleft" tool_tip="Icon size, hover magnification and automatic hiding for the bottom and side toolbars" follows="left|top" label_shadow="false" draw_focus_border="true" />
   <button name="sound_settings" label="Click sounds" left="694" top="391" width="122" height="28" layout="topleft" follows="left|top" label_shadow="false" draw_focus_border="true" />
   <button name="overhead_settings" label="Name tags &amp; speech" left="564" top="581" width="391" height="30" layout="topleft" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_color="AurexaControl" label_color="AurexaText" label_color_selected="AurexaSelectedInk" selected_image_color="AurexaSelected" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" follows="left|top" />
-  <icon name="theme_emblem" left="906" top="30" width="48" height="48" image_name="AurexaKittyEmblem" visible="false" mouse_opaque="false" follows="left|top" />
+  <icon name="theme_emblem" left="906" top="30" width="48" height="48" image_name="AurexaTransparent" visible="false" mouse_opaque="false" follows="left|top" />
   <button name="beginner_guide" label="Setup and tour" left="824" top="391" width="131" height="28" layout="topleft" tool_tip="Replay or resume your setup checklist after login" follows="left|top" label_shadow="false" draw_focus_border="true" />
   <text name="gallery_heading" left="24" top="44" width="510" height="30" font="SansSerifHuge" text_color="AurexaText">Pick your atmosphere.</text>
   <text name="gallery_hint" left="24" top="82" width="510" height="30" word_wrap="true" text_color="AurexaMuted" visible="false">Miniature UI examples. Click a card to apply; your custom accent can change its colors.</text>
   <text name="selected_theme" left="24" top="674" width="510" height="22" font="SansSerifBold" text_color="AurexaText">Selected theme</text>
-  <panel name="standard_gallery" left="0" top="0" width="552" height="710" background_visible="false" layout="topleft">
-    <button name="theme_dashboard" label="" left="24" top="122" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Dark Matte throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_dashboard" image_name="AurexaThemeCard_dashboard" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_dashboard" left="24" top="198" width="160" height="24" halign="center" text_color="AurexaText">Dark Matte</text>
-    <button name="theme_white_matte" label="" left="198" top="122" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply White Matte throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_white_matte" image_name="AurexaThemeCard_white_matte" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_white_matte" left="198" top="198" width="160" height="24" halign="center" text_color="AurexaText">White Matte</text>
-    <button name="theme_modern" label="" left="372" top="122" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Modern throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_modern" image_name="AurexaThemeCard_modern" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_modern" left="372" top="198" width="160" height="24" halign="center" text_color="AurexaText">Modern</text>
-    <button name="theme_glass" label="" left="24" top="228" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Glass throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_glass" image_name="AurexaThemeCard_glass" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_glass" left="24" top="304" width="160" height="24" halign="center" text_color="AurexaText">Glass</text>
-    <button name="theme_kitty" label="" left="198" top="228" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Hello Kitty throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_kitty" image_name="AurexaThemeCard_kitty" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_kitty" left="198" top="304" width="160" height="24" halign="center" text_color="AurexaText">Hello Kitty</text>
-    <button name="theme_kuromi" label="" left="372" top="228" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Kuromi throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_kuromi" image_name="AurexaThemeCard_kuromi" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_kuromi" left="372" top="304" width="160" height="24" halign="center" text_color="AurexaText">Kuromi</text>
-    <button name="theme_y2k" label="" left="24" top="334" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Y2K throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_y2k" image_name="AurexaThemeCard_y2k" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_y2k" left="24" top="410" width="160" height="24" halign="center" text_color="AurexaText">Y2K</text>
-    <button name="theme_chrome_hearts" label="" left="198" top="334" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Chrome Hearts throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_chrome_hearts" image_name="AurexaThemeCard_chrome_hearts" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_chrome_hearts" left="198" top="410" width="160" height="24" halign="center" text_color="AurexaText">Chrome Hearts</text>
-    <button name="theme_sims" label="" left="372" top="334" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Life throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_sims" image_name="AurexaThemeCard_sims" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_sims" left="372" top="410" width="160" height="24" halign="center" text_color="AurexaText">Life</text>
-    <button name="theme_macos" label="" left="24" top="440" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Desktop throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_macos" image_name="AurexaThemeCard_macos" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_macos" left="24" top="516" width="160" height="24" halign="center" text_color="AurexaText">Desktop</text>
-    <button name="theme_lofi" label="" left="198" top="440" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Lo-fi Cafe throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_lofi" image_name="AurexaThemeCard_lofi" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_lofi" left="198" top="516" width="160" height="24" halign="center" text_color="AurexaText">Lo-fi Cafe</text>
-    <button name="theme_windows11" label="" left="372" top="440" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_color="White" selected_image_color="White" scale_image="true" draw_focus_border="true" tool_tip="Apply Windows 11 inspired surfaces, blue accents and centered dock" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
-      <icon name="preview_windows11" image_name="AurexaThemeCard_windows11" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
-    </button>
-    <text name="label_windows11" left="372" top="516" width="160" height="24" halign="center" text_color="AurexaText">Windows 11 inspired</text>
-    <button name="theme_pupcore" label="" draw_focus_border="true" tool_tip="Apply Pink Pupcore" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0" left="24" top="546" width="160" height="74">
-      <icon name="preview_pupcore" image_name="AurexaThemeCard_pupcore" mouse_opaque="false" color="White" layout="topleft" left="4" top="4" width="152" height="66" />
-    </button>
-    <text name="label_pupcore" text_color="AurexaText" halign="center" left="24" top="622" width="160" height="24">Pink Pupcore</text>
-    <button name="theme_cutecore" label="" draw_focus_border="true" tool_tip="Apply Cutecore" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0" left="198" top="546" width="160" height="74">
-      <icon name="preview_cutecore" image_name="AurexaThemeCard_cutecore" mouse_opaque="false" color="White" layout="topleft" left="4" top="4" width="152" height="66" />
-    </button>
-    <text name="label_cutecore" text_color="AurexaText" halign="center" left="198" top="622" width="160" height="24">Cutecore</text>
+  <panel name="standard_gallery" left="0" top="116" width="552" height="550" background_visible="false" layout="topleft">
+    <scroll_container name="standard_gallery_scroll" left="0" top="0" width="552" height="550" layout="topleft" follows="all" opaque="false">
+      <panel name="standard_theme_cards" left="0" top="0" width="536" height="634" layout="topleft" background_visible="false">
+        <button name="theme_dashboard" label="" left="24" top="6" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Dark Matte throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_dashboard" image_name="AurexaThemeCard_dashboard" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_dashboard" left="24" top="82" width="160" height="24" halign="center" text_color="AurexaText">Dark Matte</text>
+        <button name="theme_white_matte" label="" left="198" top="6" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply White Matte throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_white_matte" image_name="AurexaThemeCard_white_matte" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_white_matte" left="198" top="82" width="160" height="24" halign="center" text_color="AurexaText">White Matte</text>
+        <button name="theme_modern" label="" left="372" top="6" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Modern throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_modern" image_name="AurexaThemeCard_modern" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_modern" left="372" top="82" width="160" height="24" halign="center" text_color="AurexaText">Modern</text>
+        <button name="theme_glass" label="" left="24" top="135" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Glass throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_glass" image_name="AurexaThemeCard_glass" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_glass" left="24" top="211" width="160" height="24" halign="center" text_color="AurexaText">Glass</text>
+        <button name="theme_y2k" label="" left="198" top="135" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Y2K throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_y2k" image_name="AurexaThemeCard_y2k" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_y2k" left="198" top="211" width="160" height="24" halign="center" text_color="AurexaText">Y2K</text>
+        <button name="theme_sims" label="" left="372" top="135" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Life throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_sims" image_name="AurexaThemeCard_sims" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_sims" left="372" top="211" width="160" height="24" halign="center" text_color="AurexaText">Life</text>
+        <button name="theme_macos" label="" left="24" top="264" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Desktop throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_macos" image_name="AurexaThemeCard_macos" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_macos" left="24" top="340" width="160" height="24" halign="center" text_color="AurexaText">macOS Glass</text>
+        <button name="theme_lofi" label="" left="198" top="264" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Lo-fi Cafe throughout the viewer" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_lofi" image_name="AurexaThemeCard_lofi" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_lofi" left="198" top="340" width="160" height="24" halign="center" text_color="AurexaText">Lo-fi Cafe</text>
+        <button name="theme_windows11" label="" left="372" top="264" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_color="White" selected_image_color="White" scale_image="true" draw_focus_border="true" tool_tip="Apply Windows 11 inspired surfaces, blue accents and centered dock" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_windows11" image_name="AurexaThemeCard_windows11" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_windows11" left="372" top="340" width="160" height="24" halign="center" text_color="AurexaText">Windows 11 inspired</text>
+        <button name="theme_pupcore" label="" draw_focus_border="true" tool_tip="Apply Pink Pupcore" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0" left="111" top="393" width="160" height="74">
+          <icon name="preview_pupcore" image_name="AurexaThemeCard_pupcore" mouse_opaque="false" color="White" layout="topleft" left="4" top="4" width="152" height="66" />
+        </button>
+        <text name="label_pupcore" text_color="AurexaText" halign="center" left="111" top="469" width="160" height="24">Pink Pupcore</text>
+        <button name="theme_cutecore" label="" draw_focus_border="true" tool_tip="Apply Cutecore" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0" left="285" top="393" width="160" height="74">
+          <icon name="preview_cutecore" image_name="AurexaThemeCard_cutecore" mouse_opaque="false" color="White" layout="topleft" left="4" top="4" width="152" height="66" />
+        </button>
+        <text name="label_cutecore" text_color="AurexaText" halign="center" left="285" top="469" width="160" height="24">Cutecore</text>
+        <button name="theme_night_drive" label="" left="111" top="522" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Night Drive" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_night_drive" image_name="AurexaThemeCard_night_drive" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_night_drive" left="111" top="598" width="160" height="24" halign="center" text_color="AurexaText">Night Drive</text>
+        <button name="theme_porcelain" label="" left="285" top="522" width="160" height="74" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" scale_image="true" tool_tip="Apply Porcelain" draw_focus_border="true" image_color="White" selected_image_color="White" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" hover_glow_amount="0">
+          <icon name="preview_porcelain" image_name="AurexaThemeCard_porcelain" left="4" top="4" width="152" height="66" layout="topleft" follows="all" mouse_opaque="false" color="White" />
+        </button>
+        <text name="label_porcelain" left="285" top="598" width="160" height="24" halign="center" text_color="AurexaText">Porcelain</text>
+      </panel>
+    </scroll_container>
   </panel>
-  <button name="gallery_standard" label="Included themes" left="24" top="82" width="166" height="28" layout="topleft" is_toggle="true" />
-  <button name="gallery_premium" label="Purchased themes" left="198" top="82" width="166" height="28" layout="topleft" is_toggle="true" />
+  <button name="gallery_standard" label="Included themes" left="24" top="82" width="128" height="28" layout="topleft" is_toggle="true" />
+  <button name="gallery_premium" label="Purchased themes" left="160" top="82" width="142" height="28" layout="topleft" is_toggle="true" />
+  <button name="gallery_packs" label="Download themes" left="310" top="82" width="124" height="28" layout="topleft" is_toggle="true" />
+  <button name="workspace_wallpaper" label="Wallpaper…" left="442" top="82" width="100" height="28" layout="topleft" />
+  <panel name="hud_pack_gallery" left="0" top="116" width="552" height="550" background_visible="false" layout="topleft" visible="false">
+    <text name="hud_pack_label" left="24" top="10" width="330" height="24" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Download themes</text>
+    <button name="hud_pack_refresh" label="Refresh" left="424" top="7" width="102" height="28" layout="topleft" />
+    <text name="hud_pack_active" left="24" top="46" width="368" height="24" word_wrap="true" layout="topleft" text_color="AurexaMuted">Following your current theme</text>
+    <button name="hud_pack_remove" label="Remove pack" left="404" top="41" width="122" height="28" layout="topleft" enabled="false" tool_tip="Turn off the applied pack and return to your current theme." />
+    <text name="hud_pack_status" left="24" top="78" width="340" height="40" word_wrap="true" layout="topleft" text_color="AurexaMuted" />
+    <button name="hud_pack_connect" label="Connect shop account" left="369" top="75" width="157" height="28" layout="topleft" />
+    <scroll_container name="hud_pack_browse_scroll" left="0" top="120" width="552" height="316" layout="topleft" follows="all" opaque="false">
+      <panel name="hud_pack_browse_cards" left="0" top="0" width="536" height="120" layout="topleft" background_visible="false" />
+    </scroll_container>
+    <text name="hud_pack_local_label" left="24" top="446" width="450" height="22" layout="topleft" text_color="AurexaText">Local packs and default HUD</text>
+    <combo_box name="hud_pack" left="24" top="468" width="280" height="30" layout="topleft" tool_tip="Choose a local HUD pack or follow your current theme." />
+    <button name="hud_pack_copy_folder" label="Copy folder path" left="314" top="468" width="148" height="30" layout="topleft" tool_tip="Paste this path into your file manager to open the HUD packs folder." />
+    <check_box name="hud_pack_motion" label="Animate premium HUD effects" control_name="AurexaPremiumMotion" left="24" top="505" width="420" height="22" layout="topleft" tool_tip="Show ambient lights on premium HUD packs. Reduce interface motion takes priority." />
+    <check_box name="hud_pack_motion_override" label="Animate docks even when system effects are off" control_name="AeloDockMotionOverride" left="24" top="527" width="496" height="22" layout="topleft" tool_tip="Enable dock and HUD motion in Aelo without changing your system settings. Reduce interface motion still takes priority." />
+  </panel>
   <panel name="premium_gallery" left="0" top="116" width="552" height="550" background_visible="false" layout="topleft" visible="false">
     <scroll_container name="premium_gallery_scroll" left="0" top="0" width="552" height="550" layout="topleft" follows="all" opaque="false">
-      <panel name="premium_content" left="0" top="0" width="536" height="650" layout="topleft" background_visible="false">
+      <panel name="premium_content" left="0" top="0" width="536" height="822" layout="topleft" background_visible="false">
         <button name="premium_crimson_court" label="" left="24" top="8" width="244" height="54" layout="topleft" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" tool_tip="Apply Crimson Court after purchase">
           <icon name="premium_preview_crimson_court" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_crimson_court" mouse_opaque="false" layout="topleft" />
         </button>
@@ -124,8 +159,11 @@
           <icon name="premium_preview_mecha_pulse" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_mecha_pulse" mouse_opaque="false" layout="topleft" />
         </button>
         <text name="owned_mecha_pulse" left="282" top="322" width="244" height="20" halign="center" text_color="AurexaText" layout="topleft">Available in shop</text>
-        <text name="premium_status" left="24" top="540" width="500" height="42" word_wrap="true" text_color="AurexaText" layout="topleft">Connecting your purchases...</text>
-        <button name="premium_shop" label="Open Decoration Shop" left="24" top="590" width="244" height="30" layout="topleft" />
+        <text name="premium_status" left="24" top="690" width="500" height="36" word_wrap="true" text_color="AurexaText" layout="topleft">Connecting your purchases...</text>
+        <button name="premium_shop" label="Open Decoration Shop" left="24" top="730" width="244" height="28" layout="topleft" />
+        <text name="hud_pack_purchased_title" left="24" top="9" width="355" height="24" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Downloaded and owned HUD themes</text>
+        <button name="hud_pack_remove_purchased" label="Remove pack" left="404" top="4" width="122" height="28" layout="topleft" enabled="false" />
+        <panel name="hud_pack_purchased_cards" left="0" top="39" width="536" height="1" layout="topleft" background_visible="false" />
         <button name="premium_cozy_breeze" label="" left="24" top="352" width="244" height="54" layout="topleft" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" tool_tip="Apply Cozy Breeze after purchase">
           <icon name="premium_preview_cozy_breeze" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_cozy_breeze" mouse_opaque="false" layout="topleft" />
         </button>
@@ -138,7 +176,25 @@
           <icon name="premium_preview_moonveil" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_moonveil" mouse_opaque="false" layout="topleft" />
         </button>
         <text name="owned_moonveil" left="24" top="494" width="244" height="20" halign="center" text_color="AurexaText" layout="topleft">Available in shop</text>
+        <button name="premium_contact_sheet" label="" left="282" top="438" width="244" height="54" layout="topleft" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" tool_tip="Apply Contact Sheet after purchase">
+          <icon name="premium_preview_contact_sheet" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_contact_sheet" mouse_opaque="false" layout="topleft" />
+        </button>
+        <button name="premium_glasshouse" label="" left="24" top="524" width="244" height="54" layout="topleft" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" tool_tip="Apply Glasshouse after purchase">
+          <icon name="premium_preview_glasshouse" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_glasshouse" mouse_opaque="false" layout="topleft" />
+        </button>
+        <text name="owned_glasshouse" left="24" top="580" width="244" height="20" halign="center" text_color="AurexaText" layout="topleft">Available in shop</text>
+        <text name="owned_contact_sheet" left="282" top="494" width="244" height="20" halign="center" text_color="AurexaText" layout="topleft">Available in shop</text>
+        <button name="premium_deep_current" label="" left="282" top="524" width="244" height="54" layout="topleft" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" tool_tip="Apply Deep Current after purchase">
+          <icon name="premium_preview_deep_current" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_deep_current" mouse_opaque="false" layout="topleft" />
+        </button>
+        <text name="owned_deep_current" left="282" top="580" width="244" height="20" halign="center" text_color="AurexaText" layout="topleft">Available in shop</text>
+        <button name="premium_velvet_hour" label="" left="153" top="610" width="244" height="54" layout="topleft" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" tool_tip="Apply Velvet Hour after purchase">
+          <icon name="premium_preview_velvet_hour" left="0" top="0" width="244" height="54" image_name="AurexaStudio70_velvet_hour" mouse_opaque="false" layout="topleft" />
+        </button>
+        <text name="owned_velvet_hour" left="153" top="666" width="244" height="20" halign="center" text_color="AurexaText" layout="topleft">Available in shop</text>
       </panel>
     </scroll_container>
   </panel>
+    </panel>
+  </scroll_container>
 </floater>

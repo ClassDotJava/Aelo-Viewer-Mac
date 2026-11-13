@@ -33,6 +33,8 @@
 #include "llfloater.h"
 
 #include "llfocusmgr.h"
+#include "llframetimer.h"
+#include "lleventtimer.h"
 
 #include "lluictrlfactory.h"
 #include "llbutton.h"
@@ -45,6 +47,7 @@
 #include "llresizebar.h"
 #include "llresizehandle.h"
 #include "llkeyboard.h"
+#include "lllineeditor.h"
 #include "llmenugl.h"   // MENU_BAR_HEIGHT
 #include "llmodaldialog.h"
 #include "lltextbox.h"
@@ -60,6 +63,9 @@
 #include "llmultifloater.h"
 #include "llsdutil.h"
 #include "lluiusage.h"
+#if LL_WINDOWS
+#include "llwin32headers.h"
+#endif
 
 
 // use this to control "jumping" behavior when Ctrl-Tabbing
@@ -522,6 +528,7 @@ void LLFloater::destroy()
 // virtual
 LLFloater::~LLFloater()
 {
+    delete mAurexaViewMenu.get();
     if (!isDead())
     {
         // If it's dead, instance is supposed to be already removed, and
@@ -555,6 +562,19 @@ LLFloater::~LLFloater()
 
 void LLFloater::storeRectControl()
 {
+    if (mRestoringAurexaView) return;
+    if (!mAurexaViewKey.empty() && supportsAurexaView())
+    {
+        if (isMinimized()) return;
+        auto* group = getControlGroup();
+        LLSD views = group->getLLSD("AurexaWindowViews");
+        auto& view = views[mAurexaViewKey];
+        view["rect"] = getRect().getValue();
+        view["scale"] = mAurexaViewPercent;
+        view["effective"] = mAurexaEffectiveScale;
+        group->setLLSD("AurexaWindowViews", views);
+        return;
+    }
     if (!mRectControl.empty())
     {
         getControlGroup()->setRect( mRectControl, getRect() );
@@ -610,6 +630,13 @@ LLControlGroup* LLFloater::getControlGroup()
 
 void LLFloater::setVisible( bool visible )
 {
+    if (!visible)
+    {
+        mOpenMotionStart = -1.;
+        mOpenMotionAnchor = {};
+        mAeloCloseStart = -1.;
+        mAeloAttachedSheet = false;
+    }
     LLPanel::setVisible(visible); // calls onVisibilityChange()
     if( visible && mFirstLook )
     {
@@ -665,6 +692,14 @@ void LLFloater::onVisibilityChange ( bool new_visibility )
 
 void LLFloater::openFloater(const LLSD& key)
 {
+    LLHandle<LLFloater> owner;
+    if (AeloAppearance::enabled() && gFloaterView && dynamic_cast<LLModalDialog*>(this))
+    {
+        if (auto* focus = dynamic_cast<LLView*>(gFocusMgr.getKeyboardFocus()))
+            if (auto* window = gFloaterView->getParentFloater(focus);
+                window && window != this && !window->isMinimized() && !dynamic_cast<LLModalDialog*>(window))
+                owner = window->getHandle();
+    }
     LL_INFOS() << "Opening floater " << getName() << " full path: " << getPathname() << LL_ENDL;
 
     LLViewerEventRecorder::instance().logVisibilityChange( getPathname(), getName(), true,"floater"); // Last param is event subtype or empty string
@@ -709,6 +744,14 @@ void LLFloater::openFloater(const LLSD& key)
 
     mOpenSignal(this, key);
     onOpen(key);
+    if (const auto* window = owner.get(); window && getParent() == window->getParent())
+    {
+        const auto& parent = window->getRect();
+        setOrigin(parent.getCenterX() - getRect().getWidth() / 2, parent.mTop - 26 - getRect().getHeight());
+        gFloaterView->adjustToFitScreen(this, false);
+        mAeloAttachedSheet = true;
+        mOpenMotionStart = 0.;
+    }
     enableAurexaResize();
 
     dirtyRect();
@@ -840,10 +883,16 @@ void LLFloater::enableAurexaResize()
 {
     // Existing adaptive layouts keep native limits. Hosted tabs use their host.
     if (mResizable || getHost() || mAutoClose || isMinimized() || isDocked() || mTitle.empty()) return;
-    const S32 width=getRect().getWidth(), height=getRect().getHeight();
-    if(width<=0 || height<=0) return;
-    // Fixed layouts cannot shrink through authored controls.
-    setResizeLimits(llmax(mMinWidth,width),llmax(mMinHeight,height));
+    const S32 width = getRect().getWidth(), height = getRect().getHeight();
+    if (width <= 0 || height <= 0) return;
+    static LLUICachedControl<bool> compact("AurexaCompactWindows", true);
+    // A window with declared minimums can shrink to its authored layout limits.
+    // Other fixed layouts still need space for their existing controls.
+    const S32 min_width = compact && mHasAuthoredMinWidth && mMinWidth > 0
+        ? mMinWidth : llmax(mMinWidth, width);
+    const S32 min_height = compact && mHasAuthoredMinHeight && mMinHeight > 0
+        ? mMinHeight : llmax(mMinHeight, height);
+    setResizeLimits(min_width, min_height);
     for(LLView* child:*getChildList())
     {
         if(child==mDragHandle || dynamic_cast<LLResizeBar*>(child) || dynamic_cast<LLResizeHandle*>(child)) continue;
@@ -948,6 +997,7 @@ void LLFloater::applyControlsAndPosition(LLFloater* other)
 
 bool LLFloater::applyRectControl()
 {
+    if (restoreAurexaView()) return true;
     bool saved_rect = false;
 
     LLRect screen_rect = calcScreenRect();
@@ -1435,6 +1485,11 @@ void LLFloater::setMinimized(bool minimize)
         }
 
         mMinimized = false;
+        if (getVisible())
+        {
+            mOpenMotionStart = 0.;
+            mOpenMotionAnchor = AeloAppearance::windowOrigin;
+        }
         setFrontmost();
         // Reshape *after* setting mMinimized
         reshape( mExpandedRect.getWidth(), mExpandedRect.getHeight(), true );
@@ -1703,8 +1758,208 @@ bool LLFloater::offerClickToButton(S32 x, S32 y, MASK mask, EFloaterButton index
 
 bool LLFloater::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (clicks && gKeyboard && gKeyboard->currentMask(true) == MASK_CONTROL &&
+        !mAurexaViewKey.empty() && supportsAurexaView())
+    {
+        setAurexaViewPercent(mAurexaViewPercent - 5 * llclamp(clicks, -4, 4));
+        return true;
+    }
     LLPanel::handleScrollWheel(x,y,clicks);
     return true;//always
+}
+
+bool LLFloater::supportsAurexaView() const
+{
+    static LLUICachedControl<bool> orbit("RPTopBarEnabled", false);
+    return orbit && !mHostHandle.get() && !mRectControl.empty() &&
+        (mInstanceName == "im_container" || mInstanceName == "nearby_chat" ||
+         mInstanceName == "aurexa_nearby" || mInstanceName == "aurexa_rp_inventory" ||
+         mInstanceName == "aurexa_inventory" || mInstanceName == "inventory" || mInstanceName == "impanel");
+}
+
+namespace
+{
+struct AurexaDisplay
+{
+    std::string key;
+    U32 revision = 0;
+    F64 nextPoll = 0.;
+};
+
+const AurexaDisplay& aurexaDisplay()
+{
+    static AurexaDisplay cached;
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    if (cached.revision && now < cached.nextPoll) return cached;
+    cached.nextPoll = now + .5;
+    auto* window = LLUI::getInstance()->mWindow;
+    std::string display = "default";
+#if LL_WINDOWS
+    if (window)
+    {
+        MONITORINFOEXA info{};
+        info.cbSize = sizeof(info);
+        const auto monitor = MonitorFromWindow(static_cast<HWND>(window->getPlatformWindow()), MONITOR_DEFAULTTONEAREST);
+        if (monitor && GetMonitorInfoA(monitor, reinterpret_cast<MONITORINFO*>(&info))) display = info.szDevice;
+    }
+#endif
+    const S32 dpi = window ? ll_round(window->getSystemUISize() * 100.f) : 100;
+    const std::string key = display + "/" + std::to_string(dpi);
+    if (key != cached.key)
+    {
+        cached.key = key;
+        ++cached.revision;
+    }
+    return cached;
+}
+}
+
+bool LLFloater::restoreAurexaView()
+{
+    if (!supportsAurexaView())
+    {
+        if (!mAurexaViewKey.empty())
+        {
+            mAurexaViewKey.clear();
+            mAurexaViewPercent = 100;
+            updateAurexaViewScale(false);
+        }
+        return false;
+    }
+
+    const auto& display = aurexaDisplay();
+    mAurexaDisplayRevision = display.revision;
+    mAurexaViewKey = mRectControl + "/" + display.key;
+    const LLSD views = getControlGroup()->getLLSD("AurexaWindowViews");
+    const LLSD view = views[mAurexaViewKey];
+    mAurexaViewPercent = view.has("scale") ? llclamp(view["scale"].asInteger(), 60, 150) : 100;
+    mRestoringAurexaView = true;
+    updateAurexaViewScale(false);
+    const LLRect saved(view["rect"]);
+    if (saved.notEmpty() && saved.getWidth() <= 16000 && saved.getHeight() <= 16000)
+    {
+        const F32 previous = llclamp(F32(view["effective"].asReal()), .60f, 1.50f);
+        const F32 ratio = mAurexaEffectiveScale / previous;
+        LLRect target;
+        target.setLeftTopAndSize(saved.mLeft, saved.mTop,
+            llmax(mMinWidth, ll_round(saved.getWidth() * ratio)),
+            llmax(mMinHeight, ll_round(saved.getHeight() * ratio)));
+        setShape(target);
+    }
+    mRestoringAurexaView = false;
+    return saved.notEmpty() && saved.getWidth() <= 16000 && saved.getHeight() <= 16000;
+}
+
+void LLFloater::updateAurexaViewScale(bool resize)
+{
+    static LLUICachedControl<S32> sharedScale("AurexaPanelScaleAll", 100);
+    const F32 scale = supportsAurexaView()
+        ? llclamp(mAurexaViewPercent * S32(sharedScale) / 10000.f, .60f, 1.50f) : 1.f;
+    const F32 previous = mAurexaEffectiveScale;
+    if (scale == previous) return;
+    mAurexaEffectiveScale = scale;
+
+    if (mAurexaViewFonts.empty())
+    {
+        const auto rememberFonts = [this](auto&& visit, LLView* parent) -> void
+        {
+            for (LLView* child : *parent->getChildList())
+            {
+                if (dynamic_cast<LLButton*>(child) || dynamic_cast<LLTextBase*>(child) ||
+                    dynamic_cast<LLLineEditor*>(child))
+                    if (const auto* font = child->getFont()) mAurexaViewFonts.emplace_back(child->getHandle(), font);
+                visit(visit, child);
+            }
+        };
+        rememberFonts(rememberFonts, this);
+    }
+    for (const auto& [handle, original] : mAurexaViewFonts)
+    {
+        auto* child = handle.get();
+        if (!child) continue;
+        const auto* font = LLFontGL::scaledWindowFont(original, scale);
+        if (auto* button = dynamic_cast<LLButton*>(child)) button->setFont(font);
+        else if (auto* text = dynamic_cast<LLTextBase*>(child)) text->setFont(font);
+        else if (auto* editor = dynamic_cast<LLLineEditor*>(child)) editor->setFont(font);
+    }
+
+    if (resize && isResizable() && !isMinimized())
+    {
+        const F32 ratio = scale / previous;
+        const LLRect frame = getRect();
+        LLRect target;
+        target.setLeftTopAndSize(frame.mLeft, frame.mTop,
+            llmax(mMinWidth, ll_round(frame.getWidth() * ratio)),
+            llmax(mMinHeight, ll_round(frame.getHeight() * ratio)));
+        setShape(target);
+        if (gFloaterView) gFloaterView->adjustToFitScreen(this, false, true);
+    }
+}
+
+void LLFloater::setAurexaViewPercent(S32 value)
+{
+    mAurexaViewPercent = llclamp(value, 60, 150);
+    updateAurexaViewScale(true);
+    storeRectControl();
+}
+
+bool LLFloater::handleAurexaViewKey(KEY key, MASK mask)
+{
+    if (mask != MASK_CONTROL || isMinimized() || !supportsAurexaView()) return false;
+    if (mAurexaViewKey.empty()) restoreAurexaView();
+    if (key == '0') setAurexaViewPercent(100);
+    else if (key == KEY_ADD || key == KEY_EQUALS || key == '+' || key == '=') setAurexaViewPercent(mAurexaViewPercent + 5);
+    else if (key == KEY_SUBTRACT || key == KEY_HYPHEN || key == '-') setAurexaViewPercent(mAurexaViewPercent - 5);
+    else return false;
+    return true;
+}
+
+void LLFloater::showAurexaViewMenu(S32 x, S32 y)
+{
+    if (!LLMenuGL::sMenuContainer) return;
+    auto* menu = mAurexaViewMenu.get();
+    if (!menu)
+    {
+        LLContextMenu::Params params;
+        params.name("Window View");
+        menu = LLUICtrlFactory::create<LLContextMenu>(params);
+        LLMenuGL::sMenuContainer->addChild(menu);
+        mAurexaViewMenu = menu->getHandle();
+    }
+    menu->deleteAllChildren();
+    const auto add = [menu](const std::string& label, const LLUICtrl::commit_signal_t::slot_type& callback)
+    {
+        LLMenuItemCallGL::Params params;
+        params.name(label);
+        params.label(label);
+        auto* item = LLUICtrlFactory::create<LLMenuItemCallGL>(params);
+        item->setClickCallback(callback);
+        menu->addChild(item);
+    };
+    const auto handle = getHandle();
+    for (S32 percent : {60, 75, 100, 125, 150})
+        add("Window " + std::to_string(percent) + "%" + (percent == mAurexaViewPercent ? " (current)" : ""),
+            [handle, percent](LLUICtrl*, const LLSD&) { if (auto* window = handle.get()) window->setAurexaViewPercent(percent); });
+    for (S32 percent : {85, 100, 115})
+        add("All panels " + std::to_string(percent) + "%", [percent](LLUICtrl*, const LLSD&)
+        {
+            LLUI::getInstance()->mSettingGroups["config"]->setS32("AurexaPanelScaleAll", percent);
+        });
+    if (mInstanceName == "im_container" || mInstanceName == "nearby_chat" ||
+        mInstanceName == "aurexa_nearby" || mInstanceName == "impanel")
+    {
+        auto* settings = LLUI::getInstance()->mSettingGroups["config"];
+        add(settings->getBOOL("AurexaChatDock") ? "Float chat window" : "Dock chat at bottom left",
+            [settings](LLUICtrl*, const LLSD&) { settings->setBOOL("AurexaChatDock", !settings->getBOOL("AurexaChatDock")); });
+        add(settings->getBOOL("AurexaCompactChatRows") ? "Comfortable chat rows" : "Compact chat rows",
+            [settings](LLUICtrl*, const LLSD&) { settings->setBOOL("AurexaCompactChatRows", !settings->getBOOL("AurexaCompactChatRows")); });
+        for (S32 percent : {0, 25, 50, 75, 100})
+            add("Chat background " + std::to_string(percent) + "%", [percent](LLUICtrl*, const LLSD&)
+            {
+                LLUI::getInstance()->mSettingGroups["config"]->setF32("AurexaChatWindowOpacity", percent / 100.f);
+            });
+    }
+    LLMenuGL::showPopup(this, menu, x, y);
 }
 
 // virtual
@@ -1721,6 +1976,7 @@ bool LLFloater::handleMouseUp(S32 x, S32 y, MASK mask)
 // virtual
 bool LLFloater::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    mOpenMotionStart = -1.;
     if( mMinimized )
     {
         // Offer the click to titlebar buttons.
@@ -1752,6 +2008,12 @@ bool LLFloater::handleRightMouseDown(S32 x, S32 y, MASK mask)
 {
     bool was_minimized = mMinimized;
     bringToFront( x, y );
+    if (!was_minimized && !mAurexaViewKey.empty() && supportsAurexaView() &&
+        y >= getRect().getHeight() - llmax(24, mHeaderHeight))
+    {
+        showAurexaViewMenu(x, y);
+        return true;
+    }
     return was_minimized || LLPanel::handleRightMouseDown( x, y, mask );
 }
 
@@ -1807,11 +2069,23 @@ void LLFloater::setVisibleAndFrontmost(bool take_focus,const LLSD& key)
     LLMultiFloater* hostp = getHost();
     if (hostp)
     {
+        if (!hostp->getVisible() || hostp->mAeloCloseStart >= 0.)
+        {
+            hostp->mOpenMotionStart = 0.;
+            hostp->mOpenMotionAnchor = AeloAppearance::windowOrigin;
+        }
+        hostp->mAeloCloseStart = -1.;
         hostp->setVisible(true);
         hostp->setFrontmost(take_focus);
     }
     else
     {
+        if (!getVisible() || mAeloCloseStart >= 0.)
+        {
+            mOpenMotionStart = 0.;
+            mOpenMotionAnchor = AeloAppearance::windowOrigin;
+        }
+        mAeloCloseStart = -1.;
         setVisible(true);
         setFrontmost(take_focus);
     }
@@ -1977,7 +2251,8 @@ void LLFloater::closeFrontmostFloater()
     LLFloater* floater_to_close = gFloaterView->getFrontmostClosableFloater();
     if(floater_to_close)
     {
-        floater_to_close->closeFloater();
+        if (!floater_to_close->startCloseMotion(CloseAction::Direct))
+            floater_to_close->closeFloater();
     }
 
     // if nothing took focus after closing focused floater
@@ -1991,12 +2266,52 @@ void LLFloater::closeFrontmostFloater()
 }
 
 
-// static
-void LLFloater::onClickClose( LLFloater* self )
+namespace
 {
-    if (!self)
-        return;
-    self->onClickCloseBtn();
+constexpr F32 windowOpenSeconds = .28f;
+constexpr F32 windowCloseSeconds = .19f;
+
+bool windowMotionEnabled()
+{
+    static LLUICachedControl<bool> reduced("AurexaReducedMotion", false);
+    return !reduced && gFocusMgr.getAppHasFocus();
+}
+}
+
+bool LLFloater::startCloseMotion(CloseAction action)
+{
+    if (mAeloCloseStart >= 0.) return true;
+    if (!windowMotionEnabled() || sQuitting || getParent() != gFloaterView || !isInVisibleChain() ||
+        isMinimized() || isDocked() || getHost() || getIsChrome() || !isBackgroundVisible() ||
+        dynamic_cast<LLModalDialog*>(this) || !canClose())
+        return false;
+
+    const auto handle = getHandle();
+    const F64 start = LLFrameTimer::getElapsedSeconds();
+    mAeloCloseStart = start;
+    mOpenMotionStart = -1.;
+    dirtyRect();
+    LLEventTimer::run_after(windowCloseSeconds, [handle, start, action]
+    {
+        if (auto* window = handle.get(); window && window->mAeloCloseStart == start)
+        {
+            window->mAeloCloseStart = -1.;
+            switch (action)
+            {
+                case CloseAction::Button: window->onClickCloseBtn(); break;
+                case CloseAction::Direct: window->closeFloater(); break;
+                case CloseAction::Hosted: window->closeHostedFloater(); break;
+            }
+        }
+    });
+    return true;
+}
+
+// static
+void LLFloater::onClickClose(LLFloater* self)
+{
+    if (self && !self->startCloseMotion(CloseAction::Button))
+        self->onClickCloseBtn();
 }
 
 // static
@@ -2019,12 +2334,34 @@ void LLFloater::draw()
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
     LL_PROFILE_ZONE_TEXT(getTitle().c_str(), getTitle().length());
 
-    const F32 alpha = getCurrentTransparency();
+    static LLUICachedControl<S32> sharedScale("AurexaPanelScaleAll", 100);
+    if (!isMinimized() && supportsAurexaView() &&
+        (mAurexaViewKey.empty() || (mAurexaDisplayRevision != aurexaDisplay().revision && !gFocusMgr.childHasMouseCapture(this))))
+    {
+        if (restoreAurexaView() && gFloaterView)
+            gFloaterView->adjustToFitScreen(this, false, true);
+    }
+    if (!mAurexaViewKey.empty() && !supportsAurexaView() && !isMinimized()) applyRectControl();
+    if (!mAurexaViewKey.empty() && supportsAurexaView() &&
+        mAurexaEffectiveScale != llclamp(mAurexaViewPercent * S32(sharedScale) / 10000.f, .60f, 1.50f))
+        updateAurexaViewScale(true);
+
+    static LLUICachedControl<bool> orbit("RPTopBarEnabled", false);
+    static LLUICachedControl<F32> chatOpacity("AurexaChatWindowOpacity", 1.f);
+    const bool chat = mInstanceName == "im_container" || mInstanceName == "aurexa_nearby" ||
+        mInstanceName == "nearby_chat" || mInstanceName == "impanel";
+    const F32 alpha = getCurrentTransparency() * (orbit && chat ? llclamp(F32(chatOpacity), 0.f, 1.f) : 1.f);
+    const S32 titleLayout = (AurexaGlass::leftWindowControls() ? 1 : 0) + (AurexaGlass::macOS() ? 2 : 0);
+    if (titleLayout != mAeloTitleLayout)
+    {
+        mAeloTitleLayout = titleLayout;
+        updateTitleButtons();
+    }
 
     // draw background
-    if( isBackgroundVisible() )
+    if( isBackgroundVisible() && alpha > 0.f )
     {
-        drawShadow(this);
+        if (!AurexaGlass::macOS()) drawShadow(this);
 
         S32 left = LLPANEL_BORDER_WIDTH;
         S32 top = getRect().getHeight() - LLPANEL_BORDER_WIDTH;
@@ -2048,13 +2385,32 @@ void LLFloater::draw()
             overlay_color = getTransparentImageOverlay();
         }
 
-        if (AurexaGlass::enabled(this))
+        if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
         {
-            AurexaGlass::draw(getLocalRect(), alpha);
-            if (!AurexaGlass::artStyle().empty()) {
+            AeloAppearance::surface(getLocalRect(), dynamic_cast<LLModalDialog*>(this)
+                ? AeloAppearance::Material::Sheet : AeloAppearance::Material::Window, alpha, hasFocus());
+            if (!getIsChrome() && !getCurrentTitle().empty() && getRect().getWidth() > 44)
+            {
+                const S32 y = getRect().getHeight() - 25;
+                const auto ink = AeloAppearance::tokens.edge % (alpha * (hasFocus() ? .45f : .22f));
+                gl_rect_2d(16, y, getRect().getWidth()-16, y-1, ink);
+            }
+        }
+        else if (AurexaGlass::enabled(this))
+        {
+            const bool shaped = AurexaGlass::buttonStylesEnabled() && !AurexaGlass::loginView(this);
+            if (shaped)
+                AurexaGlass::buttonChrome(getLocalRect(), alpha, false, false, hasFocus(), 0.f, true);
+            else if (orbit) AurexaGlass::orbitPanel(getLocalRect(), alpha, 10.f, hasFocus());
+            else AurexaGlass::draw(getLocalRect(), alpha);
+            const auto style = AurexaGlass::drawPackSurface ? std::string{} : AurexaGlass::artStyle();
+            if (!style.empty()) {
                 static LLUICachedControl<bool> motion("AurexaPremiumMotion",true);
                 static LLUICachedControl<bool> reduced("AurexaReducedMotion",false);
-                AurexaPremium::frame(AurexaGlass::artStyle(),getLocalRect(),F32(LLFrameTimer::getElapsedSeconds()),motion&&!reduced,alpha,false,false);
+                const bool retainArtwork = shaped && style != "contact_sheet" &&
+                    getRect().getWidth() >= 240 && getRect().getHeight() >= 130;
+                AurexaPremium::frame(style,getLocalRect(),F32(LLFrameTimer::getElapsedSeconds()),motion&&!reduced,
+                    alpha*(retainArtwork ? .66f : 1.f),false,retainArtwork);
             }
             // A quiet header rail separates native window controls from content.
             if (!getIsChrome() && !getCurrentTitle().empty())
@@ -2268,8 +2624,10 @@ void LLFloater::updateTitleButtons()
             }
             else
             {
+                const bool left = AurexaGlass::leftWindowControls();
                 btn_rect.setLeftTopAndSize(
-                    getRect().getWidth() - LLPANEL_BORDER_WIDTH - (floater_close_box_size + 1) * button_count,
+                    left ? LLPANEL_BORDER_WIDTH + (floater_close_box_size + 1) * (button_count - 1)
+                         : getRect().getWidth() - LLPANEL_BORDER_WIDTH - (floater_close_box_size + 1) * button_count,
                     getRect().getHeight() - close_box_from_top,
                     ll_round((F32)floater_close_box_size * mButtonScale),
                     ll_round((F32)floater_close_box_size * mButtonScale));
@@ -2284,8 +2642,7 @@ void LLFloater::updateTitleButtons()
             {
                 // if mDragOnLeft=true then buttons are on top-left side vertically aligned
                 // title is not displayed in this case, calculating 'buttons_rect' for future use
-                mDragOnLeft ? buttons_rect.mBottom -= btn_rect.mBottom :
-                    buttons_rect.mLeft = btn_rect.mLeft;
+                buttons_rect.unionWith(btn_rect);
             }
             mButtons[i]->setRect(btn_rect);
             mButtons[i]->setVisible(true);
@@ -2301,6 +2658,7 @@ void LLFloater::updateTitleButtons()
     {
         localRectToOtherView(buttons_rect, &buttons_rect, mDragHandle);
         mDragHandle->setButtonsRect(buttons_rect);
+        mDragHandle->reshape(mDragHandle->getRect().getWidth(), mDragHandle->getRect().getHeight());
     }
 }
 
@@ -2393,6 +2751,7 @@ void LLFloater::buildButtons(const Params& floater_params)
 
         LLButton::Params p;
         p.name(sButtonNames[i]);
+        p.appearance_role("icon");
         p.rect(btn_rect);
         p.image_unselected = getButtonImage(floater_params, (EFloaterButton)i);
         // Selected, no matter if hovered or not, is "pressed"
@@ -2411,6 +2770,10 @@ void LLFloater::buildButtons(const Params& floater_params)
 
         LLButton* buttonp = LLUICtrlFactory::create<LLButton>(p);
         addChild(buttonp);
+        constexpr std::array titleGlyphs{AeloAppearance::Glyph::Close, AeloAppearance::Glyph::Restore,
+            AeloAppearance::Glyph::Minimize, AeloAppearance::Glyph::Undock, AeloAppearance::Glyph::Dock,
+            AeloAppearance::Glyph::Help};
+        buttonp->setAeloAppearanceGlyph(S32(titleGlyphs[i]));
         mButtons[i] = buttonp;
     }
 
@@ -3069,6 +3432,71 @@ void LLFloaterView::adjustToFitScreen(LLFloater* floater, bool allow_partial_out
     floater->fitWithDependentsOnScreen(mToolbarLeftRect, mToolbarBottomRect, mToolbarRightRect, constraint, min_overlap_pixels);
 }
 
+void LLFloaterView::drawWindow(LLView* child)
+{
+    auto* window = dynamic_cast<LLFloater*>(child);
+    if (!window || (window->mAeloCloseStart < 0. && window->mOpenMotionStart < 0.))
+    {
+        child->draw();
+        return;
+    }
+
+    const bool closing = window->mAeloCloseStart >= 0.;
+    const bool anchored = !closing && !window->mOpenMotionAnchor.isEmpty();
+    const bool camera = window->getInstanceName() == "camera";
+    if (!windowMotionEnabled() || mFocusCycleMode || !window->isBackgroundVisible() ||
+        (window->getIsChrome() && !camera && !anchored) || window->isMinimized() ||
+        (window->isDocked() && !camera && !anchored) ||
+        window->getHost() || (!closing && gFocusMgr.childHasMouseCapture(window)) ||
+        (dynamic_cast<LLModalDialog*>(window) && !window->mAeloAttachedSheet))
+    {
+        window->mOpenMotionStart = -1.;
+        child->draw();
+        return;
+    }
+
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (!closing && window->mOpenMotionStart == 0.) window->mOpenMotionStart = now;
+    const F64 start = closing ? window->mAeloCloseStart : window->mOpenMotionStart;
+    const F32 duration = closing ? windowCloseSeconds : windowOpenSeconds;
+    const F32 t = llclamp(F32((now - start) / duration), 0.f, 1.f);
+    if (t >= 1.f && !closing)
+    {
+        window->mOpenMotionStart = -1.;
+        child->draw();
+        return;
+    }
+
+    const F32 rest = 1.f - t;
+    const F32 small = closing ? t * t : rest * rest * rest;
+    const F32 scale = 1.f - (anchored ? .84f : .10f) * small;
+    const auto& box = window->getRect();
+    const auto origin = gGL.getUITranslation();
+    const auto uiScale = LLUI::getScaleFactor();
+    const F32 pivotX = origin.mV[VX] + box.getWidth() * .5f;
+    const F32 pivotY = origin.mV[VY] + box.getHeight() * .5f;
+    const F32 travel = (window->mAeloAttachedSheet ? 12.f : -12.f) * small;
+    const F32 shiftX = anchored ? (window->mOpenMotionAnchor.getCenterX() - pivotX) * small : 0.f;
+    const F32 shiftY = anchored ? (window->mOpenMotionAnchor.getCenterY() - pivotY) * small : travel;
+    const AeloAppearance::WindowTransform motion{scale, pivotX * (1.f - scale) + shiftX,
+        pivotY * (1.f - scale) + shiftY};
+    const auto prior = AeloAppearance::windowTransform;
+    AeloAppearance::windowTransform = motion;
+    const F32 alpha = closing ? 1.f - t * t : 1.f - .85f * small;
+    LLViewDrawContext fade(alpha);
+    gGL.matrixMode(LLRender::MM_MODELVIEW);
+    gGL.pushMatrix();
+    gGL.translatef(motion.offsetX * uiScale.mV[VX], motion.offsetY * uiScale.mV[VY], 0.f);
+    gGL.scalef(motion.scale, motion.scale, 1.f);
+    child->draw();
+    if (!closing && AurexaGlass::premiumScene() == AeloPremiumScenes::Style::VelvetHour)
+        AeloPremiumScenes::curtains(window->getLocalRect(), rest, alpha);
+    gGL.matrixMode(LLRender::MM_MODELVIEW);
+    gGL.popMatrix();
+    AeloAppearance::windowTransform = prior;
+    window->dirtyRect();
+}
+
 void LLFloaterView::draw()
 {
     refresh();
@@ -3394,6 +3822,8 @@ void LLFloater::initFromParams(const LLFloater::Params& p)
     setCanDock(p.can_dock);
     setCanResize(p.can_resize);
     setResizeLimits(p.min_width, p.min_height);
+    mHasAuthoredMinWidth = p.min_width.isProvided();
+    mHasAuthoredMinHeight = p.min_height.isProvided();
 
     mDragOnLeft = p.can_drag_on_left;
     mHeaderHeight = p.header_height;

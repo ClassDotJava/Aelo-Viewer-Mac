@@ -605,8 +605,8 @@ void LLInventoryPanel::itemChanged(const LLUUID& item_id, U32 mask, const LLInve
         if (model_item && view_item && viewmodel_item)
         {
             const LLUUID idp = viewmodel_item->getUUID();
-            view_item->destroyView();
             removeItemID(idp);
+            view_item->destroyView();
         }
 
         LLInventoryObject const* objectp = mInventory->getObject(item_id);
@@ -712,6 +712,7 @@ void LLInventoryPanel::itemChanged(const LLUUID& item_id, U32 mask, const LLInve
                 LLFolderViewModelItem* old_parent_vmi = old_parent->getViewModelItem();
                 LLFolderViewModelItemInventory* viewmodel_folder = static_cast<LLFolderViewModelItemInventory*>(old_parent_vmi);
                 LLFolderViewFolder* new_parent = getFolderByID(model_item->getParentUUID());
+                const bool was_favorite = view_item->isFavorite();
 
                 if (old_parent != new_parent // Item has been moved.
                     && (new_parent != NULL || !isInRootContent(item_id, view_item)) // item is not or shouldn't be in root content
@@ -751,7 +752,7 @@ void LLInventoryPanel::itemChanged(const LLUUID& item_id, U32 mask, const LLInve
                         old_parent_vmi->dirtyDescendantsFilter();
                     }
 
-                    if (view_item->isFavorite())
+                    if (was_favorite)
                     {
                         if (old_parent)
                         {
@@ -912,26 +913,30 @@ void LLInventoryPanel::idle(void* user_data)
     if (!panel->mBuildRootQueue.empty())
     {
         const F64 max_time = in_visible_chain ? 0.006f : 0.001f; // 6 ms
-        panel->mBuildViewsEndTime = gIdleCallbacks.getStartTime() + max_time;
+        F64 curent_time = LLTimer::getTotalSeconds();
+        panel->mBuildViewsEndTime = curent_time + max_time;
 
-        while (LLTimer::getTotalSeconds() < panel->mBuildViewsEndTime
+        while (curent_time < panel->mBuildViewsEndTime
             && !panel->mBuildRootQueue.empty())
         {
             LLUUID item_id = panel->mBuildRootQueue.back();
             panel->mBuildRootQueue.pop_back();
             panel->findAndInitRootContent(item_id);
+
+            curent_time = LLTimer::getTotalSeconds();
         }
     }
     else if (!panel->mBuildViewsQueue.empty())
     {
         const F64 max_time = in_visible_chain ? 0.006f : 0.001f; // 6 ms
-        panel->mBuildViewsEndTime = gIdleCallbacks.getStartTime() + max_time;
+        F64 curent_time = LLTimer::getTotalSeconds();
+        panel->mBuildViewsEndTime = curent_time + max_time;
 
         // things added last are closer to root thus of higher priority
         std::deque<LLUUID> priority_list;
         priority_list.swap(panel->mBuildViewsQueue);
 
-        while (LLTimer::getTotalSeconds() < panel->mBuildViewsEndTime
+        while (curent_time < panel->mBuildViewsEndTime
             && !priority_list.empty())
         {
             LLUUID item_id = priority_list.back();
@@ -948,6 +953,7 @@ void LLInventoryPanel::idle(void* user_data)
                     panel->buildViewsTree(item_id, parent_id, objectp, folder_view_item, parent_folder, BUILD_TIMELIMIT);
                 }
             }
+            curent_time = LLTimer::getTotalSeconds();
         }
         while (!priority_list.empty())
         {
@@ -1003,8 +1009,8 @@ void LLInventoryPanel::initializeViews(F64 max_time)
 
     mViewsInitialized = VIEWS_BUILDING;
 
-    F64 start_time = gIdleCallbacks.isInCallFunctions() ? (F64)gIdleCallbacks.getStartTime() : (F64)LLTimer::getTotalSeconds();
-    mBuildViewsEndTime = start_time + max_time;
+    F64 curent_time = LLTimer::getTotalSeconds();
+    mBuildViewsEndTime = curent_time + max_time;
 
     // init everything
     initRootContent();
@@ -1045,7 +1051,11 @@ void LLInventoryPanel::initRootContent()
     LLUUID root_id = getRootFolderID();
     if (root_id.notNull())
     {
-        buildNewViews(getRootFolderID());
+        // A new folder view starts marked initialized. A flat folder still
+        // needs its rows, especially if the first pass has to queue the root.
+        if (!mBuildChildrenViews && mFolderRoot.get())
+            mFolderRoot.get()->setChildrenInited(false);
+        buildNewViews(root_id);
     }
     else
     {
@@ -1861,7 +1871,31 @@ bool LLInventoryPanel::isUploadLocationSelected(const LLSD& userdata)
 
 void LLInventoryPanel::openSingleViewInventory(LLUUID folder_id)
 {
-    LLPanelMainInventory::newFolderWindow(folder_id.isNull() ? LLFolderBridge::sSelf.get()->getUUID() : folder_id);
+    LLUUID item_to_select;
+    if (folder_id.isNull())
+    {
+        auto* root = mFolderRoot.get();
+        const auto* selection = root ? root->getCurSelectedItem() : nullptr;
+        const auto* model = selection ? dynamic_cast<const LLFolderViewModelItemInventory*>(selection->getViewModelItem()) : nullptr;
+        const auto* object = model ? mInventory->getObject(model->getUUID()) : nullptr;
+        if (object)
+        {
+            const LLUUID& id = object->getUUID();
+            if (mInventory->getCategory(id))
+                folder_id = id;
+            else if (object->getActualType() == LLAssetType::AT_LINK_FOLDER && mInventory->getCategory(object->getLinkedUUID()))
+                folder_id = object->getLinkedUUID();
+            else
+            {
+                folder_id = object->getParentUUID();
+                item_to_select = id;
+            }
+        }
+        else
+            folder_id = getRootFolderID();
+    }
+    if (folder_id.notNull())
+        LLPanelMainInventory::newFolderWindow(folder_id, item_to_select, true);
 }
 
 void LLInventoryPanel::purgeSelectedItems()

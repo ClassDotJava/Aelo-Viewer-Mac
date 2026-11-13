@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<floater name="aurexa_login_background" title="Aelo • Login appearance" width="520" height="610" can_resize="false" single_instance="true" reuse_instance="true" positioning="centered" layout="topleft">
- <text name="intro" left="20" top="40" width="480" height="48" word_wrap="true" text_color="AurexaText">Choose your own wallpaper or your theme’s animated scene. Login controls stay readable and usable.</text>
- <button name="choose" label="Choose image…" left="20" top="102" width="230" height="32" />
+<floater name="aurexa_login_background" title="Aelo • Wallpaper" width="520" height="610" can_resize="false" single_instance="true" reuse_instance="true" positioning="centered" layout="topleft">
+ <text name="intro" left="20" top="40" width="480" height="48" word_wrap="true" text_color="AurexaText">Choose a GIF, PNG, or JPG for the login screen and Home panel.</text>
+ <button name="choose" label="Choose wallpaper…" left="20" top="102" width="230" height="32" />
  <button name="restore" label="Restore theme background" left="270" top="102" width="230" height="32" />
  <check_box name="fit" label="Fit whole image (off = fill screen and crop edges)" control_name="AurexaLoginBackgroundFit" left="20" top="150" width="480" height="26" />
  <slider name="dim" label="Darken image" label_width="140" control_name="AurexaLoginBackgroundDim" min_val="0" max_val="0.8" increment="0.05" decimal_digits="2" show_text="true" left="20" top="190" width="480" height="28" />

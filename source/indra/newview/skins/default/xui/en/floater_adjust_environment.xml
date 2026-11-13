@@ -10,7 +10,7 @@
       <text name="light_section" left="20" top="18" width="330" height="24" layout="topleft" font="SansSerif" word_wrap="true">LIGHT BALANCE</text>
       <text name="scene_gamma_label" height="22" layout="topleft" width="330" left="20" top="60">Brightness:</text>
       <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" max_val="20" name="scene_gamma" width="330" can_edit_text="true" left="20" top="87" />
-      <text name="probe_ambiance_label" height="22" layout="topleft" width="330" left="20" top="136">Reflection Probe Ambiance:</text>
+      <text height="22" layout="topleft" width="330" left="20" top="136">Reflection Probe Ambiance:</text>
       <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="10" name="probe_ambiance" tool_tip="Intensity of environment based indirect lighting. At zero HDR scale becomes Brightness" width="330" can_edit_text="true" left="20" top="163" />
       <text name="light_help" left="20" top="222" width="330" height="80" layout="topleft" font="SansSerif" word_wrap="true">Brightness / HDR scale depends on the current sky. Reflection ambience changes the fill provided by probes.</text>
       <text name="color_section" left="405" top="18" width="350" height="24" layout="topleft" font="SansSerif" word_wrap="true">SKY COLORS</text>

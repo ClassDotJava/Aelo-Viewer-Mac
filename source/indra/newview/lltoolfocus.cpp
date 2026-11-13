@@ -70,6 +70,8 @@ namespace
 bool localStudioGesture = false;
 }
 
+extern bool agent_push_forward(const LLKeyPressState& s);
+
 //
 // Camera - shared functionality
 //
@@ -88,8 +90,10 @@ LLToolCamera::LLToolCamera()
     mMouseSteering(false),
     mMouseUpX(0),
     mMouseUpY(0),
-    mMouseUpMask(MASK_NONE)
-{ }
+    mMouseUpMask(MASK_NONE),
+    mKeyState(LLKeyPressState(false,false,false,1.0))
+{
+}
 
 
 LLToolCamera::~LLToolCamera()
@@ -347,6 +351,12 @@ bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
     if (localStudioGesture && !photoAlt) mask |= MASK_ALT;
     const bool orbitButton=!photoAlt && gCameraBtnOrbit;
     const bool panButton=!photoAlt && gCameraBtnPan;
+    if (!AeloPhoto::cameraMode() && gViewerWindow->getRightMouseDown())
+    {
+        mKeyState.mState = KEYSTATE_LEVEL;
+        agent_push_forward(mKeyState);
+    }
+
     S32 dx = gViewerWindow->getCurrentMouseDX();
     S32 dy = gViewerWindow->getCurrentMouseDY();
 
@@ -481,8 +491,36 @@ bool LLToolCamera::handleHover(S32 x, S32 y, MASK mask)
     return true;
 }
 
+bool LLToolCamera::handleRightMouseDown(S32 x, S32 y, MASK mask)
+{
+    if(mMouseSteering && !AeloPhoto::cameraMode())
+    {
+        mKeyState.mState = KEYSTATE_DOWN;
+        agent_push_forward(mKeyState);
+        return true;
+    }
+    else
+    {
+        return false;
+    }
+}
+
+bool LLToolCamera::handleRightMouseUp(S32 x, S32 y, MASK mask)
+{
+    if (mMouseSteering)
+    {
+        mKeyState.mState = KEYSTATE_UP;
+        agent_push_forward(mKeyState);
+        return true;
+    }
+    else
+    {
+        return false;
+    }
+}
 
 void LLToolCamera::onMouseCaptureLost()
 {
     releaseMouse();
+    handleRightMouseUp(0, 0, 0);
 }

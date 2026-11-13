@@ -50,6 +50,7 @@ def export_source(source,kit,destination):
     with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for path,name in source_files(source,kit):z.write(path,name)
         # Keep the patch and build instructions required to reproduce this binary.
+        z.write(kit/'AELO_VIEWER_DIRECTORY.md','build-kit/AELO_VIEWER_DIRECTORY.md')
         for name in ('build_aurexa.py','package_aurexa.py','source-lock.json','aurexa-native.patch',
                      'BUILD_AUREXA.cmd','BUILD_INSTALLER.cmd','DISTRIBUTE_AUREXA_0_25.txt','LOGIN_ASSETS_FIX_0_26.txt','BEGINNER_HELP_0_27.txt','INSTALLER_UI_FIX_0_28.txt','UI_SPACING_FIX_0_29.txt','LIFE_AND_DESKTOP_0_30.txt','RADIAL_TOOLS_0_32.txt','CAMERA_AND_SPARKLES_0_33.txt'):
             z.write(kit/name,'build-kit/'+name)
@@ -101,11 +102,19 @@ def validate_skin_payload(stage, source=None):
         # Check against source, not just the staged map: an outdated map can
         # otherwise hide missing artwork, fonts or the beginner-guide layout.
         newview=source/'indra/newview'
+        appearance_manifest=newview/'app_settings/aurexa_appearance_assets.json'
+        retired=set()
+        if appearance_manifest.is_file():
+            retired=set(json.loads(appearance_manifest.read_text(encoding='utf-8'))['retired_texture_paths'])
+            included=sorted(name for name in retired if (stage/name).is_file())
+            if included:
+                raise RuntimeError('Installer contains retired artwork: '+included[0])
         expected={}
         for path in (newview/'skins').rglob('*'):
             if path.is_file() and (path.suffix=='.xml' or 'textures' in path.relative_to(newview/'skins').parts):
-                expected[path.relative_to(newview).as_posix()]=path
-        for path in list((newview/'app_settings').glob('toolbars-aurexa-*.xml')) + list((newview/'app_settings').glob('aurexa_unpacker.lsl')) + list((newview/'app_settings').glob('aurexa*.json')):
+                name=path.relative_to(newview).as_posix()
+                if name not in retired:expected[name]=path
+        for path in list((newview/'app_settings').glob('toolbars-aurexa-*.xml')) + list((newview/'app_settings').glob('aurexa*.lsl')) + list((newview/'app_settings').glob('aurexa*.json')):
             expected[path.relative_to(newview).as_posix()]=path
         for folder in (source/'indra/packages/fonts',newview/'fonts'):
             for pattern in ('*.ttf','*.txt'):
@@ -116,7 +125,8 @@ def validate_skin_payload(stage, source=None):
                   'fonts/UnifrakturCook-Bold.ttf',
                   'app_settings/toolbars-aurexa-sims.xml',
                   'app_settings/toolbars-aurexa-macos.xml',
-                  'app_settings/aurexa_unpacker.lsl')
+                  'app_settings/aurexa_unpacker.lsl',
+                  'app_settings/aurexa_shared_food.lsl')
         for name in required:
             if name not in expected:raise RuntimeError('Source UI is incomplete: '+name)
         mismatched=[name for name,path in expected.items()

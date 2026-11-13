@@ -6,11 +6,15 @@
 #include "llaurexamacos.h"
 #include "llaelocoastal.h"
 #include "llaelomoonveil.h"
+#include "llaelocontactsheet.h"
+#include "llaeloglasshouse.h"
+#include "llaelopremiumscenes.h"
 #include "llaurexarpstyle.h"
 #include <string>
 namespace AurexaAtelier {
 inline bool supported(const std::string& s) {
- if(s=="roleplay_survival"||s=="moonveil"||AeloCoastal::supported(s))return true;
+ if(s=="glasshouse" || AeloPremiumScenes::style(s) != AeloPremiumScenes::Style::None)return true;
+ if(s=="roleplay_survival"||s=="moonveil"||s=="contact_sheet"||AeloCoastal::supported(s))return true;
  for(const auto* key:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","macos"})if(s==key)return true;
  return false;
 }
@@ -77,6 +81,17 @@ inline void piece(const std::string& s,const std::string& part,S32 index,const L
 inline bool draw(const std::string& s,const std::string& part,const LLRect& rect,F32 alpha) {
  if(!supported(s)||rect.getWidth()<4||rect.getHeight()<4)return false;
  if(s=="roleplay_survival"){AurexaRPStyle::component(part,rect,alpha);return true;}
+ if(s=="glasshouse"){
+  if(part=="Cradle" || part=="Frame") AeloGlasshouse::pane(rect,alpha,part=="Cradle");
+  else AeloGlasshouse::button(rect,alpha,false,false,0.f);
+  return true;
+ }
+ if(const auto style=AeloPremiumScenes::style(s); style!=AeloPremiumScenes::Style::None){
+  if(part=="Cradle" || part=="Frame") AeloPremiumScenes::pane(rect,style,alpha);
+  else AeloPremiumScenes::button(rect,style,alpha,false,false,0.f,part=="Tile");
+  return true;
+ }
+ if(s=="contact_sheet"){AeloContactSheet::component(part,rect,alpha);return true;}
  if(s=="moonveil"){AeloMoonveil::component(part,rect,alpha);return true;}
  if(AeloCoastal::supported(s)){AeloCoastal::component(s,part,rect,alpha);return true;}
  if(s=="macos"){AurexaMacOS::component(part,rect,alpha);return true;}
@@ -113,6 +128,9 @@ inline S32 dockRise(const std::string& s,S32 index,S32 count,S32 size) {
 }
 inline LLColor4 controlInk(const std::string& s) {
  if(s=="roleplay_survival")return AurexaRPStyle::inkColor;
+ if(s=="glasshouse")return AeloGlasshouse::ink();
+ if(const auto style=AeloPremiumScenes::style(s); style!=AeloPremiumScenes::Style::None)return AeloPremiumScenes::materials(style).ink;
+ if(s=="contact_sheet")return AeloContactSheet::ink();
  if(s=="moonveil")return AeloMoonveil::ink();
  return AeloCoastal::supported(s)||s=="lofi_afterhours"||s=="sakura_daydream"||s=="seaside_reverie"||s=="macos" ? LLColor4(.08f,.10f,.14f,1.f):LLColor4(.98f,.97f,1.f,1.f);
 }

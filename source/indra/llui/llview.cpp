@@ -36,6 +36,7 @@
 
 #include "llrender.h"
 #include "llevent.h"
+#include "llfloater.h"
 #include "llfocusmgr.h"
 #include "llrect.h"
 #include "llstl.h"
@@ -643,10 +644,10 @@ void LLView::onVisibilityChange ( bool new_visibility )
 
         if(log_visibility_change)
         {
-        if (old_visibility!=new_visibility)
-        {
-            LLViewerEventRecorder::instance().logVisibilityChange( viewp->getPathname(), viewp->getName(), new_visibility,"widget");
-        }
+            if (old_visibility!=new_visibility)
+            {
+                LLViewerEventRecorder::instance().logVisibilityChange( viewp->getPathname(), viewp->getName(), new_visibility,"widget");
+            }
         }
 
         if (old_visibility)
@@ -1265,7 +1266,8 @@ void LLView::drawChildren()
                         LLUI::translate((F32)viewp->getRect().mLeft, (F32)viewp->getRect().mBottom);
                         // flag the fact we are in draw here, in case overridden draw() method attempts to remove this widget
                         viewp->mInDraw = true;
-                        viewp->draw();
+                        if (this == gFloaterView) gFloaterView->drawWindow(viewp);
+                        else viewp->draw();
                         viewp->mInDraw = false;
 
                         if (sDebugRects)
@@ -1408,7 +1410,8 @@ void LLView::drawChild(LLView* childp, S32 x_offset, S32 y_offset, bool force_dr
             LLUI::pushMatrix();
             {
                 LLUI::translate((F32)childp->getRect().mLeft + x_offset, (F32)childp->getRect().mBottom + y_offset);
-                childp->draw();
+                if (this == gFloaterView) gFloaterView->drawWindow(childp);
+                else childp->draw();
             }
             LLUI::popMatrix();
         }

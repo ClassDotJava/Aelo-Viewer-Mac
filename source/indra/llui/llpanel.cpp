@@ -209,7 +209,20 @@ void LLPanel::draw()
         alpha = getCurrentTransparency();
 
         LLRect local_rect = getLocalRect();
-        if (AurexaGlass::enabled(this) && local_rect.getWidth() > 6 && local_rect.getHeight() > 6)
+        if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
+        {
+            const auto& token = AeloAppearance::tokens;
+            const auto& name = getName();
+            const bool sidebar = name.find("sidebar") != std::string::npos || name.find("navigation") != std::string::npos;
+            if (sidebar)
+                AeloAppearance::surface(local_rect, AeloAppearance::Material::Sidebar, alpha);
+            else
+            {
+                const auto fill = AurexaProfileDraw::mix(token.surface, token.accent, mBgOpaque ? .025f : .045f);
+                AeloAppearance::shape(local_rect, llclamp(token.radius * .5f, 6.f, 14.f), fill % alpha);
+            }
+        }
+        else if (AurexaGlass::enabled(this) && local_rect.getWidth() > 6 && local_rect.getHeight() > 6)
         {
             bool nested = false;
             for (const LLView* ancestor = getParent(); ancestor; ancestor = ancestor->getParent())

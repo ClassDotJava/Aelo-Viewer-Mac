@@ -1,6 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
   <map>
+    <key>AurexaWardrobeVaultEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the Wardrobe and Vault switch in the classic inventory window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
     <key>AurexaShopLowPower</key>
     <map>
       <key>Comment</key>
@@ -88,6 +99,41 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloChatMediaEnabled</key>
+    <map>
+      <key>Comment</key><string>Show media cards for supported chat links. Approved media can contact its provider.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChatMediaAutoplay</key>
+    <map>
+      <key>Comment</key><string>Play eligible GIFs automatically while they are visible in chat.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChatMediaFriendsOnly</key>
+    <map>
+      <key>Comment</key><string>Show chat media from friends and my avatar.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloChatMediaOrigin</key>
+    <map>
+      <key>Comment</key><string>HTTPS origin of Aelo's chat player shell, without a path.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>String</string>
+      <key>Value</key><string>https://aelo-watch-together-production.up.railway.app</string>
+    </map>
+    <key>AeloNextAccount</key>
+    <map>
+      <key>Comment</key><string>One-time local account selection for an authorized viewer relaunch.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
     </map>
     <key>AurexaShoeSmoothing</key>
     <map>
@@ -749,6 +795,27 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
+    <key>AeloRLVSafety</key>
+    <map>
+      <key>Comment</key><string>Enable the local RLV safeword, release shortcut and Orbit release button.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloRLVTrustControls</key>
+    <map>
+      <key>Comment</key><string>Ask for consent and review objects that request experimental RLV control.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AurexaRLVSafeword</key>
+    <map>
+      <key>Comment</key><string>Exact nearby chat phrase that locally releases RLV.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>String</string>
+      <key>Value</key><string>/rlv-release</string>
+    </map>
     <key>AurexaBeginnerHelp</key>
     <map>
       <key>Comment</key>
@@ -1238,6 +1305,52 @@
       <key>Value</key>
       <real>0.82</real>
     </map>
+    <key>AurexaPanelScaleAll</key>
+    <map>
+      <key>Comment</key><string>Shared scale percentage for the Orbit chat and inventory windows.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>100</integer>
+    </map>
+    <key>AurexaChatDock</key>
+    <map>
+      <key>Comment</key><string>Anchor Orbit chat windows in the lower-left chat area on open.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AurexaCompactChatRows</key>
+    <map>
+      <key>Comment</key><string>Use compact message rows in Orbit chat windows.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AurexaChatWindowOpacity</key>
+    <map>
+      <key>Comment</key><string>Background opacity for Orbit chat windows.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>F32</string>
+      <key>Value</key><real>1.0</real>
+    </map>
+    <key>AeloRigPreviewEnabled</key>
+    <map>
+      <key>Comment</key><string>Show Rig Preview in Creator Workspace. Reopen the viewer after changing this setting.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AurexaCompactWindows</key>
+    <map>
+      <key>Comment</key>
+      <string>Use compact layouts and smaller window resize limits where supported. Reopen the viewer after changing this setting.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
     <key>AurexaReducedMotion</key>
     <map>
       <key>Comment</key>
@@ -1363,15 +1476,15 @@
     <map>
       <key>Comment</key>
       <string>
-                Time before automatically setting AFK (away from keyboard) mode (seconds, 0=never).
-                Valid values are: 0, 120, 300, 600, 1800
-</string>
+        Time before automatically setting AFK (away from keyboard) mode (seconds, 0=never).
+        Valid values are: 0, 120, 300, 600, 1800
+      </string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>S32</string>
       <key>Value</key>
-      <real>300</real>
+      <integer>300</integer>
     </map>
     <key>AckCollectTime</key>
     <map>
@@ -1563,7 +1676,7 @@
     <key>AudioLevelMedia</key>
     <map>
       <key>Comment</key>
-      <string>Audio level of Quicktime movies</string>
+      <string>Audio level of parcel Media</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -10641,16 +10754,16 @@
       <real>1.0</real>
     </map>
     <key>RenderReflectionProbeDrawDistance</key>
-    <map>
-      <key>Comment</key>
-      <string>Camera far clip to use when updating reflection probes.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>F32</string>
-      <key>Value</key>
-      <integer>64</integer>
-    </map>
+  <map>
+    <key>Comment</key>
+    <string>Camera far clip to use when updating reflection probes.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>64.0</real>
+  </map>
     <key>RenderReflectionProbeAmbiance</key>
     <map>
       <key>Comment</key>
@@ -11215,16 +11328,16 @@
       <real>1</real>
     </map>
     <key>ShowMyComplexityChanges</key>
-    <map>
-      <key>Comment</key>
-      <string>How long to show notices about avatar complexity (set to zero to disable those notices)</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>U32</string>
-      <key>Value</key>
-      <integer>10</integer>
-    </map>
+  <map>
+    <key>Comment</key>
+    <string>How long to show notices about avatar complexity (set to zero to disable those notices)</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
     <key>MaxAttachmentComplexity</key>
     <map>
       <key>Comment</key>
@@ -14613,7 +14726,7 @@
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <integer>1</integer>
+      <integer>0</integer>
     </map>
     <key>PreferredBrowserBehavior</key>
     <map>
@@ -15791,17 +15904,7 @@
       <key>Value</key>
       <integer>180</integer>
     </map>
-    <key>OSHibernationMode</key>
-    <map>
-      <key>Comment</key>
-      <string>Whether to prevent OS from hibernating. 0 - can hibernate; 1 - can't hibernate, can turn screen off; 2 - can't hibernate, can't turn screen off </string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>S32</string>
-      <key>Value</key>
-      <integer>0</integer>
-    </map>
+    
     <key>HeightUnits</key>
     <map>
       <key>Comment</key>
@@ -18355,6 +18458,20 @@
       <key>Value</key>
       <boolean>1</boolean>
     </map>
+    <key>AeloAvatarLoadingEffect</key>
+    <map>
+      <key>Comment</key><string>Avatar loading display: Materialize (0), Minimal (1), Classic cloud (2), Off (3).</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloAvatarLoadingInSnapshots</key>
+    <map>
+      <key>Comment</key><string>Include Materialize and Minimal effects in snapshots with visible overlays.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
     <key>AurexaResponsiveZoom</key>
     <map>
       <key>Comment</key>
@@ -18447,5 +18564,593 @@
   <key>RPWatchTogetherV2Enabled</key><map><key>Comment</key><string>Staged Watch Together native theme bridge and window modes.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
   <key>RPWatchTogetherNativeNamesEnabled</key><map><key>Comment</key><string>Read-only Watch name-cache bridge, requiring the V2 master flag.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
   <key>RPWatchTogetherNameMode</key><map><key>Comment</key><string>Watch name labels: display, username, or both.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>both</string></map>
+    <key>RPOrbitNotificationCenter</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the Orbit Notification Center.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitAdaptiveEffects</key>
+    <map>
+      <key>Comment</key>
+      <string>Reduce decorative Orbit HUD effects when frame rate stays low.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitNoticePreferences</key>
+    <map>
+      <key>Comment</key>
+      <string>Popup delivery by Orbit notification type.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>RPOrbitAdaptToSky</key>
+    <map>
+      <key>Comment</key>
+      <string>Tone down bright Orbit surfaces when the active sky is dark.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>RPOrbitButtonFeedback</key>
+    <map>
+      <key>Comment</key>
+      <string>Use shared hover, press, and release feedback with Orbit.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitClickIntensity</key>
+    <map>
+      <key>Comment</key>
+      <string>Orbit click feedback intensity: 0 subtle, 1 normal, 2 playful.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitToastLimit</key>
+    <map>
+      <key>Comment</key>
+      <string>Maximum visible Notification Center popups.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>3</integer>
+    </map>
+    <key>AeloActiveHudPack</key>
+    <map>
+      <key>Comment</key>
+      <string>Local Orbit HUD pack selected in Aelo Studio.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>RPTopBarEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Enable the Orbit HUD instead of the classic top bar.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitStyle</key>
+    <map>
+      <key>Comment</key>
+      <string>Orbit ring geometry preset. Auto follows the active theme.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>Auto</string>
+    </map>
+    <key>RPOrbitWheelKey</key>
+    <map>
+      <key>Comment</key>
+      <string>Function key held to show the Orbit command wheel.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>F8</string>
+    </map>
+    <key>RPOrbitArrival</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the Orbit arrival title on region or parcel changes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitFriends</key>
+    <map>
+      <key>Comment</key>
+      <string>Show locally visible nearby friends as Orbit compass pins.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>RPOrbitConfirmTravel</key>
+    <map>
+      <key>Comment</key>
+      <string>Confirm a teleport started from Orbit Fast Travel.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitIdle</key>
+    <map>
+      <key>Comment</key>
+      <string>Collapse Orbit while idle.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPOrbitClassicMenus</key>
+    <map>
+      <key>Comment</key>
+      <string>Open the original menu hierarchy from the Orbit Menu button.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloLandEstateEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the Land &amp; Estate shortcut and parcel sale chip in Orbit.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloGoToClipboard</key>
+    <map>
+      <key>Comment</key>
+      <string>Offer a local Go to suggestion when a map link is on the clipboard and the viewer regains focus.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloGoToEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Preview Second Life locations through Go to before teleporting.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloScrollableBuildTools</key>
+    <map>
+      <key>Comment</key>
+      <string>Use scrollable tabs and compact resizing in Build Tools.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloDockMotionOverride</key>
+    <map>
+      <key>Comment</key>
+      <string>Animate Orbit docks and theme accents even when the operating system requests reduced motion. The viewer's Reduce interface motion setting still takes priority.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloResponsivePreferences</key>
+    <map>
+      <key>Comment</key>
+      <string>Use the resizable Preferences window and responsive Inventory settings after restarting.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaInventoryDoubleClickEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Use the shared inventory double-click actions.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaDoubleClickAdd</key>
+    <map>
+      <key>Comment</key>
+      <string>Use Add instead of Wear when double-clicking clothing and attachments.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickWarnNoCopy</key>
+    <map>
+      <key>Comment</key>
+      <string>Confirm the first double-click Wear or Add that includes a no-copy item.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickConfirmCount</key>
+    <map>
+      <key>Comment</key>
+      <string>Ask before double-click Wear or Add applies to more than this many items.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>5</integer>
+    </map>
+    <key>AurexaDoubleClickClothing</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for clothing.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickBodyPart</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for body parts.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickObject</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for objects and attachments.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickOutfit</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for outfits.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickAnimation</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for animations.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickGesture</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for gestures.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickLandmark</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for landmarks.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickNotecard</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for notecards.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickTexture</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for textures.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickSound</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for sounds.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickScript</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for scripts.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDoubleClickOther</key>
+    <map>
+      <key>Comment</key>
+      <string>Double-click action for other items.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaQuickChatEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Open a compact composer when the keyboard starts Nearby Chat and its window is closed.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaButtonStylesEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Use the active theme's button and window shapes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaButtonFamily</key>
+    <map>
+      <key>Comment</key>
+      <string>Use the theme's button style or mix in a different family.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaResolvedButtonStyle</key>
+    <map>
+      <key>Comment</key>
+      <string>Current button style from the active theme manifest.</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>36</integer>
+    </map>
+    <key>RPOrbitSounds</key>
+    <map>
+      <key>Comment</key>
+      <string>Play Orbit interface click sounds.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloCursorStyle</key>
+    <map>
+      <key>Comment</key><string>Cursor style: theme default, viewer default, Aelo, Frosted, or Rose</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloAppearanceShape</key>
+    <map>
+      <key>Comment</key><string>Override the active theme's button shape</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloAppearanceLessTransparency</key>
+    <map>
+      <key>Comment</key><string>Use opaque glass surfaces</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloAppearanceMoreContrast</key>
+    <map>
+      <key>Comment</key><string>Use the high contrast appearance tokens</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloAppearanceAdaptive</key>
+    <map>
+      <key>Comment</key><string>Suspend scene blur when GPU frame time is high</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloAppearanceControlsLeft</key>
+    <map>
+      <key>Comment</key><string>Place window controls at the left</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloAppearanceCenterTitle</key>
+    <map>
+      <key>Comment</key><string>Center modern window titles</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>BuyCurrencyAddPaymentURL</key>
+    <map>
+      <key>Comment</key>
+      <string>URL the viewer probes at login; a 200 means the L$ packs floater handles residents without a payment method</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>https://accounts.secondlife.com/packs/floater/add-payment-enabled</string>
+    </map>
+    <key>PaymentMethodURL</key>
+    <map>
+      <key>Comment</key>
+      <string>URL for adding a payment method</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>https://secondlife.com/my/lindex/buy.php?associate_for_viewer=1</string>
+    </map>
+    <key>PaymentMethodStagingURL</key>
+    <map>
+      <key>Comment</key>
+      <string>URL for adding a payment method on the Damballah</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>https://secondlife-staging.com/my/lindex/buy.php?associate_for_viewer=1</string>
+    </map>
+    <key>DebugShowControllerState</key>
+    <map>
+      <key>Comment</key>
+      <string>Display internal controller state values</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>GameControl</key>
+    <map>
+        <key>Comment</key>
+        <string>Game controller settings: global per-mode action mappings plus per-device hardware config. Empty means use built-in defaults.</string>
+        <key>Persist</key>
+        <integer>1</integer>
+        <key>Type</key>
+        <string>LLSD</string>
+        <key>Value</key>
+        <map/>
+    </map>
+    <key>StopMicCaptureWhenMuted</key>
+    <map>
+      <key>Comment</key>
+      <string>Check to stop microphone capture while muted. May cause a hiss on unmute but prevents bluetooth devices always being in voice mode.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
 </map>
 </llsd>

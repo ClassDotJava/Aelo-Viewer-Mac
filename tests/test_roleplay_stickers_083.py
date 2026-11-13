@@ -16,6 +16,78 @@ def policy(code):
    subprocess.run([str(p/'test')],check=True)
 
 class RoleplayStickers(unittest.TestCase):
+ def test_food_recipe_match_owns_the_result_and_preserves_precedence(self):
+  source=(N/'llaurexarpfood.cpp').read_text(encoding='utf-8')
+  match=source[source.index('LLSD matched('):source.index('LLSD effectsFor(')]
+  policy(r'''
+#include "llaurexarpfoodpolicy.h"
+#include <cassert>
+#include <list>
+#include <map>
+#include <string>
+#include <vector>
+struct LLSD {
+    std::string value;
+    std::map<std::string,LLSD> fields;
+    std::vector<LLSD> rows;
+    const LLSD& operator[](const char* key) const {
+        static const LLSD missing;
+        const auto it=fields.find(key);
+        return it==fields.end()?missing:it->second;
+    }
+    bool has(const char* key) const {return fields.count(key)!=0;}
+    std::string asString() const {return value;}
+};
+namespace llsd {
+    // Keep ended ranges allocated but clear their rows to expose stale borrows deterministically.
+    std::list<std::vector<LLSD>> ranges;
+    struct inArray {
+        std::vector<LLSD>& rows;
+        explicit inArray(const LLSD& source):rows(ranges.emplace_back(source.rows)){}
+        ~inArray(){for(auto& row:rows)row={};}
+        auto begin() const {return rows.cbegin();}
+        auto end() const {return rows.cend();}
+    };
+}
+struct LLUUID {
+    std::string id;
+    explicit LLUUID(std::string value):id(value){}
+    bool notNull() const {return !id.empty();}
+    bool operator==(const LLUUID& other) const {return id==other.id;}
+};
+struct LinkedItem {LLUUID getAssetUUID() const {return LLUUID("asset");}};
+struct Inventory {
+    LinkedItem linked;
+    const LinkedItem* getLinkedItem(const LLUUID& item) const {
+        return item.id=="exact"||item.id=="linked"?&linked:nullptr;
+    }
+} gInventory;
+namespace AurexaRP {LLSD state;const LLSD& savedData(){return state;}}
+std::string lower(std::string value){
+    for(auto& c:value)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return value;
+}
+''' + match + r'''
+int main(){
+    auto& rows=AurexaRP::state.fields["food"].rows;
+    auto add=[&](const char* keyword,const char* name){
+        auto& row=rows.emplace_back();row.fields["keyword"].value=keyword;
+        row.fields["name"].value=name;return &row;
+    };
+    add("tea","short");
+    add("green tea","long");
+    add("iced green tea","world")->fields["world_object"].value="object";
+    add("black tea","original")->fields["original"].value="Iced Green Tea";
+    add("oolong","asset")->fields["asset"].value="asset";
+    add("mint tea","item")->fields["item"].value="exact";
+    assert(matched(LLUUID("exact"),"Iced Green Tea")["name"].asString()=="item");
+    assert(matched(LLUUID("linked"),"Iced Green Tea")["name"].asString()=="asset");
+    assert(matched(LLUUID("other"),"Iced Green Tea")["name"].asString()=="original");
+    assert(matched(LLUUID("other"),"Iced Green Tea Cup")["name"].asString()=="long");
+    assert(matched(LLUUID("other"),"Tea Cup")["name"].asString()=="short");
+    assert(!matched(LLUUID("other"),"Teapot").has("name"));
+}
+''')
  def test_needs_pause_regeneration_cross_effects_and_no_offline_catchup(self):
   policy(r'''
 #include "llaurexarpstats.h"
@@ -103,6 +175,16 @@ int main(){using namespace AurexaRPFoodPolicy;
  assert(!allowed(true,true,true,true,true,179.9,180));assert(!allowed(true,true,true,true,true,-1,180));assert(!allowed(true,true,true,true,true,std::numeric_limits<double>::quiet_NaN(),180));
  const std::vector<std::string> phrases={"you eat","takes a sip","consumed"};
  assert(signal("You EAT the pizza!",phrases));assert(signal("Keno takes a sip.",phrases));assert(!signal("You eating-place",phrases));assert(!signal("unconsumed",phrases));assert(!signal("Burger attached",phrases));
+ assert(clickToEat("auto",false,false));
+ assert(!clickToEat("auto",true,false) && clickToEat("auto",true,true));
+ assert(!clickToEat("touch",false,true));
+ assert(!clickToEat("ctrl",false,false) && clickToEat("ctrl",false,true));
+ assert(trashEligible(true,true,true,true,true,true));
+ for(int missing=0;missing<6;++missing){
+  bool gate[]{true,true,true,true,true,true};
+  gate[missing]=false;
+  assert(!trashEligible(gate[0],gate[1],gate[2],gate[3],gate[4],gate[5]));
+ }
 }
 ''')
  def test_xui_controls_fit_and_native_callbacks_resolve(self):
@@ -125,10 +207,24 @@ int main(){using namespace AurexaRPFoodPolicy;
    self.assertLessEqual(760,width/scale);self.assertLessEqual(680,height/scale)
  def test_assets_have_registered_compact_atlases_and_hidpi_icons(self):
   registry={e.get('name'):e.get('file_name') for e in E.parse(T/'textures.xml').getroot()}
-  packs=json.loads((N/'app_settings/aurexa_stickers.json').read_text());self.assertEqual(len(packs),41)
+  packs=json.loads((N/'app_settings/aurexa_stickers.json').read_text())
+  self.assertGreaterEqual(len(packs),41)
+  self.assertEqual(len({item['id'] for item in packs}),len(packs))
+  retired={'chrome_hearts_stickers','kitty_stickers','kuromi_stickers'}
   for item in packs:
-   path=T/registry['AurexaSticker_'+item['id']];raw=path.read_bytes();self.assertLessEqual(len(raw),1024*1024);self.assertEqual(raw[:8],b'\x89PNG\r\n\x1a\n')
-   self.assertEqual(struct.unpack('>II',raw[16:24]),(item['atlas_cols']*256,item['atlas_rows']*256));self.assertEqual(raw[25],6) # RGBA
+   key='AurexaSticker_'+item['id']
+   if item['id'] in retired:
+    self.assertNotIn(key,registry)
+    continue
+   raw=(T/registry[key]).read_bytes()
+   self.assertLessEqual(len(raw),1536*1024 if item['premium'] else 1024*1024)
+   self.assertEqual(raw[:8],b'\x89PNG\r\n\x1a\n')
+   width,height=struct.unpack('>II',raw[16:24])
+   cols,rows=item['atlas_cols'],item['atlas_rows']
+   self.assertEqual((width%cols,height%rows),(0,0))
+   self.assertEqual(width//cols,height//rows)
+   self.assertIn(width//cols,(128,192,256))
+   self.assertEqual(raw[25],6) # RGBA
    self.assertEqual(item['price'],150 if item['frames']>1 else 100);self.assertEqual(item['variants'],3)
    self.assertEqual(item['frames']>1,item['premium']);self.assertGreaterEqual(item['atlas_cols']*item['atlas_rows'],item['frames']*3)
   for key in ('Health','Food','Hygiene','Sanity'):

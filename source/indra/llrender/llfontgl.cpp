@@ -1197,6 +1197,18 @@ LLFontGL* LLFontGL::getFont(const LLFontDescriptor& desc)
     return sFontRegistry->getFont(desc);
 }
 
+const LLFontGL* LLFontGL::scaledWindowFont(const LLFontGL* font, F32 scale)
+{
+    if (!font || !sFontRegistry || scale == 1.f) return font;
+    const auto& original = font->getFontDesc();
+    F32 points = 0.f;
+    if (!sFontRegistry->nameToSize(original.getSize(), points)) return font;
+    const S32 eighths = ll_round(llclamp(points * scale, 8.f, 48.f) * 8.f);
+    const LLFontDescriptor descriptor(original.getName(), "AeloPoints" + std::to_string(eighths), original.getStyle());
+    if (auto* scaled = sFontRegistry->getFont(descriptor)) return scaled;
+    return font;
+}
+
 //static
 LLFontGL* LLFontGL::getFontByName(const std::string& name)
 {

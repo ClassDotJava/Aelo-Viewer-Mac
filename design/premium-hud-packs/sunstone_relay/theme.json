@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "sunstone_relay",
+  "name": "Sunstone Relay",
+  "palette": {
+    "surface": [56, 31, 27],
+    "raised": [82, 44, 34],
+    "edge": [187, 118, 78],
+    "text": [255, 242, 214],
+    "accent": [255, 194, 119]
+  },
+  "layout": {
+    "align": "right", "gap": 5, "inset": 24,
+    "compass_align": "left", "button_shape": "ticket", "dock_shape": "blade", "radius": 13
+  },
+  "compass": {
+    "width": 105, "track": "split",
+    "roof": [21, 5, 5, 5, 5, 5, 5, 7, 9, 18, 23],
+    "floor": [86, 95, 95, 95, 95, 95, 95, 94, 90, 85, 80]
+  },
+  "motion": { "style": "ripple", "period": 6 },
+  "artwork": { "dock": "dock.png", "button": "button.png", "hover": "hover.png", "selected": "selected.png", "compass": "compass.png", "drawer": "drawer.png", "status": "status.png" }
+}

@@ -27,6 +27,7 @@
 
 
 #include "llviewerprecompiledheaders.h"
+#include "llrptopbar.h"
 #include "llpanellogin.h"
 #include "llaurexarlv.h"
 #include "llaurexarp.h"
@@ -35,6 +36,8 @@
 #include "llaurexastickers.h"
 #include "llaurexashopaccount.h"
 #include "llaelowatchtogether.h"
+#include "llaelochatmedia.h"
+#include "llaeloaccountswitch.h"
 #include "llaurexashopupload.h"
 #include "llaurexavisibility.h"
 
@@ -46,7 +49,6 @@
 #include "llfasttimerview.h"
 #include "llfloater360capture.h"
 #include "llfloaterabout.h"
-#include "llfloateraddpaymentmethod.h"
 #include "llfloaterauction.h"
 #include "llfloaterautoreplacesettings.h"
 #include "llfloateravatarpicker.h"
@@ -103,6 +105,7 @@
 #include "llfloaterinspect.h"
 #include "llfloaterinventorysettings.h"
 #include "llfloateraurexa.h"
+#include "llfloateraurexarpinventory.h"
 #include "llaurexaao.h"
 #include "llaurexatheme.h"
 #include "llaurexashop.h"
@@ -151,6 +154,9 @@
 #include "llfloaterperformance.h"
 #include "llfloaterperms.h"
 #include "llfloaterpreference.h"
+#include "llaelopreferencesform.h"
+#include "llaelogoto.h"
+#include "llaelolandestate.h"
 #include "llfloaterpreferencesgraphicsadvanced.h"
 #include "llfloaterpreferenceviewadvanced.h"
 #include "llfloaterpreviewtrash.h"
@@ -178,6 +184,7 @@
 #include "llfloatertestinspectors.h"
 #include "llfloatertestlistview.h"
 #include "llfloatertools.h"
+#include "llaelobuildtools.h"
 #include "llfloatertopobjects.h"
 #include "llfloatertos.h"
 #include "llfloatertoybox.h"
@@ -271,7 +278,6 @@ public:
             const std::list<std::string> blacklist_untrusted = {
                 "360capture",
                 "block_timers",
-                "add_payment_method",
                 "appearance",
                 "associate_listing",
                 "avatar_picker",
@@ -357,6 +363,15 @@ void LLViewerFloaterReg::registerFloaters()
     }
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){AurexaRP::setEnabled(!AurexaRP::enabled());});
     LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("AurexaRP.Enabled", [](LLUICtrl*,const LLSD&){return AurexaRP::enabled();});
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("Aurexa.Inventory", [](LLUICtrl*, const LLSD&)
+    {
+        LLFloaterReg::toggleInstanceOrBringToFront(LLSD(RPTopBar::inventoryFloater()));
+    });
+    LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("Aurexa.InventoryOpen", [](LLUICtrl*, const LLSD&)
+    {
+        const auto* inventory = LLFloaterReg::findInstance(RPTopBar::inventoryFloater());
+        return inventory && inventory->isInVisibleChain();
+    });
     LLFloaterReg::add("aurexa_onboarding", "floater_aurexa_onboarding.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaOnboarding>);
     LLFloaterReg::add("aurexa_stickers", "floater_aurexa_stickers.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaStickers>);
     LLFloaterReg::add("rp_activity", "floater_rp_activity.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterRPSocial>);
@@ -389,6 +404,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_packer", "floater_aurexa_packer.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPacker>);
     LLFloaterReg::add("aurexa_creator", "floater_aurexa_creator.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCreator>);
     LLFloaterReg::add("aurexa_login_background", "floater_aurexa_login_background.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLoginBackground>);
+    LLFloaterReg::add("aelo_volume_mixer", "floater_aelo_volume_mixer.xml", &LLFloaterReg::build<LLFloater>);
     LLFloaterReg::add("aurexa_home", "floater_aurexa_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHome>);
     LLFloaterReg::add("aurexa_environment", "floater_aurexa_environment.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaEnvironment>);
     LLFloaterReg::add("aurexa_overhead", "floater_aurexa_overhead.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater>);
@@ -397,6 +413,8 @@ void LLViewerFloaterReg::registerFloaters()
     AurexaShopAccount::registerUI();AurexaShop::registerDetailUI();AurexaShopUpload::registerUI();AurexaVisibility::registerUI();
     LLFloaterReg::add("aurexa_shop", "floater_aurexa_shop.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaShop>);
     LLFloaterReg::add("aelo_watch_together", "floater_aelo_watch_together.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloWatchTogether>);
+    AeloChatMedia::registerPlayer();
+    AeloAccountSwitch::registerFloater();
     LLFloaterReg::add("aurexa_theme", "floater_aurexa_theme.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTheme>);
     LLFloaterReg::add("aurexa_ao", "floater_aurexa_ao.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaAO>);
     // *NOTE: Please keep these alphabetized for easier merges
@@ -405,7 +423,6 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("360capture", "floater_360capture.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater360Capture>);
     LLFloaterReg::add("block_timers", "floater_fast_timers.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFastTimerView>);
     LLFloaterReg::add("about_land", "floater_about_land.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterLand>);
-    LLFloaterReg::add("add_payment_method", "floater_add_payment_method.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAddPaymentMethod>);
     LLFloaterReg::add("appearance", "floater_my_appearance.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterSidePanelContainer>);
     LLFloaterReg::add("associate_listing", "floater_associate_listing.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAssociateListing>);
     LLFloaterReg::add("auction", "floater_auction.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAuction>);
@@ -422,8 +439,10 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("buy_land", "floater_buy_land.xml", &LLFloaterBuyLand::buildFloater);
     LLFloaterReg::add("buy_object", "floater_buy_object.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuy>);
     LLFloaterReg::add("buy_object_contents", "floater_buy_contents.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuyContents>);
-    LLFloaterReg::add("build", "floater_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterTools>);
-    LLFloaterReg::add("build_options", "floater_build_options.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuildOptions>);
+    LLFloaterReg::add("build", "floater_tools.xml", &LLFloaterReg::build<LLAeloBuildTools>);
+    LLFloaterReg::add("build_options", gSavedSettings.getBOOL("AeloScrollableBuildTools") ?
+        "floater_aelo_build_options.xml" : "floater_build_options.xml",
+        &LLFloaterReg::build<LLFloaterBuildOptions>);
     LLFloaterReg::add("bulk_upload", "floater_bulk_upload.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBulkUpload>);
     LLFloaterReg::add("bumps", "floater_bumps.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBump>);
 
@@ -478,6 +497,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("incoming_call", "floater_incoming_call.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLIncomingCallDialog>);
     LLFloaterReg::add("aurexa_inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);
     LLFloaterReg::add("inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);
+    LLFloaterReg::add("aurexa_rp_inventory", "floater_aurexa_rp_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRPInventory>);
     LLFloaterReg::add("inspect", "floater_inspect.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterInspect>);
     LLFloaterReg::add("inventory_thumbnails_helper", "floater_inventory_thumbnails_helper.xml", (LLFloaterBuildFunc) &LLFloaterReg::build<LLFloaterInventoryThumbnailsHelper>);
     LLFloaterReg::add("item_properties", "floater_item_properties.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterItemProperties>);
@@ -527,7 +547,14 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("performance", "floater_performance.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPerformance>);
     LLFloaterReg::add("perms_default", "floater_perms_default.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPermsDefault>);
     LLFloaterReg::add("places", "floater_places.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterSidePanelContainer>);
-    LLFloaterReg::add("preferences", "floater_preferences.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPreference>);
+    static LLPanelInjector<LLAeloInventoryPreferences> aelo_inventory_preferences("panel_aelo_inventory_preferences");
+    static LLPanelInjector<LLAeloRLVPreferences> aelo_rlv_preferences("panel_aelo_rlv_preferences");
+    if (gSavedSettings.getBOOL("AeloResponsivePreferences"))
+        LLFloaterReg::add("preferences", "floater_aelo_preferences.xml", &LLFloaterReg::build<LLAeloPreferences>);
+    else
+        LLFloaterReg::add("preferences", "floater_preferences.xml", &LLFloaterReg::build<LLFloaterPreference>);
+    LLFloaterReg::add("aelo_go_to", "floater_aelo_go_to.xml", &LLFloaterReg::build<LLAeloGoTo>);
+    LLFloaterReg::add("aelo_land_estate", "floater_aelo_land_estate.xml", &LLFloaterReg::build<LLAeloLandEstate>);
     LLFloaterReg::add("prefs_graphics_advanced", "floater_preferences_graphics_advanced.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPreferenceGraphicsAdvanced>);
     LLFloaterReg::add("prefs_view_advanced", "floater_preferences_view_advanced.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPreferenceViewAdvanced>);
     LLFloaterReg::add("prefs_proxy", "floater_preferences_proxy.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPreferenceProxy>);

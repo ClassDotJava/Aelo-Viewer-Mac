@@ -96,6 +96,8 @@ LLUUID find_ui_sound(const char * namep)
 {
     std::string name = ll_safe_string(namep);
     if (name == "AurexaSoundThemeClick") return LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).uuid);
+    for (const auto& sound : AeloAppearance::sounds)
+        if (name == sound.setting) return LLUUID(sound.id);
     LLUUID uuid = LLUUID(NULL);
     LLUI *ui_inst = LLUI::getInstance();
     if (!ui_inst->mSettingGroups["config"]->controlExists(name))
@@ -142,6 +144,7 @@ const char* defaultClick()
     auto* config = LLUI::getInstance()->mSettingGroups["config"];
     // Empty means inherit; a null UUID is an explicit silent choice.
     if (!config->getString("AurexaSoundButtons").empty()) return "AurexaSoundButtons";
+    if (AeloAppearance::enabled()) return "AeloAppearancePress";
     if (config->getBOOL("AurexaThemeClicks")) return "AurexaSoundThemeClick";
     return config->getBOOL("AurexaSoftClicks") ? "AurexaSoundSoftClick" : nullptr;
 }
@@ -169,10 +172,17 @@ const char* route(const char* requested)
 {
     if (!requested) return nullptr;
     const std::string name(requested);
+    if (AeloAppearance::enabled())
+    {
+        if (name == "UISndClickRelease") return nullptr;
+        if (name == "UISndAlert") return "AeloAppearanceToast";
+        if (name == "UISndInvalidOp" || name == "UISndBadKeystroke") return "AeloAppearanceError";
+    }
     const bool legacyClick = name == "UISndClick" || name == "UISndClickRelease";
     const bool customClick = name == "AurexaSoundThemeClick" || name == "AurexaSoundSoftClick" || name == "AurexaSoundButtons" ||
         name == "AurexaSoundInventory" || name == "AurexaSoundAO" || name == "AurexaSoundChat" ||
-        name == "AurexaSoundTravel" || name == "AurexaSoundAppearance";
+        name == "AurexaSoundTravel" || name == "AurexaSoundAppearance" ||
+        name == "AeloAppearancePress" || name == "AeloAppearanceToggle";
     // Window open/close sounds otherwise layer the old SL effect over the new click.
     // Keep alerts, incoming messages, errors, music and world audio unchanged.
     if (defaultClick() && (name == "UISndWindowOpen" || name == "UISndWindowClose")) return nullptr;

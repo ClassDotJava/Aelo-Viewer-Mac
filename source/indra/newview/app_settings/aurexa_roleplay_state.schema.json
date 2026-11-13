@@ -172,6 +172,59 @@
             "type": "number",
             "minimum": -100,
             "maximum": 100
+          },
+          "asset": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "world_object": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "servings_left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "eat_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "attach_to": {
+            "enum": [
+              "hand",
+              "mouth",
+              "none"
+            ]
+          },
+          "world_click": {
+            "enum": [
+              "auto",
+              "eat",
+              "ctrl",
+              "touch"
+            ]
+          },
+          "disposal": {
+            "enum": [
+              "default",
+              "keep",
+              "trash",
+              "leave"
+            ]
+          },
+          "quick_eat": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -326,6 +379,34 @@
     },
     "offline_eligible": {
       "type": "boolean"
+    },
+    "eaten_items": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object"
+      }
+    },
+    "food_pending": {
+      "type": "object",
+      "required": [
+        "object",
+        "time"
+      ],
+      "properties": {
+        "object": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "item": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "time": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

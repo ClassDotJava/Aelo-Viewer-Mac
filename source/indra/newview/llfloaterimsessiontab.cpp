@@ -26,6 +26,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelochatmedia.h"
 #include "llspeakers.h"
 
 #include "llfloaterimsessiontab.h"
@@ -330,6 +331,11 @@ bool LLFloaterIMSessionTab::postBuild()
     });
     if(auto* hub=findChild<LLButton>("aurexa_hub"))hub->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_experience",LLSD("conversations"));});
     mInputEditor = getChild<LLChatEntry>("chat_editor");
+    if (auto* gif = findChild<LLButton>("aelo_gif_picker"))
+        gif->setClickedCallback([this](LLUICtrl*, const LLSD&)
+        {
+            if (mInputEditor && mInputEditor->getEnabled()) AeloChatMedia::chooseGif(*mInputEditor);
+        });
 
     mChatLayoutPanel = getChild<LLLayoutPanel>("chat_layout_panel");
     mInputPanels = getChild<LLLayoutStack>("input_panels");
@@ -344,8 +350,6 @@ bool LLFloaterIMSessionTab::postBuild()
     mInputEditorPad = mChatLayoutPanelHeight - mInputEditor->getRect().getHeight();
 
     setOpenPositioning(LLFloaterEnums::POSITIONING_RELATIVE);
-
-    updateUniqueName();
 
     mSaveRect = isNearbyChat()
                     &&  !gSavedPerAccountSettings.getBOOL("NearbyChatIsNotTornOff");
@@ -410,22 +414,6 @@ bool LLFloaterIMSessionTab::postBuild()
 LLParticipantList* LLFloaterIMSessionTab::getParticipantList()
 {
     return dynamic_cast<LLParticipantList*>(LLFloaterIMContainer::getInstance()->getSessionModel(mSessionID));
-}
-
-void LLFloaterIMSessionTab::updateUniqueName()
-{
-    if (isNearbyChat())
-    {
-        return;
-    }
-
-    LLUUID name_id = mSessionID;
-    if (mSession && mSession->isP2PSessionType())
-    {
-        name_id = mSession->mOtherParticipantID;
-    }
-
-    setName("panel_im_" + name_id.asString());
 }
 
 // virtual

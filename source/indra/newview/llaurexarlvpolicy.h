@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@ inline const std::set<std::string>& supported() {
     return names;
 }
 struct Command { std::string name, option, param; bool valid = false; };
+enum class Effect { None, Restrict, Release };
 inline Command parse(std::string text) {
     Command c;
     if (text.empty() || text.size() > 512 || text.find_first_of(" \t\r\n@") != std::string::npos) return c;
@@ -29,6 +31,40 @@ inline bool channel(const std::string& s, int& result) {
     if (s.empty()) return false;
     auto p=std::from_chars(s.data(),s.data()+s.size(),result);
     return p.ec==std::errc() && p.ptr==s.data()+s.size() && result!=0;
+}
+inline Effect effect(const Command& command)
+{
+    if (!command.valid || !command.option.empty()) return Effect::None;
+    if (command.name == "clear") return Effect::Release;
+    if (!supported().count(command.name)) return Effect::None;
+    if (command.param == "n" || command.param == "add") return Effect::Restrict;
+    if (command.param == "y" || command.param == "rem") return Effect::Release;
+    return Effect::None;
+}
+inline std::optional<std::string> commandList(const std::string& options)
+{
+    const auto first = options.find(';');
+    const auto second = first == std::string::npos ? first : options.find(';', first + 1);
+    const auto filter = options.substr(0, first);
+    const auto type = first == std::string::npos ? std::string() :
+        options.substr(first + 1, second == std::string::npos ? second : second - first - 1);
+    const bool any = type.empty() || type == "any";
+    if (!any && type != "add" && type != "reply" && type != "force") return std::nullopt;
+    const auto separator = second == std::string::npos ? ";" : options.substr(second + 1);
+    std::string result;
+    auto append = [&](const std::string& name)
+    {
+        if (name.find(filter) == std::string::npos) return;
+        if (!result.empty()) result += separator;
+        result += name;
+    };
+    if (any || type == "add")
+        for (const auto& name : supported()) append(name);
+    if (any || type == "reply")
+        for (const char* name : {"getcommand", "getstatus", "getstatusall", "version", "versionnew", "versionnum"})
+            append(name);
+    if (any) append("clear");
+    return result;
 }
 inline bool emote(const std::string& text) {
     return text.rfind("/me ",0)==0 || text.rfind("/me'",0)==0;

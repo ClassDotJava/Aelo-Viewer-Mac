@@ -2,15 +2,42 @@
 #ifndef LL_AUREXA_AO_POLICY_H
 #define LL_AUREXA_AO_POLICY_H
 #include <array>
+#include <algorithm>
+#include <cctype>
 #include <set>
 #include <string>
 namespace AurexaAO
 {
-inline constexpr std::array<const char*, 17> states = {
+inline constexpr std::array<const char*, 18> states = {
     "Standing", "Walking", "Running", "Sitting", "Ground sitting", "Crouching",
     "Crouch walking", "Flying", "Hovering", "Flying up", "Flying down",
-    "Jumping", "Falling", "Landing", "Turning left", "Turning right", "Pre-jump"
+    "Jumping", "Falling", "Landing", "Turning left", "Turning right", "Pre-jump", "Typing"
 };
+inline std::string lowercase(std::string text)
+{
+    std::transform(text.begin(),text.end(),text.begin(),[](unsigned char c){return char(std::tolower(c));});
+    return text;
+}
+inline std::string firestormState(const std::string& folder)
+{
+    const auto key=lowercase(folder.substr(0,folder.find(':')));
+    for (const auto* state : states) if (key==lowercase(state)) return state;
+    if (key=="sitting on ground" || key=="sit.g") return "Ground sitting";
+    if (key=="pre jumping" || key=="jump.p") return "Pre-jump";
+    if (key=="flying slow" || key=="fly.n") return "Flying";
+    if (key=="soft landing" || key=="standing up" || key=="land.n" || key=="stand.u") return "Landing";
+    if (key=="stand.1" || key=="stand.2" || key=="stand.3") return "Standing";
+    if (key=="walk.n") return "Walking";
+    if (key=="sit.n") return "Sitting";
+    if (key=="walk.c") return "Crouch walking";
+    if (key=="hover.n") return "Hovering";
+    if (key=="hover.u") return "Flying up";
+    if (key=="hover.d") return "Flying down";
+    if (key=="jump.n") return "Jumping";
+    if (key=="turn.l") return "Turning left";
+    if (key=="turn.r") return "Turning right";
+    return {};
+}
 inline bool repeatable(const std::string& state)
 {
     return state=="Standing" || state=="Walking" || state=="Running" || state=="Crouching" ||

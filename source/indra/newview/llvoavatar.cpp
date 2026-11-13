@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelomaterialize.h"
 #include "llaurexashop.h"
 #include "llaurexatools.h"
 #include "llaurexasocial.h"
@@ -3319,6 +3320,9 @@ void LLVOAvatar::idleUpdateLipSync(bool voice_enabled)
 
 void LLVOAvatar::idleUpdateLoadingEffect()
 {
+    const bool classic = AeloMaterialize::classicCloud();
+    if (!classic && mPartSourcep.notNull()) deleteParticleSource();
+
     // update visibility when avatar is partially loaded
     if (!mFullyLoaded && updateIsFullyLoaded()) // Avoid repeat calculations by checking if mFullyLoaded is true first.
     {
@@ -3340,10 +3344,11 @@ void LLVOAvatar::idleUpdateLoadingEffect()
                 }
             }
 
+            AeloMaterialize::ready(*this);
             deleteParticleSource();
             updateLOD();
         }
-        else
+        else if (classic)
         {
             LLPartSysData particle_parameters;
 
@@ -3468,7 +3473,7 @@ void LLVOAvatar::idleUpdateNameTag(const LLVector3& root_pos_last)
         static LLCachedControl<bool> render_name_show_self(gSavedSettings, "RenderNameShowSelf");
         static LLCachedControl<S32> name_tag_mode(gSavedSettings, "AvatarNameTagMode");
         render_name = render_name
-            && !gAgentCamera.cameraMouselook()
+            && !gAgentCamera.isHidingAvatarForFirstPerson()
             && (visible_chat || (render_name_show_self && name_tag_mode));
     }
 

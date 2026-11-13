@@ -122,23 +122,69 @@ int main(){using namespace AurexaShoeContact;
 }
 ''')
 
+    def test_rigged_contact_keeps_sparse_soles_and_distinguishes_crossed_feet(self):
+        compile_run(r'''
+#include "llaurexashoecontact.h"
+#include <cassert>
+#include <limits>
+int main(){using namespace AurexaShoeContact;
+ const int palette[]={jointFoot("mPelvis"),jointFoot("L_FOOT"),jointFoot("mToeRight")};
+ assert(palette[0]==-1 && palette[1]==0 && palette[2]==1);
+ assert(jointFoot("R_LOWER_LEG")==1 && jointFoot("mAnkleLeft")==0);
+ const float fittedLeft[]={1.7f,.3f,0.f,0.f};
+ const float bentoRight[]={2.8f,1.2f,0.f,0.f};
+ const float mixed[]={.55f,2.45f,0.f,0.f};
+ assert(validSkinWeights(fittedLeft,3) && weightedFoot(fittedLeft,palette)==0);
+ assert(validSkinWeights(bentoRight,3) && weightedFoot(bentoRight,palette)==1);
+ assert(weightedFoot(mixed,palette)==-1);
+ assert(sampleFoot(.02f,.01f,-.2f,-.2f,0)==0);
+ assert(sampleFoot(.01f,.02f,-.2f,-.2f,1)==1);
+ assert(sampleFoot(.01f,.25f,-.2f,-.2f,1)==0);
+ assert(sampleFoot(.02f,.01f,.9f,-.2f,0)==1);
+ assert(sampleFoot(.01f,.02f,-.2f,-.2f)==0);
+ float sole=std::numeric_limits<float>::infinity();
+ std::vector<float> denseFeet(2000,-.05f),boot{-0.22f,-0.19f,-0.18f},stray{-0.8f,-0.7f};
+ assert(lowerSole(denseFeet,sole) && sole==-.05f);
+ assert(lowerSole(boot,sole) && sole==-.22f);
+ assert(!lowerSole(denseFeet,sole) && !lowerSole(stray,sole) && sole==-.22f);
+}
+''')
+
     def test_theme_swap_and_material_identity(self):
         module=ast.parse((ROOT/'tests/test_resources_080.py').read_text())
         pre=next(ast.literal_eval(n.value) for n in module.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='pre' for t in n.targets))
         header=(UI/'llaurexaglass.h').read_text()
         logic=header[header.index('inline std::string premiumStyle()'):header.index('inline bool enabled(')]
-        compile_run(pre+'\nnamespace AurexaPremium { bool light(const std::string&){return true;} }\n'+logic+r'''
+        compile_run(pre+r'''
+#include <string_view>
+namespace AeloAppearance { struct Tokens { bool dark=true; } tokens; bool enabled(){return false;} }
+namespace AeloIncludedThemes {
+enum class Style { None, NightDrive, Porcelain };
+Style style(std::string_view id){return id=="night_drive"?Style::NightDrive:id=="porcelain"?Style::Porcelain:Style::None;}
+}
+namespace AeloPremiumScenes {
+enum class Style { None, DeepCurrent, VelvetHour };
+Style style(std::string_view id){return id=="deep_current"?Style::DeepCurrent:id=="velvet_hour"?Style::VelvetHour:Style::None;}
+}
+namespace AurexaPremium { bool light(const std::string&){return true;} }
+'''+logic+r'''
 int main(){
  booleans["AurexaDashboardTheme"]=true;assert(outlineDock());
  assert(themedImage("Surface")=="AurexaDashboardSurface");
  booleans["AurexaWhiteMatte"]=true;assert(outlineDock());
  assert(themedImage("Surface")=="AurexaWhiteMatteSurface");
- booleans["AurexaDashboardTheme"]=false;assert(modern());assert(!outlineDock());
+ booleans["AurexaDashboardTheme"]=false;assert(modern());assert(outlineDock());
  assert(themedImage("Surface")=="AurexaModernSurface");
  assert(themedImage("Control")=="AurexaModernControl");
+ booleans["AurexaGlassTheme"]=true;assert(!outlineDock());
+ booleans["AurexaGlassTheme"]=false;
  booleans["AurexaDashboardTheme"]=true;strings["AurexaActivePremiumTheme"]="dreem";
  assert(!outlineDock());assert(!modern());
- strings["AurexaActivePremiumTheme"]="";strings["AurexaDecorativeTheme"]="kuromi";
+ strings["AurexaActivePremiumTheme"]="deep_current";assert(!outlineDock());
+ assert(themedImage("Backdrop")=="AurexaPremium_deep_current_Backdrop_0");
+ strings["AurexaActivePremiumTheme"]="velvet_hour";assert(!outlineDock());
+ assert(loginImage("Backdrop")=="AurexaLogin70_velvet_hour_Backdrop");
+ strings["AurexaActivePremiumTheme"]="";strings["AurexaDecorativeTheme"]="porcelain";
  assert(!outlineDock());
 }
 ''')

@@ -51,7 +51,7 @@ struct Canvas {
  bool mMove=false;S32 mAxis=0;Point mLast,mCenter;LLVector3 mValues;
  std::string mBone="mHead",mTarget="self";
  void setToolTip(const std::string&){}
-'''+function(ui,'bool handleHover(S32 x,S32 y,MASK mask)').replace(' override','')+'''
+'''+function(ui,'bool handleLegacyHover(S32 x,S32 y,MASK mask)').replace('handleLegacyHover','handleHover')+'''
 };
 int main(){
  Canvas c;gFocusMgr.capture=&c;c.mLast={30,0};

@@ -75,6 +75,7 @@ public:
         Optional<bool>          auto_resize;
         Optional<bool>          use_ellipses;
         Optional<bool>          use_font_color;
+        Optional<std::string>   appearance_role;
 
         // images
         Optional<LLUIImage*>    image_unselected,
@@ -137,6 +138,7 @@ public:
 
         Optional<bool>              use_draw_context_alpha,
                                     draw_focus_border,
+                                    draw_hover_border,
                                     hover_hand_cursor;
 
         Optional<LLBadge::Params>   badge;
@@ -215,6 +217,8 @@ public:
     void            setToggleState(bool b);
 
     void            setHighlight(bool b);
+    bool            isHighlighted() const { return mNeedsHighlight; }
+    F32             aurexaReleaseGlow() const;
     void            setFlashing( bool b, bool force_flashing = false );
     bool            getFlashing() const     { return mFlashing; }
     LLFlashTimer*   getFlashTimer() {return mFlashingTimer;}
@@ -267,6 +271,8 @@ public:
 
     void            setScaleImage(bool scale)           { mScaleImage = scale; }
     bool            getScaleImage() const               { return mScaleImage; }
+    void            setAeloAppearanceRole(std::string_view role);
+    void            setAeloAppearanceGlyph(S32 glyph);
 
     void            setDropShadowedText(bool b);
 
@@ -357,6 +363,10 @@ protected:
 
     bool                        mIsToggle;
     bool                        mScaleImage;
+    S32                         mAeloRole;
+    S32                         mAeloGlyph = 0;
+    bool                        modernHit(S32 x, S32 y) const;
+    bool                        modernSurface() const;
 
     bool                        mDropShadowedText;
     bool                        mAutoResize;
@@ -374,6 +384,7 @@ protected:
 
     bool                        mUseDrawContextAlpha;
     bool                        mDrawFocusBorder;
+    bool                        mDrawHoverBorder;
     bool                        mHoverHandCursor;
 
     /*
@@ -385,6 +396,7 @@ protected:
 
     F32                         mHoverGlowStrength;
     F32                         mAurexaHover = 0.f;
+    F64                         mAurexaReleasedAt = -1.;
     F32                         mCurGlowStrength;
     bool                        mFloatingStyle = false;
     F32                         mFloatingLift = 0.f;

@@ -24,6 +24,18 @@ def authored_collisions(path):
             actions={('action_0','upload_image'),('action_1','upload_model'),('action_1','upload_bulk_mesh'),('action_2','upload_sound'),('action_3','upload_animation')}
             pair=(a.get('name'),b.get('name'))
             if parent.get('name')=='creator_detail' and (set(pair)<=conditional or pair in actions or pair[::-1] in actions):continue
+            if parent.get('name')=='tidy_panel':
+                # Smart Tidy's stage controls reuse the same rows. Compare
+                # controls within each stage and any controls shared by stages.
+                groups = (
+                    {'tidy_mode','tidy_preview','tidy_quick','tidy_cleanup','tidy_autorun'},
+                    {'tidy_group_approve','tidy_group_skip','tidy_group_change','tidy_group_details','tidy_group_auto'},
+                    {'tidy_autopilot','tidy_rule_pause','tidy_rule_edit','tidy_rule_add','tidy_rule_export','tidy_rule_import'},
+                    {'tidy_undo'},
+                )
+                stages = [next((i for i, group in enumerate(groups) if name in group), None) for name in pair]
+                if None not in stages and stages[0] != stages[1]:
+                    continue
             if min(ra[2],rb[2])-max(ra[0],rb[0])>3 and min(ra[3],rb[3])-max(ra[1],rb[1])>3:result.append((parent.get('name'),*pair))
     return result
 

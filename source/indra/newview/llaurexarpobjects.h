@@ -2,11 +2,13 @@
 #include "llsd.h"
 #include "lluuid.h"
 class LLViewerObject;
+class LLVector3d;
 namespace AurexaRPObjects {
-std::string name(LLViewerObject*);void properties(const LLUUID&,const std::string&);void update(double dt);bool nearType(const std::string& type);LLSD nearby();
+std::string name(LLViewerObject*);LLUUID owner(LLViewerObject*);
+void properties(const LLUUID&,const std::string&,const LLUUID&);void update(double dt);bool nearType(const std::string& type);LLSD nearby();
 bool assign(LLViewerObject*,const std::string&,const std::string&,const LLSD& effects=LLSD());
 void remove(const std::string&);void rename(const std::string&,const std::string&);void beginPick(const std::string&);
-bool pick(S32 x,S32 y);bool picking();void cancelPick();
+void cancelPick();
 void reset();double progress();std::string interaction();
 }
 
@@ -20,5 +22,5 @@ LLSD portable(const LLSD& zone);bool importZone(const LLSD& zone);bool starter(c
 bool transform(LLSD& zone,double dx,double dy,double dz,double degrees,double scale);
 bool assign(LLSD& zone,const LLUUID& object,bool anchor);
 void touch(S32 x,S32 y);
-LLSD current();LLSD servingSpots(bool nearby);bool setServingSpot(const std::string& label,const std::string& recipe,const LLUUID& remove);std::string interaction();double progress();
+LLSD current();LLSD servingSpots(bool nearby);bool setServingSpot(const std::string& label,const std::string& recipe,const LLUUID& remove,const LLVector3d* point=nullptr);std::string interaction();double progress();
 }

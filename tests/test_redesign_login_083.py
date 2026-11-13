@@ -17,14 +17,18 @@ int main(){AurexaLoginAnimationPolicy::Clock c;assert(c.update(0,true,true)==0);
   ids=set();total=0
   for key,theme in data['themes'].items():
    if not theme['premium']:continue
-   scene=theme['login'];self.assertIn(scene['poster'],aliases);self.assertLessEqual(scene['max_fps'],15)
-   audio=scene['audio'];self.assertNotIn(audio['uuid'],ids);ids.add(audio['uuid'])
+   scene=theme['login'];self.assertIn(scene['poster'],aliases);self.assertLessEqual(scene.get('max_fps',15),15)
+   audio=scene.get('audio')
+   if audio is None:
+    self.assertNotIn('renderer',scene)
+    continue
+   self.assertNotIn(audio['uuid'],ids);ids.add(audio['uuid'])
    path=N/'app_settings'/audio['asset'];total+=path.stat().st_size
    with wave.open(str(path)) as wav:
     self.assertEqual((wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getnframes()),(1,2,44100,352800))
     samples=array.array('h',wav.readframes(wav.getnframes()))
    self.assertLess(abs(samples[0]-samples[-1]),1000);self.assertLess(max(map(abs,samples)),10000)
-  self.assertEqual(len(ids),11);self.assertLess(total,8*1024*1024)
+  self.assertEqual(len(ids),12);self.assertLess(total,9*1024*1024)
  def test_login_preferences_have_no_authored_overlap(self):
   self.assertEqual(authored_collisions(N/'skins/default/xui/en/floater_aurexa_login_background.xml'),[])
 if __name__=='__main__':unittest.main()

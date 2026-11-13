@@ -29,14 +29,19 @@
 #include "llaurexavisibility.h"
 #include "llaurexavisibilitypolicy.h"
 #include "llaurexarpobjects.h"
+#include "llaurexarpobjectpicker.h"
+#include "llaurexarpfood.h"
 #include "llaelophotostudio.h"
+#include "llrptopbar.h"
 #include "rpposer.h"
 #include "llaelobulkmesh.h"
+#include "rprigpreview/llpanelrprigpreview.h"
 #include "llaeloflycam.h"
 #include "llaurexasound.h"
 #include "llaurexahelp.h"
 #include "llviewerwindow.h"
 #include "llaurexatheme.h"
+#include "llaurexathemepalette.h"
 
 
 // system library includes
@@ -125,6 +130,7 @@
 #include "llfloaterworldmap.h"
 #include "llfocusmgr.h"
 #include "llfontfreetype.h"
+#include "llgamecontrol.h"
 #include "llgesturemgr.h"
 #include "llglheaders.h"
 #include "llhudmanager.h"
@@ -141,6 +147,7 @@
 #include "llmorphview.h"
 #include "llmoveview.h"
 #include "llnavigationbar.h"
+#include "llaelogoto.h"
 #include "llpaneltopinfobar.h"
 #include "llpopupview.h"
 #include "llpreviewtexture.h"
@@ -774,6 +781,50 @@ public:
                 av_iter++;
             }
         }
+        static LLCachedControl<bool> debug_show_game_controller_state(gSavedSettings, "DebugShowControllerState", false);
+        if (debug_show_game_controller_state())
+        {
+            static const char* axis_names[LLGameControl::NUM_MOVE_DIRS] = {
+                "LEFT","RIGHT","FORWARD","BACKWARD", "TURN LEFT", "TURN RIGHT",
+                "LOOK UP","LOOK DOWN", "UP", "DOWN", "ROLL LEFT", "ROLL RIGHT"
+            };
+            static const char* button_names[LLGameControl::NUM_BUTTONS] = {
+                "A", "B", "X", "Y", "BACK", "SELECT", "START", "LSTICK", "RSTICK",
+                "LSHOULDER", "RSHOULDER", "UP", "DOWN", "LEFT", "RIGHT",
+                "MISC1", "PADDLE1", "PADDLE2", "PADDLE3", "PADDLE4", "TOUCHPAD",
+                "B21", "B22", "B23", "B24", "B25", "B26", "B27", "B28", "B29", "B30", "B31",
+            };
+            const LLGameControl::State& gc_state = LLGameControl::getState();
+            for (size_t i = 0; i < gc_state.mAxes.size(); i+=2)
+            {
+                addText(xpos, ypos, llformat(
+                    "  %-10s %6d   %-10s %6d",
+                    (i < LLGameControl::NUM_MOVE_DIRS) ? axis_names[i] : "AXIS",
+                    (S32)gc_state.mAxes[i],
+                    ((i+1) < LLGameControl::NUM_MOVE_DIRS) ? axis_names[i+1] : "AXIS",
+                    i < gc_state.mAxes.size() ? (S32)gc_state.mAxes[i+1] : 0
+                ));
+                ypos += y_inc;
+            }
+            addText(xpos, ypos, "Game Controller Final State Axes");
+            ypos += y_inc;
+            static const char* pressed = "░░░░░░░░░░";
+            static const char* released = "          ";
+            for (U8 i = 0; i < LLGameControl::NUM_BUTTONS; i += 4)
+            {
+                addText(xpos, ypos, llformat(
+                    "  %-10s %-10s %-10s %-10s",
+                    gc_state.mButtons & (1 << (i+0)) ? pressed : released,
+                    gc_state.mButtons & (1 << (i+1)) ? pressed : released,
+                    gc_state.mButtons & (1 << (i+2)) ? pressed : released,
+                    gc_state.mButtons & (1 << (i+3)) ? pressed : released
+                ));
+                addText(xpos, ypos, llformat("  %-10s %-10s %-10s %-10s", button_names[i],button_names[i+1],button_names[i+2],button_names[i+3]));
+                ypos += y_inc;
+            }
+            addText(xpos, ypos, "Game Controller Final State Buttons");
+            ypos += y_inc;
+        }
         static LLCachedControl<bool> debug_show_render_matrices(gSavedSettings, "DebugShowRenderMatrices", false);
         if (debug_show_render_matrices())
         {
@@ -1214,7 +1265,33 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
 
     // UI gets first refusal. World clicks resume free mouse-look without a pad.
     if(clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AurexaRPZones::pointer(x,y,down))return true;
-    if(down&&clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AurexaRPObjects::pick(x,y))return true;
+    static bool rpLeftDown = false;
+    static bool rpRightDown = false;
+    if (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT)
+    {
+        if (!down && std::exchange(rpLeftDown, false)) return true;
+        if (down)
+        {
+            rpLeftDown = AurexaRPObjectPicker::click(x, y, mask)
+                || AurexaRPFood::worldClick(x, y, mask);
+            if (rpLeftDown) return true;
+        }
+    }
+    if (clicktype == CLICK_RIGHT || clicktype == CLICK_DOUBLERIGHT)
+    {
+        if (!down && std::exchange(rpRightDown, false)) return true;
+        if (down && !(mask & MASK_ALT) && AurexaRPObjectPicker::active())
+        {
+            AurexaRPObjectPicker::cancel();
+            rpRightDown = true;
+            return true;
+        }
+        if (down && AurexaRPFood::worldContext(x,y,mask))
+        {
+            rpRightDown = true;
+            return true;
+        }
+    }
     if(down&&clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AeloPhoto::pickSubject(x,y,mask))return true;
     if(down&&(clicktype==CLICK_RIGHT||clicktype==CLICK_LEFT)&&AeloFlycam::beginWorldLook(x,y,mask))return true;
 
@@ -1341,7 +1418,13 @@ bool LLViewerWindow::handleMiddleMouseDown(LLWindow *window,  LLCoordGL pos, MAS
 LLWindowCallbacks::DragNDropResult LLViewerWindow::handleDragNDrop( LLWindow *window, LLCoordGL pos, MASK mask, LLWindowCallbacks::DragNDropAction action, std::string data)
 {
     LLWindowCallbacks::DragNDropResult result = LLWindowCallbacks::DND_NONE;
-    if(data.rfind("aelo-files-v1\n",0)==0){if(action==LLWindowCallbacks::DNDA_STOP_TRACKING)return LLWindowCallbacks::DND_NONE;return AeloBulkMesh::drop(pos.mX,pos.mY,data,action==LLWindowCallbacks::DNDA_DROPPED)?LLWindowCallbacks::DND_COPY:LLWindowCallbacks::DND_NONE;}
+    if (data.rfind("aelo-files-v1\n", 0) == 0)
+    {
+        if (action == LLWindowCallbacks::DNDA_STOP_TRACKING) return LLWindowCallbacks::DND_NONE;
+        const bool commit = action == LLWindowCallbacks::DNDA_DROPPED;
+        return RPRigPreview::drop(pos.mX, pos.mY, data, commit) || AeloBulkMesh::drop(pos.mX, pos.mY, data, commit)
+            ? LLWindowCallbacks::DND_COPY : LLWindowCallbacks::DND_NONE;
+    }
 
     const bool prim_media_dnd_enabled = gSavedSettings.getBOOL("PrimMediaDragNDrop");
     const bool slurl_dnd_enabled = gSavedSettings.getBOOL("SLURLDragNDrop");
@@ -1359,6 +1442,14 @@ LLWindowCallbacks::DragNDropResult LLViewerWindow::handleDragNDrop( LLWindow *wi
 
                 if (slurl_dnd_enabled)
                 {
+                    if (LLAeloGoTo::enabled() && LLAeloGoTo::isLocationLink(data))
+                    {
+                        if (drop)
+                        {
+                            LLAeloGoTo::open(data);
+                        }
+                        return LLWindowCallbacks::DND_COPY;
+                    }
                     LLSLURL dropped_slurl(data);
                     if(dropped_slurl.isSpatial())
                     {
@@ -1602,30 +1693,12 @@ void LLViewerWindow::handleCloseRequestCanceled()
 
 void LLViewerWindow::handleSuspendRequest()
 {
-    static LLCachedControl<S32> os_hibernation_mode(gSavedSettings, "OSHibernationMode", 0);
-    if (os_hibernation_mode == 0)
-    {
-        LL_INFOS() << "Got a 'suspend' event from OS" << LL_ENDL;
-        // Viewer doesn't handle hibernation.
-        // Just send statistics.
-        LLAppViewer::instance()->sendViewerStatistics(false);
-    }
-    else
-    {
-        LL_INFOS() << "Got a 'suspend' event from OS, disconnecting" << LL_ENDL;
-        // Viewer is set to prevent hibernation if agent isn't away.
-        // If we got here, likely Agent 'went' away then viewer got
-        // a hibernation message.
-        // We have a limited timeframe. Sends stats then disconnect.
-        LLViewerRegion* region = gAgent.getRegion();
-        if (region)
-        {
-            LLAppViewer::instance()->sendViewerStatistics(true);
-            LLAppViewer::instance()->metricsSend(!gDisconnected);
-            // Make sure to show a message.
-            LLAppViewer::instance()->forceDisconnect(LLTrans::getString("YouHaveBeenDisconnected"));
-        }
-    }
+    LLAppViewer::instance()->sendViewerStatistics(false);
+    // Todo: this should send a disconnect request as viewer
+    // can't keep heartbeat up while suspended and will get
+    // disconnected within a minute.
+    // Add a disconnect here once 'prevent OS from sleeping'
+    // feature is ready.
 }
 
 bool LLViewerWindow::handleCloseRequest(LLWindow *window, bool from_user)
@@ -1712,6 +1785,12 @@ void LLViewerWindow::handleFocus(LLWindow *window)
 
     gAgent.onAppFocusGained();
     LLToolMgr::getInstance()->onAppFocusGained();
+    if (LLAeloGoTo::clipboardEnabled())
+    {
+        LLWString clipboard;
+        if (window->pasteTextFromClipboard(clipboard))
+            LLAeloGoTo::captureClipboard(clipboard);
+    }
 
     // See if we're coming in with modifier keys held down
     if (gKeyboard)
@@ -1784,6 +1863,7 @@ bool LLViewerWindow::handleTranslatedKeyDown(KEY key,  MASK mask, bool repeated)
     }
 
     // remaps, handles ignored cases and returns back to viewer window.
+    if (RPTopBar::keyDown(key, mask, repeated)) return true;
     return gViewerInput.handleKey(key, mask, repeated);
 }
 
@@ -1800,6 +1880,7 @@ bool LLViewerWindow::handleTranslatedKeyUp(KEY key,  MASK mask)
         tool_inspectp->keyUp(key, mask);
     }
 
+    if (RPTopBar::keyUp(key, mask)) return true;
     return gViewerInput.handleKeyUp(key, mask);
 }
 
@@ -2531,6 +2612,7 @@ void LLViewerWindow::initWorldUI()
     // Note: we need to load the toolbars only *after* the user is logged in and IW
     if (gToolBarView)
     {
+        gToolBarView->setOrbitLayout(RPTopBar::enabled());
         gToolBarView->loadToolbars();
         gToolBarView->setVisible(true);
     }
@@ -2598,6 +2680,8 @@ void LLViewerWindow::shutdownViews()
     // will crump with LL_ERRS.
     LLModalDialog::shutdownModals();
     LL_INFOS() << "LLModalDialog shut down." << LL_ENDL;
+
+    RPTopBar::shutdown();
 
     // destroy the nav bar, not currently part of gViewerWindow
     // *TODO: Make LLNavigationBar part of gViewerWindow
@@ -2956,7 +3040,7 @@ void LLViewerWindow::draw()
 
     //S32 screen_x, screen_y;
 
-    if (!LLPipeline::RenderUIBuffer)
+    if (!LLPipeline::RenderUIBuffer || RPTopBar::presented())
     {
         LLView::sDirtyRect = getWindowRectScaled();
     }
@@ -3011,6 +3095,17 @@ void LLViewerWindow::draw()
         // Draw tool specific overlay on world
         LLToolMgr::getInstance()->getCurrentTool()->draw();
 
+        if (gAgentCamera.isUsingFlycam() && LLGameControl::isFlycamCrosshairEnabled())
+        {
+            // Same crosshair image/centering LLToolGun::draw() uses for
+            // mouselook's "ShowCrosshairs" -- flycam has no LLTool of its own
+            // to hang this off of, so it's drawn here instead.
+            LLUIImagePtr crosshair = LLUI::getUIImage("crosshairs.tga");
+            crosshair->draw(
+                ( getWorldViewRectScaled().getWidth() - crosshair->getWidth() ) / 2,
+                ( getWorldViewRectScaled().getHeight() - crosshair->getHeight() ) / 2);
+        }
+
         if( gAgentCamera.cameraMouselook() || LLFloaterCamera::inFreeCameraMode() )
         {
             drawMouselookInstructions();
@@ -3025,6 +3120,9 @@ void LLViewerWindow::draw()
         // Draw all nested UI views.
         // No translation needed, this view is glued to 0,0
         mRootView->draw();
+        if (!AeloPhoto::cameraMode() && !RPPoser::protectsScene())
+            AurexaRPFood::drawWorldLabels(getWindowWidthScaled(), getWindowHeightScaled());
+        AurexaRPObjectPicker::draw(getWindowWidthScaled(), getWindowHeightScaled());
 
         if (LLView::sDebugRects)
         {
@@ -3128,12 +3226,18 @@ bool LLViewerWindow::handleKeyUp(KEY key, MASK mask)
 // Takes a single keydown event, usually when UI is visible
 bool LLViewerWindow::handleKey(KEY key, MASK mask)
 {
-    if(AeloPhoto::cameraMode() && LLModalDialog::activeCount()==0 && !gFocusMgr.getTopCtrl())
+    if (key == KEY_F12 && mask == (MASK_CONTROL | MASK_SHIFT) && AurexaRLV::release())
+    {
+        return true;
+    }
+    const auto* cameraPopup = gFocusMgr.getTopCtrl();
+    if(AeloPhoto::cameraMode() && LLModalDialog::activeCount()==0 &&
+        (!mUIVisible || !cameraPopup || !cameraPopup->isInVisibleChain()))
     {
         if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))
         {
             auto* focus=dynamic_cast<LLView*>(gFocusMgr.getKeyboardFocus());
-            const bool world_focus=!focus||!focus->isInVisibleChain()||focus==studio;
+            const bool world_focus=!mUIVisible||!focus||!focus->isInVisibleChain()||focus==studio;
             if((mask==MASK_NONE&&(key==KEY_ESCAPE||((key==KEY_RETURN||key==KEY_TAB)&&world_focus)))
                 ||(key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT)))
                 return studio->handleKeyHere(key,mask);
@@ -3143,7 +3247,8 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     if(key==KEY_ESCAPE && AeloFlycam::active() && !AeloPhoto::cameraMode()){AeloFlycam::stop();return true;}
     if(key==KEY_ESCAPE&&AurexaRPZones::setupActive()){AurexaRPZones::cancel();return true;}
     if(mask==MASK_CONTROL&&(key=='Z'||key=='Y')&&AurexaRPZones::undo(key=='Y'))return true;
-    if(key==KEY_ESCAPE&&AurexaRPObjects::picking()){AurexaRPObjects::cancelPick();return true;}
+    if(key==KEY_ESCAPE&&AurexaRPObjectPicker::active()){AurexaRPObjectPicker::cancel();return true;}
+    if(key==KEY_ESCAPE&&AurexaRPFood::cancelWorldEat())return true;
     if(AeloFlycam::handlesKey(key,mask))return true;
     // hide tooltips on keypress
     LLToolTipMgr::instance().blockToolTips();
@@ -3154,6 +3259,12 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     {
         LL_DEBUGS() << "Key handled by LLSetKeyBindDialog" << LL_ENDL;
         LLViewerEventRecorder::instance().logKeyEvent(key,mask);
+        return true;
+    }
+
+    if (key == 'K' && mask == (MASK_CONTROL | MASK_SHIFT) &&
+        LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode() && LLAeloGoTo::open())
+    {
         return true;
     }
 
@@ -3244,6 +3355,10 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
 
     // give menus a chance to handle modified (Ctrl, Alt) shortcut keys before current focus
     // as long as focus isn't locked
+    if (mask == MASK_CONTROL && gFloaterView && !gFocusMgr.getTopCtrl() && !LLModalDialog::activeCount())
+        if (auto* floater = gFloaterView->getFocusedFloater(); floater && floater->handleAurexaViewKey(key, mask))
+            return true;
+
     if (mask & (MASK_CONTROL | MASK_ALT) && !gFocusMgr.focusLocked())
     {
         // Check the current floater's menu first, if it has one.
@@ -3380,21 +3495,8 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
         gSavedSettings.getS32("LetterKeysFocusChatBar") && !gAgentCamera.cameraMouselook() &&
         !keyboard_focus && key < 0x80 && (mask == MASK_NONE || mask == MASK_SHIFT) )
     {
-        // Initialize nearby chat if it's missing
-        LLFloaterIMNearbyChat* nearby_chat = LLFloaterReg::findTypedInstance<LLFloaterIMNearbyChat>("nearby_chat");
-        if (!nearby_chat)
-        {
-            LLSD name("im_container");
-            LLFloaterReg::toggleInstanceOrBringToFront(name);
-        }
-
-        LLChatEntry* chat_editor = LLFloaterReg::findTypedInstance<LLFloaterIMNearbyChat>("nearby_chat")->getChatBox();
-        if (chat_editor)
-        {
-            // passing NULL here, character will be added later when it is handled by character handler.
-            nearby_chat->startChat(NULL);
-            return true;
-        }
+        // The character handler adds the initiating key to the focused input.
+        if (LLFloaterIMNearbyChat::startKeyboardChat(nullptr)) return true;
     }
 
     // give menus a chance to handle unmodified accelerator keys
@@ -3629,6 +3731,22 @@ void LLViewerWindow::moveCursorToCenter()
     }
 }
 
+void LLViewerWindow::moveCursorTo(S32 x, S32 y)
+{
+    // Clamp to the whole window (not just the world view) so a gamepad-driven
+    // cursor (see LLAgent::applyExternalActions()'s CONTROL_MODE_CURSOR
+    // handling) can reach the menu bar and toolbars, but not escape the window.
+    x = llclamp(x, 0, getWindowWidthScaled());
+    y = llclamp(y, 0, getWindowHeightScaled());
+
+    LLUI::getInstance()->setMousePositionScreen(x, y);
+
+    // on a forced move, all deltas get zeroed out to prevent jumping
+    mCurrentMousePoint.set(x, y);
+    mLastMousePoint.set(x, y);
+    mCurrentMouseDelta.set(0, 0);
+}
+
 
 //////////////////////////////////////////////////////////////////////
 //
@@ -3669,7 +3787,9 @@ void append_xui_tooltip(LLView* viewp, LLToolTip::Params& params)
 // event processing.
 void LLViewerWindow::updateUI()
 {
+    AurexaThemePalette::updateEnvironment();
     AeloPhoto::updateWorkspace();
+    RPTopBar::update(mRootView, mStatusBarContainer, mTopInfoContainer, mChicletContainer, mUIVisible);
     LLFloaterAurexaHelp::updateOnboarding();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
 
@@ -3947,6 +4067,7 @@ void LLViewerWindow::updateUI()
 
         if( mouse_captor )
         {
+            AurexaRPObjectPicker::leave();
             // Pass hover events to object capturing mouse events.
             S32 local_x;
             S32 local_y;
@@ -3994,7 +4115,17 @@ void LLViewerWindow::updateUI()
                 }
             }
 
-            if (!handled && RPPoser::protectsScene())
+            if (handled || !mMouseInWindow || (mask & MASK_ALT) || RPPoser::protectsScene()
+                || AeloPhoto::cameraMode())
+                AurexaRPObjectPicker::leave();
+
+            if (!handled && mMouseInWindow && !(mask & MASK_ALT) && !RPPoser::protectsScene()
+                && !AeloPhoto::cameraMode() && AurexaRPObjectPicker::active())
+            {
+                AurexaRPObjectPicker::hover(x, y, mask);
+                setCursor(UI_CURSOR_CROSS);
+            }
+            else if (!handled && RPPoser::protectsScene())
             {
                 // Scene tools can continue steering during hover after a world click.
                 setCursor(UI_CURSOR_ARROW);
@@ -4771,7 +4902,7 @@ LLViewerObject* LLViewerWindow::cursorIntersect(S32 mouse_x, S32 mouse_y, F32 de
     LLVector3 mouse_world_start = mouse_point_global;
     LLVector3 mouse_world_end   = mouse_point_global + mouse_direction_global * depth;
 
-    if (!LLViewerJoystick::getInstance()->getOverrideCamera())
+    if (!gAgent.isCameraExternallyDriven())
     { //always set raycast intersection to mouse_world_end unless
         //flycam is on (for DoF effect)
         gDebugRaycastIntersection.load3(mouse_world_end.mV);
@@ -5413,24 +5544,20 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
     S32 original_width = 0;
     S32 original_height = 0;
     bool reset_deferred = false;
-    F32 original_fov = LLViewerCamera::getInstance()->getView();
 
     LLRenderTarget scratch_space;
-
-    // Lambda to restore deferred if needed when finished or in the case of early return
-    auto restore_deferred = [&]()
-    {
-        if (reset_deferred)
+    SnapshotCleanup restore_deferred{[&] {
+        if (!reset_deferred)
         {
-            mWorldViewRectRaw = window_rect;
-            LLViewerCamera::getInstance()->setViewNoBroadcast(original_fov);
-            LLViewerCamera::getInstance()->setViewHeightInPixels(mWorldViewRectRaw.getHeight());
-            LLViewerCamera::getInstance()->setAspect(getWorldViewAspectRatio());
-            scratch_space.flush();
-            scratch_space.release();
-            gPipeline.allocateScreenBuffer(original_width, original_height);
+            return;
         }
-    };
+        mWorldViewRectRaw = window_rect;
+        LLViewerCamera::getInstance()->setViewHeightInPixels(mWorldViewRectRaw.getHeight());
+        LLViewerCamera::getInstance()->setAspect(getWorldViewAspectRatio());
+        scratch_space.flush();
+        scratch_space.release();
+        gPipeline.allocateScreenBuffer(original_width, original_height);
+    }};
 
     F32 scale_factor = 1.0f ;
     if (!keep_window_aspect || (image_width > window_width) || (image_height > window_height))
@@ -5451,14 +5578,6 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                     snapshot_width = image_width;
                     snapshot_height = image_height;
                     reset_deferred = true;
-
-                    F32 window_aspect = (F32)window_rect.getWidth() / (F32)window_rect.getHeight();
-                    F32 image_aspect  = (F32)image_width / (F32)image_height;
-                    if (image_aspect > window_aspect)
-                    {
-                        F32 crop = window_aspect / image_aspect;
-                        LLViewerCamera::getInstance()->setViewNoBroadcast(2.f * atanf(tanf(original_fov * 0.5f) * crop));
-                    }
                     mWorldViewRectRaw.set(0, image_height, image_width, 0);
                     LLViewerCamera::getInstance()->setViewHeightInPixels( mWorldViewRectRaw.getHeight() );
                     LLViewerCamera::getInstance()->setAspect( getWorldViewAspectRatio() );
@@ -5514,16 +5633,18 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
     }
     else
     {
-        restore_deferred();
         setBalanceVisible(true);
         return false;
     }
 
-    if(AeloPhoto::mattePass() && (!reset_deferred || !AeloPhoto::prepareRead(image_buffer_x,image_buffer_y))){restore_deferred();return false;}
+    if (AeloPhoto::mattePass() && (!reset_deferred || !AeloPhoto::prepareRead(image_buffer_x, image_buffer_y)))
+    {
+        setBalanceVisible(true);
+        return false;
+    }
 
     if (raw->isBufferInvalid())
     {
-        restore_deferred();
         setBalanceVisible(true);
         return false;
     }
@@ -5685,8 +5806,6 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         // objects on them.
         gPipeline.resetDrawOrders();
     }
-
-    restore_deferred();
 
     if (high_res)
     {
@@ -6393,6 +6512,7 @@ LLRect  LLViewerWindow::calcScaledRect(const LLRect & rect, const LLVector2& dis
 
 S32 LLViewerWindow::getChatConsoleBottomPad()
 {
+    if (RPTopBar::enabled()) return RPTopBar::actionHeight();
     S32 offset = 0;
 
     if(gToolBarView)
@@ -6470,7 +6590,7 @@ void LLViewerWindow::setUIVisibility(bool visible)
 
     if (!visible)
     {
-        gAgentCamera.changeCameraToThirdPerson(false);
+        if (!AeloFlycam::active()) gAgentCamera.changeCameraToThirdPerson(false);
         gFloaterView->hideAllFloaters();
     }
     else

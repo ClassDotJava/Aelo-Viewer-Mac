@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "arcade_cabinet",
+  "name": "Arcade Cabinet",
+  "palette": {
+    "surface": [13, 17, 31],
+    "raised": [30, 37, 62],
+    "edge": [105, 125, 175],
+    "text": [240, 249, 255],
+    "accent": [72, 240, 236]
+  },
+  "layout": {
+    "align": "right",
+    "gap": 9,
+    "inset": 20,
+    "compass_align": "center",
+    "button_shape": "step",
+    "dock_shape": "step",
+    "radius": 9
+  },
+  "compass": {
+    "width": 112,
+    "track": "steps",
+    "roof": [21, 8, 8, 3, 3, 3, 3, 3, 8, 8, 21],
+    "floor": [83, 88, 95, 95, 100, 100, 100, 95, 95, 88, 83]
+  },
+  "motion": { "style": "glint", "period": 4 },
+  "artwork": {
+    "dock": "dock.png",
+    "button": "button.png",
+    "hover": "hover.png",
+    "selected": "selected.png",
+    "compass": "compass.png",
+    "drawer": "drawer.png",
+    "status": "status.png",
+    "window": "window.png",
+    "wallpaper": "wallpaper.png"
+  }
+}

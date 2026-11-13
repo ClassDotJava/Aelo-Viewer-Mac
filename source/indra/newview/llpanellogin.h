@@ -143,9 +143,6 @@ private:
     bool mAlertNotif;
     void updateLoginLayout();
     std::string mLoginTheme;
-    std::string mBackgroundPath;
-    LLPointer<LLViewerTexture> mCustomBackground;
-    F32 mBackgroundAspect = 1.f;
 
     LLButton* mLoginBtn;
     LLLayoutPanel* mGridPanel;

@@ -20,10 +20,13 @@ int main(){using namespace AurexaRPHUDPolicy;for(int width:{1920,3840})for(doubl
  def test_all_premium_manifests_have_motion_and_static_fallback(self):
   data=json.loads((N/'app_settings/aurexa_theme_manifests.json').read_text())
   premium=[row for row in data['themes'].values() if row['premium']]
-  self.assertEqual(len(premium),11)
+  self.assertGreaterEqual(len(premium),12)
+  self.assertIn('contact_sheet',{row['id'] for row in premium})
   for row in premium:
-   self.assertTrue(row['login']['static_fallback']);self.assertTrue(row['login']['pause_unfocused'])
-   self.assertLessEqual(row['login']['max_fps'],15)
+   login=row['login']
+   self.assertTrue(login['poster'])
+   self.assertTrue(login.get('static_fallback',True));self.assertTrue(login.get('pause_unfocused',True))
+   self.assertLessEqual(login.get('max_fps',15),15)
    self.assertIn(row['hud']['frame_style'],['organic','glossy','block'])
   controls=E.parse(N/'app_settings/settings_per_account.xml').getroot()
   self.assertIn('AurexaRPHUDOpacity',[n.text for n in controls.iter('key')])

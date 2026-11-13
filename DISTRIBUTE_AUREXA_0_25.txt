@@ -37,6 +37,7 @@ environment. Script tests and NSIS compilation checks are recorded separately.
 Publish your support contact, privacy policy, known limitations and source
 download with the release. Review the Second Life Third-Party Viewer Policy:
 https://secondlife.com/corporate/third-party-viewers
+See AELO_VIEWER_DIRECTORY.md for the release disclosures and listing steps.
 RLV remains an experimental subset, not full RLV/RLVa compatibility.
 
 TROUBLESHOOTING

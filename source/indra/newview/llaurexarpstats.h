@@ -22,6 +22,11 @@ inline double finite(double value,double fallback=100)
     return std::isfinite(value) ? std::clamp(value, 0., 100.) : fallback;
 }
 
+inline double interactionSpeed(double value)
+{
+    return std::isfinite(value) ? std::clamp(value,.25,4.) : 1.;
+}
+
 inline double deficit(double value,double threshold)
 {
     return std::clamp((threshold-value)/std::max(1.,threshold),0.,1.);

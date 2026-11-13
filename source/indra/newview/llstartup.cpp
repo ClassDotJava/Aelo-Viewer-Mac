@@ -123,6 +123,7 @@
 #include "lldonotdisturbnotificationstorage.h"
 #include "llerrorcontrol.h"
 #include "llfloaterreg.h"
+#include "llfloateraurexarpinventory.h"
 #include "llfocusmgr.h"
 #include "llfloatergridstatus.h"
 #include "llfloaterimsession.h"
@@ -158,6 +159,7 @@
 #include "v3math.h"
 
 #include "llagent.h"
+#include "llaeloaccountswitch.h"
 #include "llagentbenefits.h"
 #include "llagentcamera.h"
 #include "llagentpicksinfo.h"
@@ -491,6 +493,7 @@ bool idle_startup()
     static S32  agent_location_id = START_LOCATION_ID_LAST;
 
     static bool show_connect_box = true;
+    static bool blank_account_login = false;
 
     //static bool stipend_since_login = false;
 
@@ -881,6 +884,14 @@ bool idle_startup()
             show_connect_box = true;
         }
 
+        if (AeloAccountSwitch::takeSelection(gUserCredential))
+        {
+            blank_account_login = gUserCredential.isNull();
+            gRememberUser = !blank_account_login;
+            gRememberPassword = gRememberUser && gSavedSettings.getBOOL("RememberPassword");
+            show_connect_box = true;
+        }
+
         //setup map of datetime strings to codes and slt & local time offset from utc
         // *TODO: Does this need to be here?
         LLStringOps::setupDatetimeInfo(false);
@@ -936,7 +947,7 @@ bool idle_startup()
             // Load all the name information out of the login view
             // NOTE: Hits "Attempted getFields with no login view shown" warning, since we don't
             // show the login view until login_show() is called below.
-            if (gUserCredential.isNull())
+            if (gUserCredential.isNull() && !blank_account_login)
             {
                 LL_DEBUGS("AppInit") << "loading credentials from gLoginHandler" << LL_ENDL;
                 gUserCredential = gLoginHandler.initializeLoginInfo();
@@ -947,6 +958,7 @@ bool idle_startup()
             login_show();
             // connect dialog is already shown, so fill in the names
             LLPanelLogin::populateFields( gUserCredential, gRememberUser, gRememberPassword);
+            blank_account_login = false;
             LLPanelLogin::giveFocus();
 
             // MAINT-3231 Show first run dialog only for Desura viewer
@@ -1625,11 +1637,8 @@ bool idle_startup()
     {
         do_startup_frame();
 
-        gInventory.cancelCacheLoad();
-        LLInventoryModel::loadInventoryCacheAsync(gAgentID);
-
         // These textures are not warrantied to be cached, so needs
-        // to happen with caps granted (textures use asset cap)
+        // to hapen with caps granted
         gTextureList.doPrefetchImages();
 
         // will init images, should be done with caps, but before gSky.init()
@@ -1999,9 +2008,6 @@ bool idle_startup()
         }
         do_startup_frame();
 
-        // Technically can use hardcoded ALEXANDRIA_LIBRARY_OWNER_ID,
-        // as half the inventory already relies on it, and it hasn't
-        // changed in over a decade
         LLSD inv_lib_owner = response["inventory-lib-owner"];
         if(inv_lib_owner.isDefined())
         {
@@ -2009,9 +2015,7 @@ bool idle_startup()
             LLSD id = inv_lib_owner[0]["agent_id"];
             if(id.isDefined())
             {
-                LLUUID library_owner_id = id.asUUID();
-                gInventory.setLibraryOwnerID(library_owner_id);
-                LLInventoryModel::loadInventoryCacheAsync(library_owner_id);
+                gInventory.setLibraryOwnerID(LLUUID(id.asUUID()));
             }
         }
         do_startup_frame();
@@ -2027,72 +2031,26 @@ bool idle_startup()
         LLSD response = LLLoginInstance::getInstance()->getResponse();
 
         LLSD inv_skel_lib = response["inventory-skel-lib"];
-        bool have_lib_skel = inv_skel_lib.isDefined() && gInventory.getLibraryOwnerID().notNull();
-
-        S32 num_ready = 0; // wait for both inventories to be ready before moving on to STATE_INVENTORY_SEND2
-        if (have_lib_skel)
+        if (inv_skel_lib.isDefined() && gInventory.getLibraryOwnerID().notNull())
         {
-            LLInventoryModel::ECacheLoadResult res = gInventory.waitForCacheResult(gInventory.getLibraryOwnerID());
-            if (res == LLInventoryModel::CACHE_READY_TO_PROCESS)
+            LL_PROFILE_ZONE_NAMED("load library inv")
+            if (!gInventory.loadSkeleton(inv_skel_lib, gInventory.getLibraryOwnerID()))
             {
-                do_startup_frame();
-                LL_PROFILE_ZONE_NAMED("load library inv")
-                num_ready++;
-                if (!gInventory.loadSkeleton(inv_skel_lib, gInventory.getLibraryOwnerID()))
-                {
-                    LL_WARNS("AppInit") << "Problem loading inventory-skel-lib" << LL_ENDL;
-                }
+                LL_WARNS("AppInit") << "Problem loading inventory-skel-lib" << LL_ENDL;
             }
-            else if (res == LLInventoryModel::CACHE_PROCESSED)
-            {
-                num_ready++;
-            }
-            // else wait for cache to be ready
         }
-        else
-        {
-            // absent in login response, needs no processing.
-            num_ready++;
-        }
+        do_startup_frame();
 
         LLSD inv_skeleton = response["inventory-skeleton"];
-        bool have_agent_skel = inv_skeleton.isDefined();
-        if (have_agent_skel)
+        if (inv_skeleton.isDefined())
         {
-            LLInventoryModel::ECacheLoadResult res = gInventory.waitForCacheResult(gAgentID);
-            if (res == LLInventoryModel::CACHE_READY_TO_PROCESS)
+            LL_PROFILE_ZONE_NAMED("load personal inv")
+            if (!gInventory.loadSkeleton(inv_skeleton, gAgent.getID()))
             {
-                do_startup_frame();
-                LL_PROFILE_ZONE_NAMED("load personal inv")
-                    num_ready++;
-                if (!gInventory.loadSkeleton(inv_skeleton, gAgentID))
-                {
-                    LL_WARNS("AppInit") << "Problem loading inventory-skeleton" << LL_ENDL;
-                }
+                LL_WARNS("AppInit") << "Problem loading inventory-skel-targets" << LL_ENDL;
             }
-            else if (res == LLInventoryModel::CACHE_PROCESSED)
-            {
-                num_ready++;
-            }
-            // else wait for cache to be ready
         }
-        else
-        {
-            // absent in login response, needs no processing.
-            num_ready++;
-        }
-
-        if (num_ready < 2)
-        {
-            do_startup_frame();
-            return false;
-        }
-
-        // In case agent or library skeleton were not consumed due to
-        // have_agent_skel or have_lib_skel being false, cancel to
-        // drop and clear unused requests.
-        gInventory.cancelCacheLoad();
-
+        do_startup_frame();
         LLStartUp::setStartupState(STATE_INVENTORY_SEND2);
         do_startup_frame();
         return false;
@@ -2645,6 +2603,7 @@ bool idle_startup()
         // LLUserAuth::getInstance()->reset();
 
         LLStartUp::setStartupState( STATE_STARTED );
+        LLFloaterAurexaRPInventory::startAutopilot();
         do_startup_frame();
 
         // Unmute audio if desired and setup volumes.
@@ -3351,7 +3310,6 @@ void reset_login()
     gSky.cleanup(); // mVOSkyp is an inworld object.
     LLWorld::getInstance()->resetClass();
     LLAppearanceMgr::getInstance()->cleanup();
-    gInventory.cancelCacheLoad();
 
     if ( gViewerWindow )
     {   // Hide menus and normal buttons

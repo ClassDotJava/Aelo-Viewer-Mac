@@ -4,7 +4,8 @@ import argparse, shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 EXCLUDED={'.git','__pycache__','node_modules','.DS_Store'}
-TREES=('tests','.github','blender_addon','repair-assets','NameTag-Art-Repair-0.83')
+LOCAL_OUTPUTS={'AELO_SOURCE_REPORT.txt','aurexa-build-log.txt','aurexa-launch-output.txt','START_AUREXA.cmd'}
+TREES=('tests','.github','blender_addon','repair-assets','NameTag-Art-Repair-0.83','design/premium-hud-packs')
 SUFFIXES={'.py','.cmd','.command','.patch','.txt','.md'}
 def prepare(root,destination):
     root=root.resolve();destination=destination.resolve()
@@ -15,6 +16,7 @@ def prepare(root,destination):
     files=[]
     for p in root.iterdir():
         if p.is_symlink():raise RuntimeError('Refusing symlink: '+str(p))
+        if p.name in LOCAL_OUTPUTS:continue
         if p.is_file() and (p.suffix in SUFFIXES or p.name in ('source-lock.json','LICENSE','.gitignore','.gitattributes')):files.append(p)
     # Only export the declared current source; exclude local backups and scratch files.
     files.extend(root/'source'/name for name in sorted(payload))

@@ -115,6 +115,7 @@ def package_release(kit,source,work,app,run,environment,identity=None,notary_pro
     (pending/'BUILD_REPORT.json').write_text(json.dumps(report,indent=2)+'\n')
     export_source(source,kit,pending/(tag+'_Source.zip'))
     (pending/'README.txt').write_text('Aelo Viewer for Intel and Apple Silicon.\n'+report['signature']+'\nMinimum macOS: '+report['minimum_macos']+'\n\n'+
+        'This software is not provided or supported by Linden Lab, the makers of Second Life.\n\n'+
         ('This is not notarized for public distribution. Use Developer ID signing and --notary-profile for a notarized release.\n' if not notary_profile else '')+
         'Test login, voice, media, inventory, AO and themes on both CPU architectures before wider distribution.\nMatching source and checksums are included.\n')
     entries=[p for p in sorted(pending.iterdir()) if p.is_file()]

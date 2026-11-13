@@ -71,10 +71,16 @@ vec3 aurexaColorGrade(vec3 color)
         vec2 uv1=vec2((hi*16.0+c.r*15.0+.5)/256.0,(c.g*15.0+.5)/16.0);
         c=mix(c,mix(texture(aurexa_lut,uv0).rgb,texture(aurexa_lut,uv1).rgb,fract(blue)),aurexa_lut_params.x);
     }
-    vec2 centered=vary_fragcoord*2.0-1.0;
-    c*=1.0-aurexa_fx.x*smoothstep(.25,1.5,dot(centered,centered));
-    float noise=fract(sin(dot(gl_FragCoord.xy+vec2(aurexa_lut_params.y),vec2(12.9898,78.233)))*43758.5453)-.5;
-    c+=noise*aurexa_fx.y*.10;
+    if (aurexa_fx.x > 0.0)
+    {
+        vec2 centered = vary_fragcoord * 2.0 - 1.0;
+        c *= 1.0 - aurexa_fx.x * smoothstep(.25, 1.5, dot(centered, centered));
+    }
+    if (aurexa_fx.y > 0.0)
+    {
+        float noise = fract(sin(dot(gl_FragCoord.xy + vec2(aurexa_lut_params.y), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+        c += noise * aurexa_fx.y * .10;
+    }
     c = clamp(c, vec3(0.0), vec3(1.0));
     vec3 low = c / 12.92;
     vec3 high = pow((c + 0.055) / 1.055, vec3(2.4));

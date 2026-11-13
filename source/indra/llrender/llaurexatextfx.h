@@ -8,7 +8,8 @@
 // No viewer/UI dependencies. Font-atlas alpha is the mask; this only changes
 // foreground RGB, never the glyph coverage, layout, hit testing or message data.
 namespace AurexaTextFX {
-enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha, Moonveil };
+enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha, Moonveil, ContactSheet,
+    Bioluminescent, Footlights, Arcade };
 struct Settings {
     Kind kind=Kind::None;
     float time=0.f, strength=1.f;
@@ -39,8 +40,12 @@ inline Kind kind(const std::string& style){
     if(style=="velvet_senpai")return Kind::Velvet;
     if(style=="static_hearts")return Kind::Static;
     if(style=="seaside_reverie")return Kind::Water;
+    if(style=="contact_sheet")return Kind::ContactSheet;
     if(style=="moonveil")return Kind::Moonveil;
     if(style=="mecha_pulse")return Kind::Mecha;
+    if(style=="deep_current")return Kind::Bioluminescent;
+    if(style=="velvet_hour")return Kind::Footlights;
+    if(style=="arcade_cabinet")return Kind::Arcade;
     return Kind::None;
 }
 inline Settings make(const std::string& style,float time,float strength,bool motion,bool dark){
@@ -93,9 +98,26 @@ inline RGB ink(const Settings& s,float x,float y){
         base=s.dark?RGB{.92f,.92f,.92f}:RGB{.16f,.16f,.16f};
         shine=s.dark?RGB{1.f,1.f,1.f}:RGB{.40f,.40f,.40f};
         amount=.45f*peak(wave(x*.075f+y*.13f-t*.5f));break;
+    case Kind::ContactSheet:
+        base=s.dark?RGB{.98f,.96f,.92f}:RGB{.09f,.08f,.08f};break;
+    case Kind::Bioluminescent:
+        base=s.dark?RGB{.49f,.86f,1.f}:RGB{.10f,.27f,.49f};
+        shine=s.dark?RGB{.94f,.87f,1.f}:RGB{.27f,.16f,.46f};
+        amount=.87f*peak(wave(x*.12f+y*.56f+1.7f*std::sin(x*.18f-t*1.25f)-t*2.1f));
+        break;
+    case Kind::Footlights:
+        base=s.dark?RGB{1.f,.76f,.52f}:RGB{.43f,.14f,.16f};
+        shine=s.dark?RGB{1.f,.98f,.84f}:RGB{.42f,.25f,.07f};
+        amount=.96f*peak(wave(x*.16f-y*.46f-t*2.7f))+.24f*glint(x,y,t);
+        break;
+    case Kind::Arcade:
+        base=s.dark?RGB{.52f,.98f,1.f}:RGB{.20f,.16f,.43f};
+        shine=s.dark?RGB{1.f,.67f,.89f}:RGB{.44f,.08f,.31f};
+        amount=.94f*peak(wave(std::floor(x/3.f)*.39f-y*.52f-t*2.5f));
+        break;
     case Kind::None:break;
     }
-    amount*=clamp(s.strength);
+    amount=clamp(amount)*clamp(s.strength);
     for(int i=0;i<3;++i)base[i]+=(shine[i]-base[i])*amount;
     return base;
 }
@@ -105,6 +127,19 @@ constexpr int MaxAuraParticles=24,MaxAuraVertices=MaxAuraParticles*72;
 struct AuraMesh { std::array<AuraVertex,MaxAuraVertices> vertices; int count=0,particles=0; };
 inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,float right,float bottom,float opacity,int index){
  if(s.kind==Kind::None || !s.motion || s.strength<=0.f || opacity<=0.f || right<=left || top<=bottom || mesh.particles>=MaxAuraParticles)return;
+ if(s.kind==Kind::ContactSheet){
+  const float pass=std::fmod(s.time+float(index)*.035f,4.f);
+  if(pass>.82f)return;
+  const float end=left+(right-left)*clamp(pass*7.f);
+  const float alpha=clamp(opacity)*clamp(s.strength)*clamp((.82f-pass)*4.f);
+  const RGB red=s.dark?RGB{1.f,.34f,.39f}:RGB{.68f,.10f,.13f};
+  const float y=bottom-1.f;
+  for(const auto& point:std::array<std::array<float,2>,6>{{
+      {left,y},{end,y},{end,y-1.f},{left,y},{end,y-1.f},{left,y-1.f}}})
+   mesh.vertices[mesh.count++]={point[0],point[1],red,alpha};
+  ++mesh.particles;
+  return;
+ }
  if(index%3!=0)return;
  const float seed=float(index)*2.39996f+s.phase*.071f;
  const float pulse=wave(s.time*1.8f+seed);
@@ -121,22 +156,23 @@ inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,flo
    const float inner=radius*.67f;
    triangle(cx+std::cos(a)*radius,cy+std::sin(a)*radius,cx+std::cos(b)*radius,cy+std::sin(b)*radius,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
   }
- }else if(s.kind==Kind::Water){
+ }else if(s.kind==Kind::Water || s.kind==Kind::Bioluminescent){
   for(int n=0;n<12;++n){const float a=float(n)*.5235987756f,b=float(n+1)*.5235987756f;
    const float outer=radius*(.7f+.3f*pulse),inner=outer*.62f;
    triangle(cx+std::cos(a)*outer,cy+std::sin(a)*outer,cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
    triangle(cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(b)*inner,cy+std::sin(b)*inner,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
   }
- }else if(s.kind==Kind::Static || s.kind==Kind::Mecha){
+ }else if(s.kind==Kind::Static || s.kind==Kind::Mecha || s.kind==Kind::Arcade){
   const float w=s.kind==Kind::Static?radius:radius*.45f,h=s.kind==Kind::Static?.35f:radius;
   triangle(cx-w,cy-h,cx+w,cy-h,cx+w,cy+h,alpha);triangle(cx-w,cy-h,cx+w,cy+h,cx-w,cy+h,alpha);
  }else{
   const int points=(s.kind==Kind::Sakura||s.kind==Kind::Velvet)?10:(s.kind==Kind::Lofi?6:(s.kind==Kind::Crimson?4:8));
+  const bool sparkle=s.kind==Kind::Eclipse || s.kind==Kind::Velvet || s.kind==Kind::Footlights;
   const float rotation=s.kind==Kind::Sakura?s.time*.45f+seed:0.f;
   for(int n=0;n<points;++n){
    const float a=float(n)*6.283185307f/float(points)+rotation,b=float(n+1)*6.283185307f/float(points)+rotation;
-   const float r0=(s.kind==Kind::Eclipse||s.kind==Kind::Velvet)?(n%2==0?radius:radius*.22f):radius;
-   const float r1=(s.kind==Kind::Eclipse||s.kind==Kind::Velvet)?(n%2==0?radius*.22f:radius):radius;
+   const float r0=sparkle?(n%2==0?radius:radius*.22f):radius;
+   const float r1=sparkle?(n%2==0?radius*.22f:radius):radius;
    const float squash=s.kind==Kind::Crimson?1.4f:(s.kind==Kind::Sakura?.55f:1.f);
    triangle(cx,cy,cx+std::cos(a)*r0*.75f,cy+std::sin(a)*r0*squash,cx+std::cos(b)*r1*.75f,cy+std::sin(b)*r1*squash,alpha);
   }

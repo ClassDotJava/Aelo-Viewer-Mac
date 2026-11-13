@@ -233,11 +233,13 @@ bool LLSidepanelInventory::postBuild()
 // Recover missed login/category notifications without per-frame network work.
 void LLSidepanelInventory::draw()
 {
-    if (!mInventoryPanelInbox.get() && LLFrameTimer::getElapsedSeconds() >= mNextInboxCheck)
+    const auto now=LLFrameTimer::getTotalSeconds();
+    if (!mInventoryPanelInbox.get() && now >= mNextInboxCheck)
     {
-        mNextInboxCheck = LLFrameTimer::getElapsedSeconds() + 2.0;
+        mNextInboxCheck = now + 2.0;
         if (gInventory.isInventoryUsable()) updateInbox();
     }
+    mInboxFetch.tick(now);
     LLPanel::draw();
 }
 
@@ -254,10 +256,12 @@ void LLSidepanelInventory::updateInbox()
     if (inbox_id.isNull())
     {
         observeInboxCreation();
-        if (!mInboxRootRequested && gInventory.getRootFolderID().notNull())
+        const auto now=LLFrameTimer::getTotalSeconds();
+        if (now>=mNextInboxRootRequest && gInventory.getRootFolderID().notNull()
+            && (mNextInboxRootRequest==0. || !gInventory.isCategoryComplete(gInventory.getRootFolderID())))
         {
-            mInboxRootRequested = true;
-            LLInventoryModelBackgroundFetch::instance().start(gInventory.getRootFolderID(), false);
+            mNextInboxRootRequest=now+8.;
+            LLInventoryModelBackgroundFetch::instance().scheduleFolderFetch(gInventory.getRootFolderID(),true);
         }
         getChild<LLTextBox>("inbox_inventory_placeholder")->setText(std::string(
             "Waiting for your Marketplace folder from Second Life. Received Items will appear automatically when it is available."));
@@ -326,7 +330,7 @@ void LLSidepanelInventory::observeInboxModifications(const LLUUID& inboxID)
     // Trigger a load for the entire contents of the Inbox
     //
 
-    LLInventoryModelBackgroundFetch::instance().start(inboxID);
+    mInboxFetch.open(inboxID,LLFrameTimer::getTotalSeconds());
 
     //
     // Set up the inbox inventory view
@@ -372,8 +376,6 @@ void LLSidepanelInventory::openInbox()
     else observeInboxCreation();
     if (mInboxEnabled)
     {
-        const LLUUID inbox_id = gInventory.findCategoryUUIDForType(LLFolderType::FT_INBOX);
-        if (inbox_id.notNull()) LLInventoryModelBackgroundFetch::instance().start(inbox_id);
         getChild<LLPanelMarketplaceInbox>(MARKETPLACE_INBOX_PANEL)->onClearSearch();
         mInboxLayoutPanel->setVisible(true);
         if (auto* panel=mInventoryPanelInbox.get()) panel->initializeViewBuilding();
@@ -384,7 +386,7 @@ void LLSidepanelInventory::openInbox()
 void LLSidepanelInventory::onInboxChanged(const LLUUID& inbox_id)
 {
     // Trigger a load of the entire inbox so we always know the contents and their creation dates for sorting
-    LLInventoryModelBackgroundFetch::instance().start(inbox_id);
+    mInboxFetch.open(inbox_id,LLFrameTimer::getTotalSeconds());
 
 #if AUTO_EXPAND_INBOX
     // Expand the inbox since we have fresh items
@@ -408,6 +410,7 @@ void LLSidepanelInventory::onToggleInboxBtn()
 
     if (inbox_expanded)
     {
+        mInboxFetch.open(gInventory.findCategoryUUIDForType(LLFolderType::FT_INBOX),LLFrameTimer::getTotalSeconds(),true);
         mInboxLayoutPanel->setTargetDim(llmax(160, gSavedPerAccountSettings.getS32("InventoryInboxHeight")));
         if (mInboxLayoutPanel->isInVisibleChain())
     {

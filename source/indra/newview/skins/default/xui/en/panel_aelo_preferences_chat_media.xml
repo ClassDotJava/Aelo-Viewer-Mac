@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_chat_media_preferences" width="612" height="526" layout="topleft">
+  <text name="chat_media_title" left="18" top="16" width="470" height="24" layout="topleft"
+        font="SansSerifBold" text_color="AurexaText" follows="left|top">Chat media</text>
+  <check_box name="chat_media_enabled" label="Show GIF and video cards in chat" control_name="AeloChatMediaEnabled"
+             left="18" top="50" width="470" height="22" layout="topleft" follows="left|top" />
+  <check_box name="chat_media_autoplay" label="Automatically play eligible GIFs while visible" control_name="AeloChatMediaAutoplay"
+             left="18" top="81" width="470" height="22" layout="topleft" follows="left|top" />
+  <check_box name="chat_media_friends" label="Only show media from friends and me" control_name="AeloChatMediaFriendsOnly"
+             left="18" top="112" width="470" height="22" layout="topleft" follows="left|top" />
+  <text name="chat_media_privacy" left="18" top="150" width="470" height="58" layout="topleft"
+        text_color="AurexaMuted" word_wrap="true" follows="left|top|right">
+    GIFs load directly from their provider. Click a GIF to pause or play it. Reduce Motion starts GIFs paused. Play video starts it inside chat when there is room, and Pop out opens the separate player.
+  </text>
+</panel>

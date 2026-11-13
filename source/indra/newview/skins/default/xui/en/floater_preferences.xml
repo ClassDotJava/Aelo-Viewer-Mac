@@ -29,6 +29,8 @@
     <panel class="panel_preference_controls" filename="panel_preferences_controls.xml" label="Controls" layout="topleft" help_topic="preferences_controls_tab" name="controls" />
     <panel class="panel_preference" filename="panel_preferences_aurexa_region.xml" label="People &amp; Region" layout="topleft" name="aurexa_region" />
     <panel class="panel_preference" filename="panel_preferences_aurexa_roleplay.xml" label="Roleplay" layout="topleft" name="aurexa_roleplay" />
+    <panel class="panel_preference" filename="panel_preferences_aurexa_inventory.xml" label="Inventory" layout="topleft" name="aurexa_inventory" />
     <panel class="panel_preference" filename="panel_preferences_aurexa_shop_account.xml" label="Shop account" layout="topleft" name="aurexa_shop_account" />
+    <panel class="panel_preference_game_control" filename="panel_preferences_game_control.xml" label="Game Controls" layout="topleft" help_topic="preferences_game_control_tab" name="game_control" />
   </tab_container>
 </floater>

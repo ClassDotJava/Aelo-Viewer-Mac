@@ -58,7 +58,8 @@
             <avatar_icon follows="left|bottom" name="avatar_icon" height="20" default_icon_name="Generic_Person" layout="topleft" left="3" bottom="-4" visible="false" width="20" />
             <group_icon follows="left|bottom" name="group_chat_icon" height="20" default_icon_name="Generic_Group" layout="topleft" left="3" bottom="-4" visible="false" width="20" />
             <icon follows="left|bottom" height="20" image_name="Nearby_chat_icon" layout="topleft" left="3" bottom="-4" name="nearby_chat_icon" visible="false" width="20" />
-            <chat_editor layout="topleft" expand_lines_count="5" follows="left|right|bottom" font="SansSerifSmall" height="20" is_expandable="true" text_tentative_color="TextFgTentativeColor" bg_writeable_color="ScriptBackground" name="chat_editor" max_length="1023" spellcheck="true" tab_group="3" bottom="-3" left_pad="5" right="-30" wrap="true" />
+            <chat_editor layout="topleft" expand_lines_count="5" follows="left|right|bottom" font="SansSerifSmall" height="20" is_expandable="true" text_tentative_color="TextFgTentativeColor" bg_writeable_color="ScriptBackground" name="chat_editor" max_length="1023" spellcheck="true" tab_group="3" bottom="-3" left_pad="5" right="-70" wrap="true" />
+            <button name="aelo_gif_picker" label="GIF" tool_tip="Find and send a GIF" follows="right|bottom" layout="topleft" bottom="-2" right="-28" height="25" width="38" />
             <button name="emoji_recent_panel_toggle_btn" tool_tip="Shows/hides recent emojis" follows="right|bottom" font="EmojiLarge" image_hover_unselected="Toolbar_Middle_Over" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" image_overlay="Emoji_Picker_Icon" bottom="-2" right="-1" height="25" width="25" label_shadow="false" draw_focus_border="true" />
           </layout_panel>
           <layout_panel auto_resize="false" name="input_button_layout_panel" width="32">

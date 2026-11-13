@@ -53,7 +53,7 @@
 #include "llviewerwindow.h"
 #include "pipeline.h"
 #include "llviewercontrol.h"
-#include "llviewermenufile.h" //LLFilePickerThread
+#include "llviewermenufile.h"
 #include "llstring.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
@@ -86,42 +86,6 @@ constexpr double RETAIN_COEFFICIENT = 100;
 constexpr S32 SMOOTH_VALUES_NUMBER = 10;
 constexpr S32 PREVIEW_RENDER_SIZE = 1024;
 constexpr F32 PREVIEW_CAMERA_DISTANCE = 16.f;
-
-class LLMeshFilePicker : public LLFilePickerThread
-{
-public:
-    LLMeshFilePicker(LLModelPreview* mp, S32 lod);
-    virtual void notify(const std::vector<std::string>& filenames);
-
-private:
-    LLModelPreview* mMP;
-    S32 mLOD;
-};
-
-LLMeshFilePicker::LLMeshFilePicker(LLModelPreview* mp, S32 lod)
-: LLFilePickerThread(LLFilePicker::FFLOAD_MODEL)
-    {
-        mMP = mp;
-        mLOD = lod;
-    }
-
-void LLMeshFilePicker::notify(const std::vector<std::string>& filenames)
-{
-    if(LLAppViewer::instance()->quitRequested())
-    {
-        return;
-    }
-
-    if (filenames.size() > 0)
-    {
-        mMP->loadModel(filenames[0], mLOD);
-    }
-    else
-    {
-        //closes floater
-        mMP->loadModel(std::string(), mLOD);
-    }
-}
 
 //-----------------------------------------------------------------------------
 // LLFloaterModelPreview()
@@ -354,11 +318,12 @@ void LLFloaterModelPreview::initModelPreview()
 //static
 void LLFloaterModelPreview::showModelPreview(const LLUUID& dest_folder)
 {
-    LLFloaterModelPreview* fmp = (LLFloaterModelPreview*)LLFloaterReg::getInstance("upload_model");
+    auto* fmp = LLFloaterReg::getTypedInstance<LLFloaterModelPreview>("upload_model");
     if (fmp && !fmp->isModelLoading())
     {
         fmp->cancelBatchReview("Review interrupted by single mesh upload");
         fmp->setUploadDestination(dest_folder);
+        fmp->openFloater();
         fmp->loadHighLodModel();
     }
 }
@@ -483,8 +448,29 @@ void LLFloaterModelPreview::prepareToLoadModel(S32 lod)
 }
 void LLFloaterModelPreview::loadModel(S32 lod)
 {
+    if (isModelLoading())
+    {
+        return;
+    }
+
     prepareToLoadModel(lod);
-    (new LLMeshFilePicker(mModelPreview, lod))->getFile();
+    auto onPicked = [floater = getHandle(), model = mModelPreview->getHandle(), lod](
+        const std::vector<std::string>& filenames, LLFilePicker::ELoadFilter, LLFilePicker::ESaveFilter)
+    {
+        auto* preview = model.get();
+        auto* window = floater.get();
+        if (!preview || !window || LLAppViewer::instance()->quitRequested())
+        {
+            return;
+        }
+        if (filenames.empty() || !window->getVisible())
+        {
+            preview->mLoading = false;
+            return;
+        }
+        preview->loadModel(filenames.front(), lod);
+    };
+    LLFilePickerReplyThread::startPicker(onPicked, LLFilePicker::FFLOAD_MODEL, false, onPicked);
 }
 
 void LLFloaterModelPreview::loadModel(S32 lod, const std::string& file_name, bool force_disable_slm)

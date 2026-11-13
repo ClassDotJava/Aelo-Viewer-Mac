@@ -6,7 +6,7 @@
 #include <array>
 namespace AurexaLayout
 {
-inline bool independent(const std::string& style) { return style == "roleplay_survival" || style == "moonveil" || style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore"; }
+inline bool independent(const std::string& style) { return style == "roleplay_survival" || style == "moonveil" || style == "contact_sheet" || style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore"; }
 inline std::string toolbarFile(const std::string& style)
 {
     return independent(style) ? "toolbars-aurexa-" + style + ".xml" : "toolbars.xml";

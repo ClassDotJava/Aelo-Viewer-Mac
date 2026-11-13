@@ -63,6 +63,7 @@
 #include "llviewerobjectlist.h"
 #include "llvoavatar.h"
 #include "llnearbyvoicemoderation.h"
+#include "llrptopbar.h"
 
 
 const S32 EVENTS_PER_IDLE_LOOP_CURRENT_SESSION = 80;
@@ -358,6 +359,12 @@ bool LLFloaterIMContainer::postBuild()
 
     mGeneralTitleInUse = true; // avoid reseting strings on idle
     setTitle(mGeneralTitle);
+
+    if (RPTopBar::enabled())
+    {
+        assignResizeLimits();
+        reshape(llmax(getMinWidth(), 864), llmax(getMinHeight(), 552));
+    }
 
     return true;
 }

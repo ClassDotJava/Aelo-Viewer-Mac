@@ -31,6 +31,7 @@
 
 #include "llfeaturemanager.h"
 #include "llviewershadermgr.h"
+#include "llaelomaterialize.h"
 #include "llviewercontrol.h"
 #include "llversioninfo.h"
 #include "llaurexashadercache.h"
@@ -3159,6 +3160,9 @@ bool LLViewerShaderMgr::loadShadersInterface()
 {
     LL_PROFILE_ZONE_SCOPED;
     bool success = true;
+
+    // Optional. Drivers that cannot compile this overlay keep the native cloud.
+    AeloMaterialize::loadShader(mShaderLevel[SHADER_INTERFACE]);
 
     if (success)
     {

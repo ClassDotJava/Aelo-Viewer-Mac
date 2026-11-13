@@ -49,14 +49,16 @@ int main(){using AeloFlycamPolicy::inputSources;
   self.assertEqual(values['Value'],'keyboard')
   studio=(NV/'llaelophotostudio.cpp').read_text(encoding='utf-8')
   opening=studio[studio.index('void LLFloaterAeloPhotoStudio::onOpen('):studio.index('void LLFloaterAeloPhotoStudio::restoreSession(')]
-  self.assertIn('AeloFlycam::start(false)',opening)
+  self.assertLess(opening.index('gAgentCamera.capturePhotoView()'),opening.index('AeloFlycam::start(false,true)'))
   self.assertIn('AeloFlycam::setNavigation(false)',opening)
 
  def test_every_changed_payload_is_in_guarded_overlay(self):
   manifest=json.loads((ROOT/'source-lock.json').read_text(encoding='utf-8'))
-  baseline=manifest['prepared_0830_sha256'];overlay=manifest['theme_083_overlay']
-  changed={name for name,value in manifest['prepared_083_themes_sha256'].items() if value!=baseline.get(name)}
-  self.assertFalse(changed-overlay.keys(),'A changed payload would be missed while preparing the build checkout.')
+  from aelo_theme_update import digest
+  payload=manifest['prepared_083_themes_sha256']
+  self.assertTrue(manifest['viewer_upstream_sha256'].keys() <= payload.keys())
+  for name,expected in payload.items():
+   self.assertEqual(digest(ROOT/'source'/name),expected,name)
 
  @unittest.skipUnless(os.name=='nt','MSVC source harness')
  def test_world_picker_retains_full_scene_until_rigged_hit_and_always_reapplies_filter(self):

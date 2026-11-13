@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <floater name="aurexa_inventory" title="Inventory" width="1120" height="760" min_width="900" min_height="620" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft" header_font="SansSerifBold">
-  <text name="heading" left="24" top="44" width="700" height="30" font="SansSerifHuge" text_color="AurexaText" follows="left|top">Everything you own. One place.</text>
+  <text name="heading" left="24" top="44" width="620" height="30" font="SansSerifHuge" text_color="AurexaText" follows="left|top">Everything you own. One place.</text>
+  <button name="open_wardrobe_vault" label="Switch to Wardrobe &amp; Vault" left="886" top="44" width="210" height="32" follows="top|right" visible="false" />
+  <combo_box name="quick_locations" left="12" top="35" width="200" height="30" follows="top|left" visible="false">
+    <combo_box.item label="Quick locations" value="" />
+  </combo_box>
   <text name="subtitle" left="24" top="82" width="1000" height="22" text_color="AurexaMuted" follows="left|top|right">Keep creator folders intact. Search, organize, wear and create with the same inventory you already own.</text>
   <panel name="sidebar_surface" left="20" top="122" width="184" height="560" follows="left|top|bottom" background_visible="true" bg_alpha_color="AurexaControl" />
   <text name="browse_label" left="36" top="140" width="150" height="20" font="SansSerifBold" text_color="AurexaMuted">QUICK LOCATIONS</text>

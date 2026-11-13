@@ -74,7 +74,11 @@ bool readGamepad(GamepadInput& out){
 }
 bool acceptsCameraInput(){
  auto* focused=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
- return gFocusMgr.getAppHasFocus() && LLModalDialog::activeCount()==0 && !gFocusMgr.getTopCtrl() && !(focused && focused->isInVisibleChain() && focused->acceptsTextInput());
+ const auto* popup = gFocusMgr.getTopCtrl();
+ const bool uiVisible = !gViewerWindow || gViewerWindow->getUIVisibility();
+ return gFocusMgr.getAppHasFocus() && LLModalDialog::activeCount() == 0 &&
+     !(uiVisible && popup && popup->isInVisibleChain()) &&
+     !(uiVisible && focused && focused->isInVisibleChain() && focused->acceptsTextInput());
 }
 bool beforeCursorHidden=false;
 class FreeLook final : public LLPanel {

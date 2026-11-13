@@ -29,6 +29,7 @@
 
 #include "llnotificationhandler.h"
 #include "lltoastnotifypanel.h"
+#include "llrptopbar.h"
 #include "llviewercontrol.h"
 #include "llviewerwindow.h"
 #include "llnotificationmanager.h"
@@ -97,7 +98,10 @@ bool LLOfferHandler::processNotification(const LLNotificationPtr& notification, 
 
             LLUUID from_id = notification->getPayload()["from_id"];
 
-            if (!notification->isDND())
+            const bool useNativeSound = !RPTopBar::notificationCenter() ||
+                (!RPTopBar::suppressNotificationPopups() &&
+                 RPTopBar::nativeToastPreference(notification->getName()) == 0);
+            if (!notification->isDND() && useNativeSound)
             {
                 //Will not play a notification sound for inventory and teleport offer based upon chat preference
                 bool playSound = (notification->getName() == "UserGiveItem"

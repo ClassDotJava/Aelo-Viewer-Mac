@@ -1784,7 +1784,18 @@ void LLLineEditor::drawBackground()
 
     F32 alpha = getCurrentTransparency();
     // Login fields have their own light surface and matching dark ink.
-    if (AurexaGlass::enabled(this) && (AurexaGlass::loginStyle() || !(mBgImage && mBgImage->getName().find("LoginField") == 0)))
+    if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
+    {
+        const auto& token = AeloAppearance::tokens;
+        const auto box = getLocalRect();
+        const F32 radius = getName().find("search") != std::string::npos
+            ? box.getHeight() * .5f : AeloAppearance::controlRadius(box);
+        AeloAppearance::shape(box, radius, (hasFocus() ? token.accent : token.edge) % alpha);
+        LLRect inset(box);
+        inset.stretch(hasFocus() ? -2 : -1);
+        AeloAppearance::shape(inset, llmax(0.f, radius - 1.f), token.surface % alpha);
+    }
+    else if (AurexaGlass::enabled(this) && (AurexaGlass::loginStyle() || !(mBgImage && mBgImage->getName().find("LoginField") == 0)))
     {
         AurexaGlass::draw(getLocalRect(), alpha, .7f);
         if (hasFocus() && mDrawFocusBorder)

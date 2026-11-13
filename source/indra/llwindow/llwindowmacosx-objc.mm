@@ -32,6 +32,18 @@
 #include "llwindowmacosx-objc.h"
 #include "llappdelegate-objc.h"
 
+unsigned aeloSystemAppearance()
+{
+    auto* workspace = [NSWorkspace sharedWorkspace];
+    NSAppearanceName appearance = [[NSApp effectiveAppearance]
+        bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    unsigned flags = [appearance isEqualToString:NSAppearanceNameDarkAqua] ? 1u : 0u;
+    if ([workspace accessibilityDisplayShouldReduceMotion]) flags |= 2u;
+    if ([workspace accessibilityDisplayShouldReduceTransparency]) flags |= 4u;
+    if ([workspace accessibilityDisplayShouldIncreaseContrast]) flags |= 8u;
+    return flags;
+}
+
 /*
  * These functions are broken out into a separate file because the
  * objective-C typedef for 'BOOL' conflicts with the one in
@@ -120,6 +132,19 @@ void setArrowCursor()
     NSCursor *cursor = [NSCursor arrowCursor];
     [NSCursor unhide];
     [cursor set];
+}
+
+CursorRef createAeloImageCursor(const char* path, int hotspotX, int hotspotY)
+{
+    @autoreleasepool
+    {
+        auto* image = [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:path]];
+        if (!image) return nullptr;
+        [image setSize:NSMakeSize(32, 32)];
+        auto* cursor = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(hotspotX, hotspotY)];
+        [image release];
+        return (CursorRef)cursor;
+    }
 }
 
 void setIBeamCursor()
@@ -238,9 +263,9 @@ GLViewRef createOpenGLView(NSWindowRef window, unsigned int samples, bool vsync)
     return glview;
 }
 
-void glSwapBuffers(void* context)
+void glSwapBuffers(GLViewRef view)
 {
-    [(NSOpenGLContext*)context flushBuffer];
+    [[(LLOpenGLView*)view openGLContext] flushBuffer];
 }
 
 CGLContextObj getCGLContextObj(GLViewRef view)

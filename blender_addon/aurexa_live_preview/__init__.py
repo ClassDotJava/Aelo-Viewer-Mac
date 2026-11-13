@@ -1,19 +1,23 @@
 """Unrigged local mesh preview for Aurexa Viewer 0.61+."""
-bl_info={'name':'Aurexa Live Preview','author':'Aurexa','version':(0,2,0),'blender':(4,2,0),'location':'3D View > Sidebar > Aurexa','description':'Preview selected meshes locally in Aurexa Viewer','category':'3D View'}
-import math,time,xml.etree.ElementTree as ET
+bl_info={'name':'Aurexa Live Preview','author':'Aurexa','version':(0,3,0),'blender':(4,2,0),'location':'3D View > Sidebar > Aurexa','description':'Preview selected meshes locally in Aurexa Viewer','category':'3D View'}
+import math,os,shutil,time,xml.etree.ElementTree as ET
 from array import array
 from pathlib import Path
+from textwrap import wrap
 import bpy
 from bpy.app.handlers import persistent
 from bpy.props import BoolProperty,StringProperty,FloatProperty,IntProperty,PointerProperty
 from . import protocol,animation
 _watched=[]
 _origin=None
+_scene=None
 _dirty_at=None
 _last_send=0.0
+_last_status=0.0
 _exporting=False
 _session=False
 _recent_revisions=[]
+_texture_cache={}
 
 def folder_for(scene):return Path(bpy.path.abspath(scene.aurexa_live.folder)).expanduser().resolve()
 
@@ -51,14 +55,16 @@ def save_texture(image,path):
         duplicate.filepath_raw=str(path);duplicate.file_format='PNG';duplicate.save()
     finally:bpy.data.images.remove(duplicate)
 
-def export_objects(context,objects,origin):
-    scene=context.scene;folder=folder_for(scene);depsgraph=context.evaluated_depsgraph_get();unit=float(scene.unit_settings.scale_length)
+def export_objects(context,objects,origin,refresh_textures):
+    scene=context.scene;folder=folder_for(scene);unit=float(scene.unit_settings.scale_length)
     if not math.isfinite(unit) or unit<=0:raise ValueError('Scene unit scale must be positive')
+    for obj in objects:
+        if obj.mode=='EDIT':obj.update_from_editmode()
+    depsgraph=context.evaluated_depsgraph_get()
     batches=[];images=[];warnings=set();count=0
     for obj in objects:
         if obj.type!='MESH':continue
         if any(m.type=='ARMATURE' and m.show_viewport for m in obj.modifiers):raise ValueError('Unrigged meshes only. Apply an armature on a duplicate for a static preview.')
-        if obj.mode=='EDIT':obj.update_from_editmode()
         evaluated=obj.evaluated_get(depsgraph);mesh=evaluated.to_mesh(preserve_all_data_layers=True,depsgraph=depsgraph)
         try:
             mesh.calc_loop_triangles();count+=len(mesh.loop_triangles)
@@ -89,22 +95,35 @@ def export_objects(context,objects,origin):
         finally:evaluated.to_mesh_clear()
     if not count:raise ValueError('No mesh triangles to send')
     revision,payload=protocol.encode(batches,len(images));folder.mkdir(parents=True,exist_ok=True);written=[]
+    new_cache={}
     try:
         for index,image in enumerate(images):
-            path=folder/f'tex_{revision}_{index}.png';save_texture(image,path);written.append(path)
+            path=folder/f'tex_{revision}_{index}.png'
+            written.append(path)
+            previous=None if refresh_textures else _texture_cache.get(image)
+            if previous and previous.parent==folder and previous.is_file():
+                try:os.link(previous,path)
+                except OSError:shutil.copyfile(previous,path)
+            else:save_texture(image,path)
+            new_cache[image]=path
         protocol.publish(folder,payload)
     except Exception:
-        for path in written:path.unlink(missing_ok=True)
+        for path in written:
+            try:path.unlink(missing_ok=True)
+            except OSError:pass
         raise
+    _texture_cache.clear()
+    _texture_cache.update(new_cache)
     _recent_revisions.append(written)
-    while len(_recent_revisions)>3:
+    while len(_recent_revisions)>8:
         for path in _recent_revisions.pop(0):
             try:path.unlink(missing_ok=True)
             except OSError:pass
     return f'Sent {count:,} triangles. '+(' '.join(sorted(warnings)) if warnings else 'Ready for Aurexa.')
 
-def send(context,recapture=False):
-    global _watched,_origin,_dirty_at,_last_send,_exporting,_session
+def send(context,recapture=False,automatic=False):
+    global _watched,_origin,_scene,_dirty_at,_last_send,_exporting,_session
+    _last_send=time.monotonic()
     _exporting=True
     try:
         if recapture:
@@ -112,69 +131,89 @@ def send(context,recapture=False):
             if not objects:raise ValueError('Select at least one mesh object')
             active=context.view_layer.objects.active;anchor=active if active in objects else objects[0];origin=anchor.matrix_world.translation.copy()
         else:
+            if context.scene!=_scene:raise ValueError('Send selected to start a preview for this scene')
             objects=[]
             for obj in _watched:
                 try:
-                    if obj and obj.name in bpy.data.objects:objects.append(obj)
+                    if obj and context.view_layer.objects.get(obj.name)==obj:objects.append(obj)
                 except ReferenceError:continue
             origin=_origin
             if not objects or origin is None:raise ValueError('Click Send selected to start a new preview')
-        status=export_objects(context,objects,origin)
-        if recapture:_watched,_origin=objects,origin
-        _session=True;context.scene.aurexa_live.status=status;_dirty_at=None;_last_send=time.monotonic();ensure_timer();return True
+        status=export_objects(context,objects,origin,refresh_textures=not automatic)
+        if recapture:_watched,_origin,_scene=objects,origin,context.scene
+        _session=True;context.scene.aurexa_live.status=status;_dirty_at=None;ensure_timer();return True
     except Exception as exc:
-        context.scene.aurexa_live.status='Not sent: '+str(exc);_dirty_at=None;return False
+        context.scene.aurexa_live.status='Not sent: '+str(exc)
+        # Windows can briefly lock the published file while the viewer reads it.
+        _dirty_at=time.monotonic() if automatic and isinstance(exc,PermissionError) else None
+        return False
     finally:_exporting=False
 
 def viewer_status(scene):
     try:
         path=folder_for(scene)/'viewer_status.xml'
-        if time.time()-path.stat().st_mtime>5:return 'Viewer: not responding'
-        if path.stat().st_size>16384:return 'Viewer: invalid status file'
+        stat=path.stat()
+        if time.time()-stat.st_mtime>5:return 'Viewer: not responding'
+        if stat.st_size>16384:return 'Viewer: invalid status file'
         nodes=list(ET.parse(path).getroot().find('map'));values={nodes[i].text:nodes[i+1].text for i in range(0,len(nodes)-1,2)}
-        return 'Viewer: '+values.get('state','Unknown')
+        state=values.get('state') or 'Unknown'
+        message=values.get('message')
+        return 'Viewer: '+state+('\n'+message if message else '')
     except (OSError,ET.ParseError,TypeError,ValueError):return 'Viewer: choose preview.aurx in Aurexa'
 
 def tick():
-    if not hasattr(bpy.context.scene,'aurexa_live'):return None
-    props=bpy.context.scene.aurexa_live;props.viewer_status=viewer_status(bpy.context.scene)
-    if _session and props.auto_update and _dirty_at is not None:
-        now=time.monotonic()
-        if now-_dirty_at>=props.delay and now-_last_send>=props.delay:send(bpy.context)
-    return .5
+    global _last_status
+    scene=bpy.context.scene
+    if not _session or not hasattr(scene,'aurexa_live'):return None
+    if scene!=_scene:return .5
+    props=scene.aurexa_live
+    now=time.monotonic()
+    if now-_last_status>=1.:
+        _last_status=now
+        status=viewer_status(scene)
+        if props.viewer_status!=status:props.viewer_status=status
+    if props.auto_update and _dirty_at is not None and now-_last_send>=props.delay:
+        send(bpy.context,automatic=True)
+    return .1 if props.auto_update else .5
 
 def ensure_timer():
-    if not bpy.app.timers.is_registered(tick):bpy.app.timers.register(tick,first_interval=.5)
+    if not bpy.app.timers.is_registered(tick):bpy.app.timers.register(tick,first_interval=.1)
 
 @persistent
 def changed(scene,depsgraph):
     global _dirty_at
-    if _exporting or not _session or not _watched:return
+    if _exporting or not _session or scene!=_scene:return
     watched=set()
     for obj in _watched:
         try:watched.update((obj.as_pointer(),obj.data.as_pointer()))
         except ReferenceError:continue
     for update in depsgraph.updates:
         original=update.id.original
-        if original.as_pointer() in watched or isinstance(original,(bpy.types.Material,bpy.types.Image,bpy.types.NodeTree)):
-            _dirty_at=time.monotonic();break
+        if isinstance(original,bpy.types.Image):
+            if original not in _texture_cache:continue
+            _texture_cache.pop(original)
+        elif original.as_pointer() not in watched and not isinstance(original,(bpy.types.Material,bpy.types.NodeTree)):
+            continue
+        _dirty_at=time.monotonic()
 
 @persistent
 def loaded(_):
-    global _session,_watched,_origin,_dirty_at
-    _session=False;_watched=[];_origin=None;_dirty_at=None
+    global _session,_watched,_origin,_scene,_dirty_at,_last_status
+    _session=False;_watched=[];_origin=None;_scene=None;_dirty_at=None;_last_status=0.0
+    _texture_cache.clear()
 
 def auto_changed(self,context):
     global _dirty_at
-    if _session and self.auto_update:_dirty_at=time.monotonic()
-    ensure_timer()
+    if _session and context.scene==_scene:
+        if self.auto_update:_dirty_at=time.monotonic()
+        ensure_timer()
 
 class AUREXALIVE_Settings(bpy.types.PropertyGroup):
-    folder:StringProperty(name='Preview folder',subtype='DIR_PATH',default=str(Path.home()/'AurexaLivePreview'))
-    auto_update:BoolProperty(name='Auto-update',default=False,update=auto_changed)
+    folder:StringProperty(name='Preview folder',subtype='DIR_PATH',default=str(Path.home()/'AurexaLivePreview'),update=auto_changed)
+    auto_update:BoolProperty(name='Auto-update',default=True,update=auto_changed)
     textures:BoolProperty(name='Base-color images',default=True,update=auto_changed)
-    delay:FloatProperty(name='Update delay',default=.75,min=.35,max=5.,subtype='TIME')
-    triangle_limit:IntProperty(name='Triangle limit',default=100000,min=1,max=200000)
+    delay:FloatProperty(name='Update interval',default=.25,min=.2,max=5.,subtype='TIME')
+    triangle_limit:IntProperty(name='Triangle limit',default=100000,min=1,max=200000,update=auto_changed)
     status:StringProperty(default='Select mesh objects, then Send selected.')
     viewer_status:StringProperty(default='Viewer: not connected')
 
@@ -189,10 +228,10 @@ class AUREXALIVE_OT_update(bpy.types.Operator):
 class AUREXALIVE_OT_clear(bpy.types.Operator):
     bl_idname='aurexa_live.clear';bl_label='Clear preview'
     def execute(self,context):
-        global _session,_watched,_origin,_dirty_at
         try:_,payload=protocol.encode([]);protocol.publish(folder_for(context.scene),payload)
         except OSError as exc:self.report({'ERROR'},str(exc));return {'CANCELLED'}
-        _session=False;_watched=[];_origin=None;_dirty_at=None;context.scene.aurexa_live.status='Clear sent. A paused viewer clears when resumed.';return {'FINISHED'}
+        if context.scene==_scene:loaded(None)
+        context.scene.aurexa_live.status='Clear sent. A paused viewer clears when resumed.';return {'FINISHED'}
 class AUREXALIVE_OT_folder(bpy.types.Operator):
     bl_idname='aurexa_live.folder';bl_label='Open preview folder'
     def execute(self,context):
@@ -207,8 +246,10 @@ class AUREXALIVE_PT_panel(bpy.types.Panel):
         layout.label(text='Local only • No upload charge',icon='HIDE_OFF');layout.prop(p,'folder');layout.operator('aurexa_live.folder',icon='FILE_FOLDER')
         layout.separator();layout.operator('aurexa_live.send',icon='EXPORT');row=layout.row();row.prop(p,'auto_update',toggle=True);row.operator('aurexa_live.update',text='Update now')
         layout.prop(p,'delay');layout.prop(p,'textures');layout.prop(p,'triangle_limit');layout.operator('aurexa_live.clear',icon='X')
-        box=layout.box();box.label(text=p.viewer_status)
-        for start in range(0,len(p.status),42):box.label(text=p.status[start:start+42])
+        box=layout.box()
+        for message in (p.viewer_status,p.status):
+            for paragraph in message.splitlines():
+                for line in wrap(paragraph,width=42):box.label(text=line)
         box=layout.box();box.label(text='Aurexa: Me > Blender Live Preview');box.label(text='Choose preview.aurx in this folder.');box.label(text='Unrigged • Opaque base color • UVs');box.label(text='Studio lighting, not final SL materials.')
 _CLASSES=(AUREXALIVE_Settings,AUREXALIVE_OT_send,AUREXALIVE_OT_update,AUREXALIVE_OT_clear,AUREXALIVE_OT_folder,AUREXALIVE_PT_panel)
 def register():

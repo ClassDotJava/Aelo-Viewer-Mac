@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "chromaforge",
+  "name": "Chromaforge",
+  "palette": {
+    "surface": [21, 23, 31],
+    "raised": [47, 51, 68],
+    "edge": [135, 145, 175],
+    "text": [240, 245, 255],
+    "accent": [163, 237, 255]
+  },
+  "layout": {
+    "align": "center", "gap": 6, "split": 34, "inset": 14,
+    "compass_align": "center", "button_shape": "bevel", "dock_shape": "step", "radius": 10
+  },
+  "compass": {
+    "width": 116, "track": "steps",
+    "roof": [21, 4, 4, 4, 11, 11, 11, 4, 4, 4, 21],
+    "floor": [82, 95, 95, 95, 100, 100, 100, 95, 95, 95, 82]
+  },
+  "motion": { "style": "glint", "period": 5 },
+  "artwork": { "dock": "dock.png", "button": "button.png", "hover": "hover.png", "selected": "selected.png", "compass": "compass.png", "drawer": "drawer.png", "status": "status.png" }
+}

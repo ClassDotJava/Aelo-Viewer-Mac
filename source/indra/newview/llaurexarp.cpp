@@ -14,6 +14,7 @@
 #include <memory>
 #include <map>
 #include <mutex>
+#include <set>
 #include "workqueue.h"
 #include "llviewerregion.h"
 #include "llviewercontrol.h"
@@ -30,6 +31,18 @@
 
 namespace {
 using namespace AurexaRPStats;
+const char* interactionGroup(AurexaRP::InteractionKind kind)
+{
+    using Kind=AurexaRP::InteractionKind;
+    switch(kind)
+    {
+        case Kind::Object: return "objects";
+        case Kind::Zone: return "zones";
+        case Kind::Meal: return "meals";
+    }
+    return "";
+}
+
 LLUUID account;
 LLSD state, configuration;
 Values values=fullNeeds;
@@ -67,13 +80,12 @@ LLSD cloudSnapshot()
     const auto& saved=AurexaRP::savedData();
     for(const auto* key:backedUpOptions)
         if(saved["options"].has(key)) snapshot["options"][key]=saved["options"][key];
-    for(auto rule:llsd::inArray(saved["food"]))
+    std::set<std::string> recipeKeys;
+    for(const auto& row:llsd::inArray(saved["food"]))
     {
-        rule.erase("item");
-        rule.erase("animation");
-        rule.erase("asset");
-        rule.erase("original");
-        if(!rule["keyword"].asString().empty()) snapshot["recipes"].append(rule);
+        const auto rule=AurexaRPFood::portable(row);
+        if(!rule["keyword"].asString().empty()&&recipeKeys.insert(AurexaRPFood::canonical(rule)).second)
+            snapshot["recipes"].append(rule);
     }
     for(const auto& zone:llsd::inArray(saved["zones"]))
     {
@@ -266,8 +278,8 @@ LLSD AurexaRP::readJSON(const std::string& file,size_t limit){
  std::unique_ptr<FILE,decltype(&fclose)> input(LLFile::fopen(file,LLFILE_MODE("rb")),&fclose);if(!input)return LLSD();if(fseek(input.get(),0,SEEK_END)!=0)return LLSD();const long size=ftell(input.get());if(size<0||size>long(limit)||fseek(input.get(),0,SEEK_SET)!=0)return LLSD();std::string text(size_t(size),char(0));if(fread(text.data(),1,text.size(),input.get())!=text.size())return LLSD();
  boost::system::error_code error;auto json=boost::json::parse(text,error);return error?LLSD():LlsdFromJson(json);
 }
-bool AurexaRP::writeJSON(const std::string& file,const LLSD& value){
- const auto tmp=file+"."+LLUUID::generateNewID().asString()+".tmp",backup=file+".bak";{FILE* stream=LLFile::fopen(tmp,LLFILE_MODE("wb"));if(!stream)return false;const auto text=boost::json::serialize(LlsdToJson(value));const bool written=fwrite(text.data(),1,text.size(),stream)==text.size();const bool closed=fclose(stream)==0;if(!written||!closed){LLFile::remove(tmp);return false;}}
+bool AurexaRP::writeJSONText(const std::string& file,std::string_view text){
+ const auto tmp=file+"."+LLUUID::generateNewID().asString()+".tmp",backup=file+".bak";{FILE* stream=LLFile::fopen(tmp,LLFILE_MODE("wb"));if(!stream)return false;const bool written=fwrite(text.data(),1,text.size(),stream)==text.size();const bool closed=fclose(stream)==0;if(!written||!closed){LLFile::remove(tmp);return false;}}
  // Keep the current file in place until its replacement is ready.
  if (LLFile::isfile(file))
  {
@@ -277,6 +289,10 @@ bool AurexaRP::writeJSON(const std::string& file,const LLSD& value){
  }
  if(LLFile::rename(tmp,file)!=0){LLFile::remove(tmp);return false;}
  return true;
+}
+bool AurexaRP::writeJSON(const std::string& file,const LLSD& value)
+{
+    return writeJSONText(file,boost::json::serialize(LlsdToJson(value)));
 }
 bool AurexaRP::enabled(){return gAgent.getID().notNull()&&gSavedPerAccountSettings.getBOOL("AurexaRPEnabled");}
 bool AurexaRP::active(){return running&&account==gAgent.getID();}
@@ -295,6 +311,24 @@ LLSD& AurexaRP::data(){dirty=true;return state;}
 const LLSD& AurexaRP::savedData(){return state;}
 const LLSD& AurexaRP::config(){return configuration;}
 const AurexaRPStats::Values& AurexaRP::stats(){return values;}
+double AurexaRP::interactionSpeed(InteractionKind kind,std::string_view type)
+{
+    const auto speeds=gSavedPerAccountSettings.getLLSD("AurexaRPInteractionSpeeds");
+    const auto& speed=speeds[interactionGroup(kind)][type];
+    // Existing accounts inherit their previous group speed until they change a slider.
+    const double value=speed.isReal()||speed.isInteger()?speed.asReal():
+        gSavedPerAccountSettings.getF32(kind==InteractionKind::Zone?"AurexaRPZoneSpeed":"AurexaRPItemSpeed");
+    return AurexaRPStats::interactionSpeed(value);
+}
+
+void AurexaRP::setInteractionSpeed(InteractionKind kind,std::string_view type,double speed)
+{
+    if(gAgent.getID().isNull()) return;
+    auto speeds=gSavedPerAccountSettings.getLLSD("AurexaRPInteractionSpeeds");
+    speeds[interactionGroup(kind)][type]=AurexaRPStats::interactionSpeed(speed);
+    gSavedPerAccountSettings.setLLSD("AurexaRPInteractionSpeeds",speeds);
+}
+
 std::string AurexaRP::status(){return message;}
 void AurexaRP::setStatus(const std::string& value){message=value.substr(0,300);}
 void AurexaRP::notice(const std::string& text){
@@ -434,15 +468,16 @@ void AurexaRP::save()
     state["checkpoint"]=F64(std::time(nullptr));
     state["offline_eligible"]=enabled();
     state["collapsed_at"]=F64(collapsedAt);
-    const auto snapshot=state;
+    // LLSD's shared values use non-atomic reference counts. Hand off owned JSON.
+    auto snapshot=LlsdToJson(state);
     const auto file=path();
     const auto order=saveOrder;
     const auto sequence=++order->submitted;
     dirty=false;
-    if(!main->postTo(worker,[file,snapshot,order,sequence](){
+    if(!main->postTo(worker,[file,snapshot=std::move(snapshot),order,sequence](){
         std::lock_guard<std::mutex> lock(order->mutex);
         if (sequence<=order->written) return true;
-        if (!writeJSON(file,snapshot)) return false;
+        if (!writeJSONText(file,boost::json::serialize(snapshot))) return false;
         order->written=sequence;
         return true;
     },[order,sequence](bool ok){
@@ -528,6 +563,7 @@ void AurexaRP::update()
             backedUp=savedData()["cloud_digest"].asString();
             if(!state["objects"].isArray()||state["objects"].size()>64) state["objects"]=LLSD::emptyArray();
             if(!state["food"].isArray()||state["food"].size()>2000) state["food"]=configuration["food_defaults"];
+            if(!state["eaten_items"].isArray()||state["eaten_items"].size()>64) state["eaten_items"]=LLSD::emptyArray();
             if(!state["zones"].isArray()||state["zones"].size()>128) state["zones"]=LLSD::emptyArray();
             if(!state["zone_cooldowns"].isMap()||state["zone_cooldowns"].size()>128) state["zone_cooldowns"]=LLSD::emptyMap();
             if(!state["history"].isArray()||state["history"].size()>144) state["history"]=LLSD::emptyArray();
@@ -574,6 +610,7 @@ void AurexaRP::update()
     const auto previous=values;
     step(values,p,dt,paused());
     AurexaRPZones::update(paused()?0.:dt);
+    AurexaRPFood::tickWorldEat();
     if(!paused())
     {
         AurexaRPObjects::update(dt);

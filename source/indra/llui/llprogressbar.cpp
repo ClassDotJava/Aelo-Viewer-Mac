@@ -70,6 +70,17 @@ void LLProgressBar::draw()
     static LLTimer timer;
     F32 alpha = getDrawContext().mAlpha;
 
+    if (AeloAppearance::enabled())
+    {
+        const auto& token = AeloAppearance::tokens;
+        LLRect progress = getLocalRect();
+        const F32 radius = llmin(progress.getHeight() * .5f, 6.f);
+        AeloAppearance::shape(progress, radius, token.edge % alpha);
+        progress.mRight = progress.mLeft + ll_round(progress.getWidth() * mPercentDone / 100.f);
+        AeloAppearance::shape(progress, radius, token.accent % alpha);
+        return;
+    }
+
     if (mImageBar) // optional according to parameters
     {
         LLColor4 image_bar_color = mColorBackground.get();

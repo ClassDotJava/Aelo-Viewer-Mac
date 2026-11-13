@@ -25,8 +25,10 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaeloappearance.h"
 #include "llaelophotostudio.h"
 #include "llaurexavisibility.h"
+#include "llrptopbar.h"
 
 #include "llviewerdisplay.h"
 
@@ -1473,6 +1475,133 @@ bool setup_hud_matrices(const LLRect& screen_region)
     return true;
 }
 
+namespace
+{
+LLRenderTarget appearanceBlur, appearanceScratch;
+LLRect appearanceViewport;
+LLVector3 appearanceOrigin, appearanceDirection;
+F64 nextAppearanceCapture = 0., appearanceResume = 0.;
+F32 appearanceFrameTime = .016f;
+bool appearanceRequested = false, appearanceReady = false;
+
+bool sampleAppearance(const LLRect& box, F32 radius, F32 blur, F32 saturation, F32 grain, F32 alpha)
+{
+    appearanceRequested = true;
+    if (!appearanceReady || !appearanceBlur.isComplete() || appearanceViewport.isEmpty() ||
+        LLGLSLShader::sCurBoundShaderPtr != &gUIProgram) return false;
+    const auto origin = gGL.getUITranslation();
+    const auto scale = LLUI::getScaleFactor();
+    const auto uiScale = gGL.getUIScale();
+    const auto& motion = AeloAppearance::windowTransform;
+    const auto u = [&](S32 x) { return (motion.x(origin.mV[VX] + F32(x) * uiScale.mV[VX]) * scale.mV[VX]
+        - appearanceViewport.mLeft) / appearanceViewport.getWidth(); };
+    const auto v = [&](S32 y) { return (motion.y(origin.mV[VY] + F32(y) * uiScale.mV[VY]) * scale.mV[VY]
+        - appearanceViewport.mBottom) / appearanceViewport.getHeight(); };
+    const LLRectf uv(u(box.mLeft), v(box.mTop), u(box.mRight), v(box.mBottom));
+    if (uv.mLeft < 0.f || uv.mBottom < 0.f || uv.mRight > 1.f || uv.mTop > 1.f) return false;
+    const auto tint = LLColor4::white % alpha;
+    static const LLStaticHashedString material("aeloMaterial");
+    gGL.flush();
+    gUIProgram.uniform3f(material, saturation, llclamp((blur - 12.f) / 16.f, 0.f, 1.f), grain);
+    AeloAppearance::shape(box, radius, tint, tint, nullptr, uv, appearanceBlur.getTexture());
+    gGL.flush();
+    gUIProgram.uniform3f(material, 0.f, 0.f, 0.f);
+    return true;
+}
+
+void updateAppearanceBlur()
+{
+    const bool requested = appearanceRequested;
+    appearanceRequested = false;
+    const auto& tokens = AeloAppearance::tokens;
+    if (!tokens.glassBackdrop || tokens.reduceTransparency ||
+        gSnapshot || gDisconnected || AurexaVisibility::active() || !gFocusMgr.getAppHasFocus() ||
+        !gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI) || !gGlowProgram.isComplete() ||
+        !gPipeline.mScreenTriangleVB || LLRenderTarget::getCurrentBoundTarget())
+    {
+        appearanceReady = false;
+        return;
+    }
+    AeloAppearance::sampleScene = sampleAppearance;
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    appearanceFrameTime += (llclamp(LLFrameTimer::getFrameDeltaTimeF32(), .001f, .25f) - appearanceFrameTime) * .06f;
+    if (tokens.adaptive && appearanceFrameTime > .042f) appearanceResume = now + 2.;
+    if (!requested || (tokens.adaptive && now < appearanceResume))
+    {
+        appearanceReady = false;
+        return;
+    }
+    const LLRect viewport = gViewerWindow->getWorldViewRectRaw();
+    if (viewport.isEmpty()) return;
+    const auto* camera = LLViewerCamera::getInstance();
+    const auto origin = camera->getOrigin(), direction = camera->getAtAxis();
+    const bool moving = (origin - appearanceOrigin).lengthSquared() > .0001f
+        || (direction - appearanceDirection).lengthSquared() > .000001f;
+    const bool changed = viewport != appearanceViewport;
+    if (!changed && appearanceReady && now < nextAppearanceCapture) return;
+    nextAppearanceCapture = now + (moving ? 1. / 15. : .5);
+    appearanceOrigin = origin;
+    appearanceDirection = direction;
+    appearanceViewport = viewport;
+    const U32 width = llclamp(viewport.getWidth() / 4, 1, 1536);
+    const U32 height = llclamp(viewport.getHeight() / 4, 1, 1536);
+    if (!appearanceBlur.isComplete() || appearanceBlur.getWidth() != width || appearanceBlur.getHeight() != height)
+    {
+        appearanceBlur.release();
+        appearanceScratch.release();
+        if (!appearanceBlur.allocate(width, height, GL_RGBA8, false, LLTexUnit::TT_TEXTURE, LLTexUnit::TMG_MANUAL)
+            || !appearanceScratch.allocate(width, height, GL_RGBA8))
+        {
+            appearanceReady = false;
+            appearanceResume = now + 5.;
+            return;
+        }
+        appearanceBlur.bindTexture(0, 0, LLTexUnit::TFO_BILINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+    }
+    LL_PROFILE_GPU_ZONE("Aelo appearance blur");
+    gGL.flush();
+    LLGLDisable scissor(GL_SCISSOR_TEST);
+    LLGLDisable blend(GL_BLEND);
+    LLGLDepthTest depth(GL_FALSE);
+    appearanceBlur.bindTarget();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glReadBuffer(GL_BACK);
+    glBlitFramebuffer(viewport.mLeft, viewport.mBottom, viewport.mRight, viewport.mTop,
+        0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, LLRenderTarget::sCurFBO);
+    appearanceBlur.flush();
+
+    gGlowProgram.bind();
+    // Normalize the same symmetric eight-tap kernel used by the viewer glow pass.
+    gGlowProgram.uniform1f(LLShaderMgr::GLOW_STRENGTH, 1.f / 5.1f);
+    const auto blur = [&](LLRenderTarget& from, LLRenderTarget& to, F32 x, F32 y)
+    {
+        to.bindTarget();
+        gGlowProgram.bindTexture(LLShaderMgr::DIFFUSE_MAP, &from);
+        gGlowProgram.uniform2f(LLShaderMgr::GLOW_DELTA, x, y);
+        gPipeline.mScreenTriangleVB->setBuffer();
+        gPipeline.mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+        to.flush();
+    };
+    blur(appearanceBlur, appearanceScratch, 1.25f / width, 0.f);
+    blur(appearanceScratch, appearanceBlur, 0.f, 1.25f / height);
+    LLVertexBuffer::unbind();
+    gGlowProgram.unbind();
+    appearanceBlur.bindTexture(0, 0, LLTexUnit::TFO_TRILINEAR);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    appearanceReady = true;
+}
+}
+
+void releaseAeloAppearanceBlur()
+{
+    appearanceBlur.release();
+    appearanceScratch.release();
+    appearanceReady = false;
+}
+
 void render_ui(F32 zoom_factor, int subfield)
 {
     LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_UI ); // render time capture - Primary UI stat can have HUD time overlap (TODO)
@@ -1500,6 +1629,7 @@ void render_ui(F32 zoom_factor, int subfield)
 
     // apply gamma correction and post effects
     gPipeline.renderFinalize();
+    updateAppearanceBlur();
 
     {
         LLGLState::checkStates();
@@ -1545,6 +1675,7 @@ void render_ui(F32 zoom_factor, int subfield)
             if(AurexaVisibility::active())LLHUDObject::renderAllForTimer();else LLHUDObject::renderAll();
             render_ui_2d();
         }
+        AeloAppearance::sampleScene = nullptr;
 
         gViewerWindow->setup2DRender();
         gViewerWindow->updateDebugText();
@@ -1737,7 +1868,8 @@ void render_ui_2d()
     }
 
 
-    if (LLPipeline::RenderUIBuffer)
+    // Orbit has live motion and needs the full-resolution UI pass.
+    if (LLPipeline::RenderUIBuffer && !RPTopBar::presented() && !AeloAppearance::tokens.glassBackdrop)
     {
         if (LLView::sIsRectDirty)
         {

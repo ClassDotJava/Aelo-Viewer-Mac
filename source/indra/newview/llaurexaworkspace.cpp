@@ -1,8 +1,12 @@
 /** Aelo everyday workspace. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
+#include "llaurexaloginbackground.h"
+#include "lluictrlfactory.h"
 #include "lliconctrl.h"
 #include "llaurexaworkspace.h"
 #include "llaelobulkmesh.h"
+#include "llaelohudpack.h"
+#include "rprigpreview/llpanelrprigpreview.h"
 #include "lltabcontainer.h"
 #include "llaurexaconversation.h"
 #include "llcheckboxctrl.h"
@@ -63,7 +67,52 @@ bool LLFloaterAurexaNearby::postBuild()
     range->add("Whisper", LLSD("whisper"));
     range->add("Shout", LLSD("shout"));
     range->setValue("say");
+    mCompactLayouts = gSavedSettings.getBOOL("AurexaCompactWindows");
+    if (mCompactLayouts)
+    {
+        setResizeLimits(380, 360);
+        reshape(500, 480);
+    }
     return true;
+}
+void LLFloaterAurexaNearby::reshape(S32 width, S32 height, bool called_from_parent)
+{
+    LLFloater::reshape(width, height, called_from_parent);
+    if (!mCompactLayouts) return;
+
+    const bool narrow = width < 500;
+    const S32 inset = narrow ? 12 : 24;
+    const S32 action_width = narrow ? 86 : 106;
+    const S32 action_left = width - inset - action_width;
+    const S32 timeline_top = 140;
+    const S32 composer_top = height - 104;
+    const S32 footer_top = height - 39;
+    auto place = [this, height](const char* name, S32 x, S32 y, S32 w, S32 h)
+    {
+        LLRect rect;
+        rect.setLeftTopAndSize(x, height - y, llmax(1, w), llmax(1, h));
+        getChild<LLView>(name)->setShape(rect);
+    };
+
+    place("aurexa_pack_text_title", inset, 37, action_left - action_width - inset - 16, 30);
+    place("people", action_left - action_width - 8, 36, action_width, 28);
+    place("appearance", action_left, 36, action_width, 28);
+    place("new_group", inset, 71, 142, 25);
+    place("offer_tp", inset + 150, 71, 138, 25);
+    const S32 font_width = narrow ? 125 : 158;
+    place("font_size", width - inset - font_width, 103, font_width, 28);
+    place("search", inset, 103, width - 2 * inset - font_width - 8, 28);
+    place("timeline", inset, timeline_top, width - 2 * inset, composer_top - timeline_top - 8);
+    place("aurexa_pack_text_empty", inset + 12, timeline_top + 12, width - 2 * inset - 24, 48);
+    place("latest", action_left - 28, composer_top - 39, 114, 27);
+    place("message", inset, composer_top, action_left - inset - 8, 56);
+    place("range", action_left, composer_top, action_width, 26);
+    place("send", action_left, composer_top + 30, action_width, 26);
+    place("history", inset, footer_top, 122, 28);
+    place("reduced_motion", inset + 130, footer_top + 2, 120, 24);
+    place("emoji", action_left, footer_top, action_width, 28);
+    getChild<LLTextBox>("aurexa_pack_text_keys")->setVisible(width >= 545);
+    place("aurexa_pack_text_keys", action_left - 103, footer_top + 5, 95, 20);
 }
 void LLFloaterAurexaNearby::onClose(bool app_quitting)
 {
@@ -343,6 +392,73 @@ void LLFloaterAurexaEnvironment::useSharedLighting()
     getChild<LLTextBox>("preset_status")->setText(std::string("Using the region / parcel environment."));
 }
 
+namespace
+{
+class AeloHomeWallpaper final : public LLPanel
+{
+public:
+    struct Params : public LLInitParam::Block<Params, LLPanel::Params> {};
+    explicit AeloHomeWallpaper(const Params& params) : LLPanel(params) {}
+
+    void draw() override
+    {
+        if (AurexaLoginBackground::draw(getRect().getWidth(), getRect().getHeight(), true)) return;
+        if (AeloHudPack::wallpaper(getLocalRect(), getDrawContext().mAlpha)) return;
+        if (AurexaGlass::cuteCollection())
+        {
+            if (auto poster = AurexaGlass::loginImage("Backdrop"))
+            {
+                const LLRect box = getLocalRect();
+                const F32 aspect = F32(poster->getWidth()) / llmax(1, poster->getHeight());
+                const S32 height = ll_round(llmax(F32(box.getWidth()) / aspect, F32(box.getHeight())));
+                const S32 width = ll_round(height * aspect);
+                const LLLocalClipRect clip(box);
+                poster->draw(box.getCenterX() - width / 2, box.getCenterY() - height / 2, width, height,
+                    LLColor4::white % getDrawContext().mAlpha);
+                return;
+            }
+        }
+        if (const auto style = AurexaGlass::premiumScene(); style != AeloPremiumScenes::Style::None)
+        {
+            if (auto poster = AurexaGlass::loginImage("Backdrop"))
+            {
+                const LLRect box = getLocalRect();
+                const F32 alpha = getDrawContext().mAlpha;
+                const F32 aspect = F32(poster->getWidth()) / llmax(1, poster->getHeight());
+                const S32 height = ll_round(llmax(F32(box.getWidth()) / aspect, F32(box.getHeight())));
+                const S32 width = ll_round(height * aspect);
+                const LLLocalClipRect clip(box);
+                poster->draw(box.getCenterX()-width/2, box.getCenterY()-height/2, width, height,
+                    LLColor4(.81f, .81f, .81f, alpha));
+                AeloPremiumScenes::home(box, style, alpha, AeloPremiumScenes::motionTime());
+                return;
+            }
+        }
+        if (AurexaGlass::premiumStyle() == "glasshouse")
+        {
+            if (auto poster = AurexaGlass::loginImage("Backdrop"))
+            {
+                poster->draw(getLocalRect(), LLColor4(.66f, .66f, .66f, 1.f));
+                AeloGlasshouse::homeTrim(getLocalRect(), getDrawContext().mAlpha);
+                return;
+            }
+        }
+        if (AurexaGlass::windows11())
+        {
+            AurexaGlass::micaPanel(getLocalRect(), getDrawContext().mAlpha);
+            return;
+        }
+        if (const auto style = AurexaGlass::includedStyle(); style != AeloIncludedThemes::Style::None)
+        {
+            AeloIncludedThemes::pane(getLocalRect(), style, getDrawContext().mAlpha);
+            return;
+        }
+        LLPanel::draw();
+    }
+};
+LLDefaultChildRegistry::Register<AeloHomeWallpaper> registerHomeWallpaper("aelo_home_wallpaper");
+}
+
 // Dashboard actions open the same native tools; no duplicate inventory or chat model.
 bool LLFloaterAurexaHome::postBuild()
 {
@@ -410,9 +526,9 @@ void LLFloaterAurexaHome::updateWorkspaceLayout()
         if (!original_labels.count(entry.first)) original_labels[entry.first] = button->getLabelUnselected();
         button->setLabel((AurexaGlass::pupcore() || AurexaGlass::cutecore()) ? entry.second : original_labels[entry.first]);
     }
-    setTitle(AurexaGlass::pupcore() ? "Aelo - Puppy Clubhouse" : AurexaGlass::cutecore() ? "Aelo - Keepsake Desk" : AurexaGlass::chromeHearts() ? "Aelo - Silver Atelier" : "Aelo - Home");
+    setTitle(AurexaGlass::pupcore() ? "Aelo - Strawberry Puppy Club" : AurexaGlass::cutecore() ? "Aelo - Lilac Letter Desk" : AurexaGlass::chromeHearts() ? "Aelo - Silver Atelier" : "Aelo - Home");
     // These labels are visual only. Native actions and resident data remain unchanged.
-    getChild<LLTextBox>("workspace_caption")->setText(std::string(AurexaGlass::pupcore() ? "PINK PUPCORE / YOUR LITTLE CLUBHOUSE" : AurexaGlass::cutecore() ? "CUTECORE / YOUR KEEPSAKE DESK" : AurexaGlass::chromeHearts() ? "POLISHED SILVER / THE ATELIER" : "YOUR WORLD, WITH ROOM TO CREATE"));
+    getChild<LLTextBox>("workspace_caption")->setText(std::string(AurexaGlass::pupcore() ? "STRAWBERRY PUPPY CLUB" : AurexaGlass::cutecore() ? "LILAC LETTER DESK" : AurexaGlass::chromeHearts() ? "POLISHED SILVER / THE ATELIER" : "YOUR WORLD, WITH ROOM TO CREATE"));
     if (gFloaterView) gFloaterView->adjustToFitScreen(this,false);
 }
 void LLFloaterAurexaHome::draw()
@@ -435,9 +551,9 @@ namespace
 const char* const graphicsKeys[] = {
     "RenderDisableVintageMode", "RenderEnableEmissiveBuffer", "RenderHDREnabled",
     "RenderExposure", "RenderTonemapType", "RenderGlow", "RenderGlowStrength",
-    "RenderCASSharpness", "RenderShadowDetail", "RenderShadowResolutionScale",
+    "RenderCASSharpness", "RenderShadowDetail", "RenderShadowResolutionScale", "RenderShadowBlurSize",
     "RenderDeferredSSAO", "RenderScreenSpaceReflections", "RenderReflectionsEnabled",
-    "RenderReflectionProbeDetail", "RenderReflectionProbeLevel", "RenderReflectionProbeCount", "RenderFSAASamples",
+    "RenderReflectionProbeDetail", "RenderReflectionProbeLevel", "RenderReflectionProbeCount", "RenderFSAAType", "RenderFSAASamples",
     "RenderAnisotropicLevel", "RenderDepthOfField", "CameraFNumber",
     "AurexaGraphicsEnabled", "AurexaGraphicsLockExposure", "AurexaGraphicsContrast",
     "AurexaGraphicsSaturation", "AurexaGraphicsWarmth", "AurexaGraphicsStrength", "AurexaGraphicsToneMix"};
@@ -446,16 +562,19 @@ const std::pair<const char*, const char*> graphicsControls[] = {
     {"saturation", "AurexaGraphicsSaturation"}, {"warmth", "AurexaGraphicsWarmth"},
     {"strength", "AurexaGraphicsStrength"}, {"tone_mix", "AurexaGraphicsToneMix"},
     {"sharpness", "RenderCASSharpness"}, {"aperture", "CameraFNumber"},
+    {"shadow_softness", "RenderShadowBlurSize"},
     {"grade_enabled", "AurexaGraphicsEnabled"}, {"lock_exposure", "AurexaGraphicsLockExposure"},
     {"depth_of_field", "RenderDepthOfField"}};
 }
 void LLFloaterAurexaGraphics::capture()
 {
-    if (gSavedSettings.getLLSD("AurexaGraphicsBackup").size() != 0) return;
-    LLSD backup = LLSD::emptyMap();
+    LLSD backup = gSavedSettings.getLLSD("AurexaGraphicsBackup");
+    const auto existing = backup.size();
     for (const char* name : graphicsKeys)
-        if (auto control = gSavedSettings.getControl(name)) backup[name] = control->getValue();
-    gSavedSettings.setLLSD("AurexaGraphicsBackup", backup);
+        if (!backup.has(name))
+            if (auto control = gSavedSettings.getControl(name)) backup[name] = control->getValue();
+    if (backup.size() != existing)
+        gSavedSettings.setLLSD("AurexaGraphicsBackup", backup);
 }
 bool LLFloaterAurexaGraphics::postBuild()
 {
@@ -468,7 +587,7 @@ bool LLFloaterAurexaGraphics::postBuild()
     auto* quality = getChild<LLComboBox>("quality");
     quality->add("Everyday · lighter shadows and reflections", LLSD("everyday"));
     quality->add("High · richer reflections and local-light shadows", LLSD("high"));
-    quality->add("Photo · sharper shadows, highest anti-aliasing", LLSD("photo"));
+    quality->add("Photo · higher-resolution shadows, SMAA when supported", LLSD("photo"));
     quality->setValue("everyday");
     getChild<LLButton>("sparkles")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_sparkles"); });
     getChild<LLButton>("apply_look")->setClickedCallback([this](LLUICtrl*, const LLSD&) { applyLook(); });
@@ -537,6 +656,12 @@ void LLFloaterAurexaGraphics::applyQuality()
     set("RenderReflectionProbeLevel", LLSD(name == "everyday" ? 2 : 3));
     set("RenderReflectionProbeCount", LLSD(quality.probes));
     set("RenderFSAASamples", LLSD(quality.aa));
+    if (name == "photo" && gSMAAEdgeDetectProgram[quality.aa].isComplete() &&
+        gSMAABlendWeightsProgram[quality.aa].isComplete() &&
+        gSMAANeighborhoodBlendProgram[quality.aa].isComplete())
+    {
+        set("RenderFSAAType", LLSD(2)); // SMAA
+    }
     set("RenderAnisotropicLevel", LLSD(quality.anisotropy));
     gSavedSettings.setF32("RenderShadowResolutionScale", quality.shadowScale);
     gSavedSettings.setF32("RenderCASSharpness", quality.sharpness);
@@ -740,6 +865,7 @@ std::string creatorName(LLFloater* f) {
 
 bool LLFloaterAurexaCreator::postBuild()
 {
+ LLPanelRPRigPreview::addTab(*getChild<LLTabContainer>("creator_tabs"));
  getChild<LLTabContainer>("creator_tabs")->setCommitCallback([this](LLUICtrl*,const LLSD&){if(getChild<LLTabContainer>("creator_tabs")->getCurrentPanelIndex()==1)AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));});
  getChild<LLButton>("upload_bulk_mesh")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloBulkMesh::open();});
 

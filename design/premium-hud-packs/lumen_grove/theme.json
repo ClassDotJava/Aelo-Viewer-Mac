@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "lumen_grove",
+  "name": "Lumen Grove",
+  "palette": {
+    "surface": [20, 16, 39],
+    "raised": [44, 31, 67],
+    "edge": [138, 106, 171],
+    "text": [252, 240, 255],
+    "accent": [255, 160, 224]
+  },
+  "layout": {
+    "align": "center", "gap": 11, "arc": 21, "inset": 12,
+    "compass_align": "center", "button_shape": "shield", "dock_shape": "capsule", "radius": 18
+  },
+  "compass": {
+    "width": 125, "track": "arc", "curved": true,
+    "roof": [22, 17, 11, 5, 2, 1, 2, 5, 11, 17, 22],
+    "floor": [80, 83, 87, 93, 98, 100, 98, 93, 87, 83, 80]
+  },
+  "motion": { "style": "embers", "period": 7 },
+  "artwork": { "dock": "dock.png", "button": "button.png", "hover": "hover.png", "selected": "selected.png", "compass": "compass.png", "drawer": "drawer.png", "status": "status.png" }
+}

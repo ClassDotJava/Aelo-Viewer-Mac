@@ -1,6 +1,6 @@
 # Viewer checkout with background payouts · 0.83
 
-Implemented in source, **not deployed or enabled on the live shop**. This update
+Implemented in source; deployment and the one-time in-world setup are separate. This update
 changes the website/backend and adds a private LSL script. Viewer C++ and the source
 manifest are unchanged; buyers do not need a viewer rebuild for these payout changes.
 An actual Second Life script compile and grid payment test remain required.
@@ -14,15 +14,15 @@ terminal verification code is part of checkout.
 The confirmed arrangement has three parts:
 
 1. Railway runs the existing shop backend and persistent database/artwork volume.
-2. A dedicated service avatar stays logged into Aelo on an always-on hosted computer.
-   It verifies incoming payments and account-link IMs using the existing service mode.
+2. A separate headless Railway service keeps the dedicated receiving avatar logged
+   into SL. It verifies incoming payments and account-link IMs. Follow
+   [Railway avatar setup](SHOP_AVATAR_RAILWAY_0_83.md); no hosted desktop is required.
 3. One private, rezzed background terminal sends outgoing shares. It belongs to the
    **same receiving service avatar**, so it can pay from the account that received L$.
 
 Your personal operator account and creators may be offline. The receiving service
-avatar still needs its hosted session online. That replaces the earlier zero-avatar
-proposal, following your explicit choice. Railway's Python service alone does not log
-an avatar into SL or host the native Aelo desktop client.
+avatar still needs its hosted session online. Railway's existing Python service alone
+does not log an avatar into SL; the new `avatar-service` runs separately alongside it.
 
 ## Routing
 
@@ -76,9 +76,10 @@ Add these Railway environment variables:
 3. Grant the script's debit permission. Only the terminal owner grants this; customers
    never grant debit permission to the terminal. The script has no customer purchase
    menu and does not accept incoming object payments.
-4. Log the service avatar out of the setup computer, then run its existing Aelo service
-   instance on the always-on host with the matching service token in its OS vault.
-   Do not log the same avatar into a second viewer and disconnect the hosted instance.
+4. Log the service avatar out of the setup computer, then enable the separate headless
+   Railway worker using [the avatar setup guide](SHOP_AVATAR_RAILWAY_0_83.md). It needs
+   a private receipt volume and matching intake token. Do not log the same avatar into
+   a second viewer and disconnect the hosted instance.
 5. Set `SHOP_TERMINAL_ENABLED=1` and redeploy/restart the backend configuration. The
    script retries its heartbeat. Check that the terminal is **ready** and the hosted
    avatar service is online before opening purchases.
@@ -129,5 +130,5 @@ receipts/results, lost replies, limits, paused/offline behavior, manual overlap,
 credentials, owner controls and text safety. The LSL ordering checks are source checks;
 they do not replace compiling/saving the script and testing it in Second Life.
 
-No live hosting, login, payout, production database access, viewer compilation or
-deployment was performed by the assistant.
+These fixtures never log into SL or send real money. Check your deployed service
+and terminal status separately before enabling normal checkout.

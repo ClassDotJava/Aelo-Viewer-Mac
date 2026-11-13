@@ -235,7 +235,11 @@ LLFolderViewItem::LLFolderViewItem(const LLFolderViewItem::Params& p)
 // Destroys the object
 LLFolderViewItem::~LLFolderViewItem()
 {
-    mViewModelItem = NULL;
+    if (mViewModelItem)
+    {
+        mViewModelItem->setFolderViewItem(nullptr);
+        mViewModelItem = nullptr;
+    }
     gFocusMgr.removeKeyboardFocusWithoutCallback(this);
 }
 
@@ -357,7 +361,12 @@ bool LLFolderViewItem::isPotentiallyVisible(S32 filter_generation)
 
 void LLFolderViewItem::refresh()
 {
-    LLFolderViewModelItem& vmi = *getViewModelItem();
+    LLFolderViewModelItem* vmi_ptr = getViewModelItem();
+    if (!vmi_ptr)
+    {
+        return;
+    }
+    LLFolderViewModelItem& vmi = *vmi_ptr;
 
     mLabel = utf8str_to_wstring(vmi.getDisplayName());
     mLabelFontBuffer.reset();
@@ -388,6 +397,10 @@ void LLFolderViewItem::refresh()
 void LLFolderViewItem::refreshSuffix()
 {
     LLFolderViewModelItem const* vmi = getViewModelItem();
+    if (!vmi)
+    {
+        return;
+    }
 
     // icons are slightly expensive to get, can be optimized
     // see LLInventoryIcon::getIcon()
@@ -738,6 +751,14 @@ bool LLFolderViewItem::handleHover( S32 x, S32 y, MASK mask )
 
 bool LLFolderViewItem::handleDoubleClick( S32 x, S32 y, MASK mask )
 {
+    if (!mMarketplaceItem)
+    {
+        std::vector<LLFolderViewModelItem*> selection;
+        if (isSelected() && getRoot())
+            for (auto* item : getRoot()->getSelectedItems())
+                if (item) selection.push_back(item->getViewModelItem());
+        if (getViewModelItem()->activateItem(mask, selection)) return true;
+    }
     openItem();
     return true;
 }
@@ -2385,6 +2406,7 @@ bool LLFolderViewFolder::handleDoubleClick( S32 x, S32 y, MASK mask )
     bool handled = false;
     if(mSingleFolderMode)
     {
+        if (getViewModelItem()->activateItem(mask, {})) return true;
         static LLUICachedControl<bool> double_click_new_window("SingleModeDoubleClickOpenWindow", false);
         if (double_click_new_window)
         {
@@ -2409,6 +2431,7 @@ bool LLFolderViewFolder::handleDoubleClick( S32 x, S32 y, MASK mask )
     }
     if( !handled )
     {
+        if (getViewModelItem()->activateItem(mask, {})) return true;
         if(mDoubleClickOverride)
         {
             static LLUICachedControl<U32> double_click_action("MultiModeDoubleClickFolder", false);

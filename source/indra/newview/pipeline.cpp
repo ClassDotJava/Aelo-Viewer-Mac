@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelomaterialize.h"
 #include "llaurexarp.h"
 #include "llaeloflycam.h"
 #include "llaurexagem.h"
@@ -1185,8 +1186,11 @@ void LLPipeline::refreshCachedSettings()
     LLUIImage::enableDisplayListsCollection(enable_buffers);
 }
 
+void releaseAeloAppearanceBlur();
+
 void LLPipeline::releaseGLBuffers()
 {
+    releaseAeloAppearanceBlur();
     mAurexaSparkleMap.release();
     assertInitialized();
 
@@ -7132,7 +7136,59 @@ void LLPipeline::generateLuminance(LLRenderTarget* src, LLRenderTarget* dst)
     }
 }
 
-void LLPipeline::generateExposure(LLRenderTarget* src, LLRenderTarget* dst, bool use_history) {
+void LLPipeline::generateExposure(LLRenderTarget* scene, LLRenderTarget* dst, bool use_history)
+{
+    static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderSkyAutoAdjustLegacy", false);
+    static LLCachedControl<bool> dynamic_exposure_enabled(gSavedSettings, "RenderDynamicExposureEnabled", true);
+    static LLCachedControl<F32> dynamic_exposure_coefficient(gSavedSettings, "RenderDynamicExposureCoefficient", 0.175f);
+    static LLCachedControl<F32> dynamic_exposure_speed_error(gSavedSettings, "RenderDynamicExposureSpeedError", 0.1f);
+    static LLCachedControl<F32> dynamic_exposure_speed_target(gSavedSettings, "RenderDynamicExposureSpeedTarget", 2.f);
+
+    LLSettingsSky::ptr_t sky = LLEnvironment::instance().getCurrentSky();
+
+    F32 probe_ambiance = sky->getReflectionProbeAmbiance(should_auto_adjust());
+
+    F32 exp_min = 1.f;
+    F32 exp_max = 1.f;
+
+    static LLCachedControl<bool> use_exposure_sky_settings(gSavedSettings, "RenderUseExposureSkySettings", false);
+
+    static LLCachedControl<bool> aurexa_lock(gSavedSettings, "AurexaGraphicsLockExposure", false);
+    if (use_exposure_sky_settings)
+    {
+        if (dynamic_exposure_enabled && !aurexa_lock)
+        {
+            exp_min = sky->getHDROffset(should_auto_adjust()) - sky->getHDRMin(should_auto_adjust());
+            exp_max = sky->getHDROffset(should_auto_adjust()) + sky->getHDRMax(should_auto_adjust());
+        }
+        else
+        {
+            exp_min = sky->getHDROffset(should_auto_adjust());
+            exp_max = sky->getHDROffset(should_auto_adjust());
+        }
+    }
+    else if (dynamic_exposure_enabled && !aurexa_lock)
+    {
+        if (probe_ambiance > 0.f)
+        {
+            F32 hdr_scale = sqrtf(sky->getGamma()) * 2.f;
+
+            if (hdr_scale > 1.f)
+            {
+                exp_min = 1.f / hdr_scale;
+                exp_max = hdr_scale;
+            }
+        }
+    }
+
+
+    // Fixed exposure still blends with the previous frame, but has no scene sample.
+    // Keep the luminance map current when it is displayed by the buffer debugger.
+    if (exp_min != exp_max || RenderBufferVisualization == 4)
+    {
+        generateLuminance(scene, &mLuminanceMap);
+    }
+
     // exposure sample
     {
         LL_PROFILE_GPU_ZONE("exposure sample");
@@ -7169,7 +7225,7 @@ void LLPipeline::generateExposure(LLRenderTarget* src, LLRenderTarget* dst, bool
         S32 channel = shader->enableTexture(LLShaderMgr::DEFERRED_EMISSIVE);
         if (channel > -1)
         {
-            src->bindTexture(0, channel, LLTexUnit::TFO_TRILINEAR);
+            mLuminanceMap.bindTexture(0, channel, LLTexUnit::TFO_TRILINEAR);
         }
 
         if (use_history)
@@ -7186,49 +7242,6 @@ void LLPipeline::generateExposure(LLRenderTarget* src, LLRenderTarget* dst, bool
         static LLStaticHashedString dynamic_exposure_params("dynamic_exposure_params");
         static LLStaticHashedString dynamic_exposure_params2("dynamic_exposure_params2");
         static LLStaticHashedString dynamic_exposure_e("dynamic_exposure_enabled");
-        static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderSkyAutoAdjustLegacy", false);
-        static LLCachedControl<bool> dynamic_exposure_enabled(gSavedSettings, "RenderDynamicExposureEnabled", true);
-        static LLCachedControl<F32> dynamic_exposure_coefficient(gSavedSettings, "RenderDynamicExposureCoefficient", 0.175f);
-        static LLCachedControl<F32> dynamic_exposure_speed_error(gSavedSettings, "RenderDynamicExposureSpeedError", 0.1f);
-        static LLCachedControl<F32> dynamic_exposure_speed_target(gSavedSettings, "RenderDynamicExposureSpeedTarget", 2.f);
-
-        LLSettingsSky::ptr_t sky = LLEnvironment::instance().getCurrentSky();
-
-        F32 probe_ambiance = LLEnvironment::instance().getCurrentSky()->getReflectionProbeAmbiance(should_auto_adjust());
-
-        F32 exp_min = 1.f;
-        F32 exp_max = 1.f;
-
-        static LLCachedControl<bool> use_exposure_sky_settings(gSavedSettings, "RenderUseExposureSkySettings", false);
-
-        static LLCachedControl<bool> aurexa_lock(gSavedSettings, "AurexaGraphicsLockExposure", false);
-        if (use_exposure_sky_settings)
-        {
-            if (dynamic_exposure_enabled && !aurexa_lock)
-            {
-                exp_min = sky->getHDROffset(should_auto_adjust()) - sky->getHDRMin(should_auto_adjust());
-                exp_max = sky->getHDROffset(should_auto_adjust()) + sky->getHDRMax(should_auto_adjust());
-            }
-            else
-            {
-                exp_min = sky->getHDROffset(should_auto_adjust());
-                exp_max = sky->getHDROffset(should_auto_adjust());
-            }
-        }
-        else if (dynamic_exposure_enabled && !aurexa_lock)
-        {
-            if (probe_ambiance > 0.f)
-            {
-                F32 hdr_scale = sqrtf(LLEnvironment::instance().getCurrentSky()->getGamma()) * 2.f;
-
-                if (hdr_scale > 1.f)
-                {
-                    exp_min = 1.f / hdr_scale;
-                    exp_max = hdr_scale;
-                }
-            }
-        }
-
         shader->uniform1f(dt, gFrameIntervalSeconds);
         shader->uniform2f(noiseVec, ll_frand() * 2.0f - 1.0f, ll_frand() * 2.0f - 1.0f);
         shader->uniform4f(dynamic_exposure_params, dynamic_exposure_coefficient, exp_min, exp_max, dynamic_exposure_speed_error);
@@ -7320,33 +7333,76 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         shader->uniform1i(LLStaticHashedString("aurexa_cutout"),cutout_grade?1:0);
         shader->uniform1i(LLStaticHashedString("aurexa_black_background"),
             AeloPhoto::isolatingSubjects()&&!cutout_grade&&!sReflectionRender&&!sShadowRender?1:0);
-        const bool grade = aurexa_enabled && !gSnapshotNoPost && !(buildNoPost && gFloaterTools && gFloaterTools->isAvailable()) && !gSavedSettings.getBOOL("AurexaEffectsCompare");
+        static LLCachedControl<bool> compare(gSavedSettings, "AurexaEffectsCompare", false);
+        const bool grade = aurexa_enabled && !gSnapshotNoPost &&
+            !(buildNoPost && gFloaterTools && gFloaterTools->isAvailable()) && !compare();
         using AurexaGraphics::bounded;
-        shader->uniform4f(aurexa_grade,
-            grade ? bounded(aurexa_strength, 0.f, 1.f, .8f) : 0.f,
+        const F32 grade_strength = grade ? bounded(aurexa_strength, 0.f, 1.f, .8f) : 0.f;
+        shader->uniform4f(aurexa_grade, grade_strength,
             bounded(aurexa_contrast, .5f, 2.f, 1.f),
             bounded(aurexa_saturation, 0.f, 2.5f, 1.f),
             bounded(aurexa_warmth, -1.f, 1.f, 0.f));
-        auto effect=[](const char* key,F32 lo,F32 hi,F32 def){return AurexaGraphics::bounded(gSavedSettings.getF32(key),lo,hi,def);};
-        shader->uniform4f(LLStaticHashedString("aurexa_fx"),
-            grade?effect("AurexaEffectsVignette",0.f,1.f,0.f):0.f,
-            grade?effect("AurexaEffectsGrain",0.f,1.f,0.f):0.f,
-            grade?effect("AurexaEffectsChromatic",0.f,1.f,0.f):0.f,
-            effect("AurexaEffectsVibrance",-1.f,1.f,0.f));
-        shader->uniform4f(LLStaticHashedString("aurexa_levels"),effect("AurexaEffectsBlackPoint",0.f,.4f,0.f),
-            effect("AurexaEffectsWhitePoint",.5f,1.f,1.f),effect("AurexaEffectsGamma",.5f,2.f,1.f),effect("AurexaEffectsFade",0.f,1.f,0.f));
+
+        static LLStaticHashedString fx("aurexa_fx");
+        static LLStaticHashedString levels("aurexa_levels");
+        static LLStaticHashedString lut_params("aurexa_lut_params");
+        static LLCachedControl<F32> vignette(gSavedSettings, "AurexaEffectsVignette", 0.f);
+        static LLCachedControl<F32> grain(gSavedSettings, "AurexaEffectsGrain", 0.f);
+        static LLCachedControl<F32> chromatic(gSavedSettings, "AurexaEffectsChromatic", 0.f);
+        static LLCachedControl<F32> vibrance(gSavedSettings, "AurexaEffectsVibrance", 0.f);
+        static LLCachedControl<F32> black_point(gSavedSettings, "AurexaEffectsBlackPoint", 0.f);
+        static LLCachedControl<F32> white_point(gSavedSettings, "AurexaEffectsWhitePoint", 1.f);
+        static LLCachedControl<F32> gamma(gSavedSettings, "AurexaEffectsGamma", 1.f);
+        static LLCachedControl<F32> fade(gSavedSettings, "AurexaEffectsFade", 0.f);
+        static LLCachedControl<F32> lut_blend(gSavedSettings, "AurexaEffectsLUTStrength", 0.f);
+        static LLCachedControl<std::string> lut_setting(gSavedSettings, "AurexaEffectsLUT", "neutral");
+        static LLCachedControl<bool> reduced_motion(gSavedSettings, "AurexaReducedMotion", false);
         static LLPointer<LLViewerFetchedTexture> lut;
         static std::string lut_name;
-        std::string requested=gSavedSettings.getString("AurexaEffectsLUT");
-        if(requested!="neutral" && requested!="noir" && requested!="sunset" && requested!="teal_gold" && requested!="dream" && requested!="film" && requested!="ice")requested="neutral";
-        if(lut_name!=requested){lut_name=requested;lut=LLViewerTextureManager::getFetchedTextureFromFile(gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"aurexa_luts",requested+".png"),FTT_LOCAL_FILE,false,LLGLTexture::BOOST_UI);}
-        F32 lut_strength=0.f;S32 lut_channel=-1;
-        if(grade && lut)lut->addTextureStats(4096.f);
-        if(grade && lut && lut->hasGLTexture()){
-            lut->addTextureStats(4096.f);lut_channel=shader->bindTexture("aurexa_lut",lut);
-            if(lut_channel>=0){gGL.getTexUnit(lut_channel)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);gGL.getTexUnit(lut_channel)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);lut_strength=effect("AurexaEffectsLUTStrength",0.f,1.f,0.f);}
+
+        S32 lut_channel = -1;
+        if (grade_strength > 0.f)
+        {
+            const F32 grain_amount = bounded(grain, 0.f, 1.f, 0.f);
+            shader->uniform4f(fx, bounded(vignette, 0.f, 1.f, 0.f), grain_amount,
+                bounded(chromatic, 0.f, 1.f, 0.f), bounded(vibrance, -1.f, 1.f, 0.f));
+            shader->uniform4f(levels, bounded(black_point, 0.f, .4f, 0.f),
+                bounded(white_point, .5f, 1.f, 1.f), bounded(gamma, .5f, 2.f, 1.f),
+                bounded(fade, 0.f, 1.f, 0.f));
+
+            const F32 requested_blend = bounded(lut_blend, 0.f, 1.f, 0.f);
+            if (requested_blend > 0.f)
+            {
+                const std::string& selected = lut_setting();
+                const std::string requested =
+                    (selected == "neutral" || selected == "noir" || selected == "sunset" ||
+                     selected == "teal_gold" || selected == "dream" || selected == "film" ||
+                     selected == "ice") ? selected : "neutral";
+                if (lut_name != requested)
+                {
+                    lut_name = requested;
+                    lut = LLViewerTextureManager::getFetchedTextureFromFile(
+                        gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "aurexa_luts", requested + ".png"),
+                        FTT_LOCAL_FILE, false, LLGLTexture::BOOST_UI);
+                }
+                if (lut)
+                {
+                    lut->addTextureStats(4096.f);
+                    if (lut->hasGLTexture())
+                    {
+                        lut_channel = shader->bindTexture("aurexa_lut", lut);
+                        if (lut_channel >= 0)
+                        {
+                            gGL.getTexUnit(lut_channel)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+                            gGL.getTexUnit(lut_channel)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+                        }
+                    }
+                }
+            }
+            const F32 grain_seed = grain_amount > 0.f && !reduced_motion()
+                ? F32(fmod(LLFrameTimer::getElapsedSeconds(), 1024.0)) : 0.f;
+            shader->uniform2f(lut_params, lut_channel >= 0 ? requested_blend : 0.f, grain_seed);
         }
-        shader->uniform2f(LLStaticHashedString("aurexa_lut_params"),lut_strength,gSavedSettings.getBOOL("AurexaReducedMotion")?0.f:F32(fmod(LLFrameTimer::getElapsedSeconds(),1024.0)));
         shader->uniform1f(tonemap_mix, grade ? bounded(aurexa_tonemix, 0.f, 1.f, .95f) : psky->getTonemapMix(should_auto_adjust()));
 
         mScreenTriangleVB->setBuffer();
@@ -7889,7 +7945,11 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         lastDebug = debug;
         lastEnabled = enabled();
     }
-    bool sparkle = (enabled() || debug > 1) && !AurexaGem::legacyReflections() && !gCubeSnapshot && gAurexaSparkleExtractProgram.isComplete();
+    const GLfloat strength = static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4));
+    // Debug stripes never read the mask. The other diagnostics need it even at zero strength.
+    const bool needs_mask = debug > 1 || (debug == 0 && enabled() && strength > 0.f);
+    bool sparkle = needs_mask && !AurexaGem::legacyReflections() && !gCubeSnapshot &&
+                   gAurexaSparkleExtractProgram.isComplete();
     if (sparkle && (mAurexaSparkleMap.getWidth() != src->getWidth() || mAurexaSparkleMap.getHeight() != src->getHeight()))
     {
         mAurexaSparkleMap.release();
@@ -7927,7 +7987,7 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_EMISSIVE, &mGlow[1]);
     // Bind a valid texture even when disabled. No sparkle samples execute then.
     gGlowCombineProgram.bindTexture(LLShaderMgr::DIFFUSE_MAP, sparkle ? &mAurexaSparkleMap : &mGlow[1]);
-    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleStrength"), sparkle ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f);
+    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleStrength"), sparkle ? strength : 0.f);
     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), diamond() ? 1 : 0);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
@@ -7977,7 +8037,7 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
 
             if (focus_point.isExactlyZero())
             {
-                if (LLViewerJoystick::getInstance()->getOverrideCamera())
+                if (gAgent.isCameraExternallyDriven())
                 { // focus on point under cursor
                     focus_point.set(gDebugRaycastIntersection.getF32ptr());
                 }
@@ -8176,9 +8236,7 @@ void LLPipeline::renderFinalize()
     {
         copyScreenSpaceReflections(&mRT->screen, &mSceneMap);
 
-        generateLuminance(&mRT->screen, &mLuminanceMap);
-
-        generateExposure(&mLuminanceMap, &mExposureMap);
+        generateExposure(&mRT->screen, &mExposureMap);
 
         static LLCachedControl<F32> cas_sharpness(gSavedSettings, "RenderCASSharpness", 0.4f);
         bool apply_cas = cas_sharpness != 0.0f && gCASProgram.isComplete() && gCASLegacyGammaProgram.isComplete();
@@ -9077,6 +9135,11 @@ void LLPipeline::renderDeferredLighting()
         popRenderTypeMask();
     }
 
+    if (hasRenderType(RENDER_TYPE_AVATAR))
+    {
+        gGL.setColorMask(true, false); // Preserve the scene's glow mask.
+        AeloMaterialize::draw();
+    }
     screen_target->flush();
 
     if (!gCubeSnapshot)

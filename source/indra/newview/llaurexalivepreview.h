@@ -13,10 +13,11 @@ public:
  void onClose(bool) override;
  void draw() override;
 private:
+ static void idle(void* data);
  void connect();void clear() override;void poll();void place();void acknowledge();
- bool mConnected=false,mPaused=false,mAnimation=false,mOwnPose=false;
- F64 mLastAnimation=0.;U32 mPoseGeneration=0;
+ bool mConnected=false,mPaused=false,mAnimation=false,mOwnPose=false,mReading=false;
+ F64 mLastAnimation=0.;U32 mPoseGeneration=0,mReadGeneration=0;
  std::string mPath,mStatus="Send a mesh from Blender, then choose its preview.aurx file.",mRevision;
- LLFrameTimer mPoll;
+ LLFrameTimer mPoll,mHeartbeat;
 };
 #endif

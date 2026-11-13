@@ -92,6 +92,55 @@
         "type": "number",
         "minimum": -100,
         "maximum": 100
+      },
+      "world_object": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "shared_food_nonce": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "servings": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "servings_left": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 30
+      },
+      "eat_seconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "attach_to": {
+        "enum": [
+          "hand",
+          "mouth",
+          "none"
+        ]
+      },
+      "world_click": {
+        "enum": [
+          "auto",
+          "eat",
+          "ctrl",
+          "touch"
+        ]
+      },
+      "disposal": {
+        "enum": [
+          "default",
+          "keep",
+          "trash",
+          "leave"
+        ]
+      },
+      "quick_eat": {
+        "type": "boolean"
       }
     },
     "additionalProperties": false

@@ -8,7 +8,7 @@ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'aelo-nametag-import-qa-'));
 const catalog=JSON.parse(fs.readFileSync(path.join(web,'catalog.json'),'utf8'));let imported=0;
 const server=http.createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname;
- const files={'/admin':'admin.html','/shop-ui-common.js':'shop-ui-common.js','/owner-workspace.js':'owner-workspace.js','/owner-studio.js':'owner-studio.js','/owner-studio.css':'owner-studio.css','/appearance.css':'appearance.css','/appearance.js':'appearance.js'};
+ const files={"/bot-management.js":"bot-management.js","/bot-management.css":"bot-management.css",'/admin':'admin.html','/shop-ui-common.js':'shop-ui-common.js','/owner-workspace.js':'owner-workspace.js','/owner-studio.js':'owner-studio.js','/owner-studio.css':'owner-studio.css','/appearance.css':'appearance.css','/appearance.js':'appearance.js'};
  if(files[name]){res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});res.end(fs.readFileSync(path.join(web,files[name])));return;}
  if(name==='/favicon.ico'){res.writeHead(204);res.end();return;}
  const json=data=>{res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};

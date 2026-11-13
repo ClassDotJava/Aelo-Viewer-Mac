@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <floater name="aurexa_live_preview" title="Aelo • Blender Live Preview" width="640" height="470" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
  <text name="heading" left="20" top="40" width="600" height="26" font="SansSerifLarge" text_color="AurexaText">Blender meshes and live avatar animation.</text>
- <text name="guide" left="20" top="76" width="600" height="58" word_wrap="true" text_color="AurexaMuted">1. In Blender, select your mesh and choose Send selected.&#10;2. Choose preview.aurx (mesh) or animation.xml (SL bones).&#10;3. Enable Auto-update in Blender. Close this window to disconnect.</text>
+ <text name="guide" left="20" top="76" width="600" height="58" word_wrap="true" text_color="AurexaMuted">1. In Blender, select your mesh and choose Send selected.&#10;2. Choose preview.aurx (mesh) or animation.xml (SL bones).&#10;3. With Auto-update on, keep editing in Blender. Minimize this window to keep the preview running.</text>
  <line_editor name="path" left="20" top="146" width="458" height="28" label="Local preview.aurx file…" max_length_bytes="1024"/>
  <button name="choose" label="Choose file…" left="488" top="146" width="132" height="28"/>
  <button name="connect" label="Connect / Reload" left="20" top="186" width="180" height="30"/>
