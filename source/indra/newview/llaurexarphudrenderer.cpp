@@ -24,14 +24,22 @@ bool readable(const LLColor4& ink,const LLColor4& background)
     return (std::max(text,surface)+.05f)/(std::min(text,surface)+.05f)>=4.5f;
 }
 
-void quad(F32 l,F32 b,F32 r,F32 t,const LLColor4& c){gl_rect_2d(ll_round(l),ll_round(t),ll_round(r),ll_round(b),c);}
-void icon(const std::string& name,F32 x,F32 y,const LLColor4& c){
- gGL.color4fv(c.mV);
- if(name=="heart"){gl_circle_2d(x-5,y+4,7,18,true);gl_circle_2d(x+5,y+4,7,18,true);gl_triangle_2d(ll_round(x-12),ll_round(y+3),ll_round(x+12),ll_round(y+3),ll_round(x),ll_round(y-13),c,true);}
- else if(name=="food"){gl_circle_2d(x,y,10,20,true);gl_line_2d(ll_round(x),ll_round(y+9),ll_round(x+4),ll_round(y+16),c);gl_triangle_2d(ll_round(x+3),ll_round(y+13),ll_round(x+11),ll_round(y+15),ll_round(x+6),ll_round(y+8),c,true);}
- else if(name=="drop"){gl_circle_2d(x,y-4,9,20,true);gl_triangle_2d(ll_round(x-8),ll_round(y),ll_round(x+8),ll_round(y),ll_round(x),ll_round(y+15),c,true);}
- else if(name=="bolt"){gl_triangle_2d(ll_round(x+4),ll_round(y+15),ll_round(x-9),ll_round(y-2),ll_round(x+4),ll_round(y-2),c,true);gl_triangle_2d(ll_round(x-4),ll_round(y-15),ll_round(x+9),ll_round(y+2),ll_round(x-4),ll_round(y+2),c,true);}
- else{quad(x-11,y-1,x+11,y+12,c);gl_triangle_2d(ll_round(x-11),ll_round(y),ll_round(x+11),ll_round(y),ll_round(x),ll_round(y-14),c,true);}
+void icon(const std::string& name,F32 x,F32 y,F32 scale,const LLColor4& color)
+{
+    const auto px=[&](F32 dx){return ll_round(x+dx*scale);};
+    const auto py=[&](F32 dy){return ll_round(y+dy*scale);};
+    const auto triangle=[&](F32 ax,F32 ay,F32 bx,F32 by,F32 cx,F32 cy){
+        gl_triangle_2d(px(ax),py(ay),px(bx),py(by),px(cx),py(cy),color,true);
+    };
+    const auto circle=[&](F32 dx,F32 dy,F32 radius){
+        gGL.color4fv(color.mV);
+        gl_circle_2d(x+dx*scale,y+dy*scale,radius*scale,20,true);
+    };
+    if(name=="heart"){circle(-5,4,7);circle(5,4,7);triangle(-12,3,12,3,0,-13);}
+    else if(name=="food"){circle(0,0,10);gl_line_2d(px(0),py(9),px(4),py(16),color);triangle(3,13,11,15,6,8);}
+    else if(name=="drop"){circle(0,-4,9);triangle(-8,0,8,0,0,15);}
+    else if(name=="bolt"){triangle(4,15,-9,-2,4,-2);triangle(-4,-15,9,2,-4,2);}
+    else{gl_rect_2d(px(-11),py(12),px(11),py(-1),color);triangle(-11,0,11,0,0,-14);}
 }
 }
 void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRPStats::Values& raw,
@@ -56,13 +64,18 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
     auto* font=LLFontGL::getFont(LLFontDescriptor(p.font,"Small",LLFontGL::NORMAL));
     if(!font) font=LLFontGL::getFontSansSerifSmall();
     if(!font) return;
+    // Scale floater-local geometry so the parent UI origin is only applied once.
+    const auto pixel=[&](int value){return ll_round(F32(value)*o.scale);};
+    const auto triangle=[&](int ax,int ay,int bx,int by,int cx,int cy,const LLColor4& color){
+        gl_triangle_2d(pixel(ax),pixel(ay),pixel(bx),pixel(by),pixel(cx),pixel(cy),color,true);
+    };
     const auto box=[&](int x,int y,int w,int h,F32 rounding,const LLColor4& top,const LLColor4& bottom){
-        AurexaProfileDraw::rounded(LLRect(x,y+h,x+w,y),rounding,top%alpha,bottom%alpha);
+        AurexaProfileDraw::rounded(LLRect(pixel(x),pixel(y+h),pixel(x+w),pixel(y)),rounding*o.scale,top%alpha,bottom%alpha);
     };
     const auto label=[&](const std::string& text,int x,int y,const LLColor4& color,int width,
                          LLFontGL::HAlign align=LLFontGL::LEFT,U8 style=LLFontGL::NORMAL){
-        font->renderUTF8(text,0,F32(x),F32(y),color%alpha,align,LLFontGL::BASELINE,style,
-                         LLFontGL::NO_SHADOW,S32_MAX,width,nullptr,true);
+        font->renderUTF8(text,0,F32(pixel(x)),F32(pixel(y)),color%alpha,align,LLFontGL::BASELINE,style,
+                         LLFontGL::NO_SHADOW,S32_MAX,pixel(width),nullptr,true);
     };
 
     const int count=4+int(o.split)+int(o.energy);
@@ -70,20 +83,18 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
     const int rowHeight=o.compact?29:43;
     const int width=(size.width-28)/o.columns;
     const std::array<Need,6> order{{Health,Food,Hygiene,Sanity,o.split?Drink:Energy,Energy}};
-    gGL.pushMatrix();
-    gGL.scalef(o.scale,o.scale,1.f);
     box(1,1,size.width-2,size.height-2,radius,edge,mix(edge,base,.7f));
     box(2,2,size.width-4,size.height-4,radius,highlight,base);
     const auto artwork=AurexaGlass::artStyle();
     if(!artwork.empty())
-        AurexaPremium::frame(artwork,LLRect(2,size.height-2,size.width-2,2),F32(now),
+        AurexaPremium::frame(artwork,LLRect(pixel(2),pixel(size.height-2),pixel(size.width-2),pixel(2)),F32(now),
                             !o.reduced&&gSavedSettings.getBOOL("AurexaPremiumMotion"),alpha*.82f,o.compact);
     box(12,size.height-36,size.width-24,1,0,edge,edge);
     if(frame=="organic"||frame=="glossy")
     {
         const LLColor4 jewel=mix(p.accent,ink,.3f)%alpha;
-        gl_triangle_2d(13,size.height-33,17,size.height-29,21,size.height-33,jewel,true);
-        gl_triangle_2d(13,size.height-33,17,size.height-37,21,size.height-33,jewel,true);
+        triangle(13,size.height-33,17,size.height-29,21,size.height-33,jewel);
+        triangle(13,size.height-33,17,size.height-37,21,size.height-33,jewel);
     }
 
     for(int i=0;i<count;++i)
@@ -107,11 +118,7 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         if(!o.compact) box(x,y+1,width-4,rowHeight-4,radius*.65f,mix(bed,highlight,.58f),base);
         const int iconY=y+(o.compact?15:22);
         box(x+3,iconY-11,22,22,frame=="block"?3.f:8.f,mix(tone,base,.69f),bed);
-        gGL.pushMatrix();
-        gGL.translatef(F32(x+14),F32(iconY),0);
-        gGL.scalef(.54f,.54f,1.f);
-        icon(iconName,0,0,mix(color,ink,.32f)%alpha);
-        gGL.popMatrix();
+        icon(iconName,F32(x+14)*o.scale,F32(iconY)*o.scale,.54f*o.scale,mix(color,ink,.32f)%alpha);
         const int textY=y+(o.compact?13:21);
         label(combined?"Food & Drink":labels[need],barLeft,textY,ink,barWidth-43);
         const auto pulse=F32(AurexaRPHUDPolicy::pulse(real,warning,now,o.reduced));
@@ -135,8 +142,8 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         {
             const int tip=fill=="angled"?std::min(5,end):0;
             box(barLeft,barY,end-tip,thickness,tip?1.f:4.f,lit,dark);
-            if(tip) gl_triangle_2d(barLeft+end-tip,barY,barLeft+end,barY+thickness,
-                                   barLeft+end-tip,barY+thickness,lit%alpha,true);
+            if(tip) triangle(barLeft+end-tip,barY,barLeft+end,barY+thickness,
+                             barLeft+end-tip,barY+thickness,lit%alpha);
             if(!o.reduced&&end>12)
             {
                 const int glint=int(std::fmod(now*.25+i*.17,1.)*barWidth);
@@ -177,7 +184,7 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         const auto tint=mix(p.accent,ink,.36f);
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         gGL.color4fv((bed%alpha).mV);
-        gl_circle_2d(22,14,7,24,false);
+        gl_circle_2d(22*o.scale,14*o.scale,7*o.scale,24,false);
         const F32 progress=F32(std::clamp(o.progress,0.,1.));
         const auto ring=tint%alpha;
         gGL.color4fv(ring.mV);
@@ -186,13 +193,12 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         {
             const F32 angle=1.5707963f-F32(i)*progress*.2243995f;
             const F32 x=std::cos(angle),y=std::sin(angle);
-            gGL.vertex2f(22+7*x,14+7*y);
-            gGL.vertex2f(22+5*x,14+5*y);
+            gGL.vertex2f((22+7*x)*o.scale,(14+7*y)*o.scale);
+            gGL.vertex2f((22+5*x)*o.scale,(14+5*y)*o.scale);
         }
         gGL.end();
         label(o.interaction,35,9,muted,size.width-54);
     }
     else label(llformat("Food %.0f%%  ·  Drink %.0f%%",raw[Food],raw[Drink]),
                19,9,muted,size.width-38);
-    gGL.popMatrix();
 }

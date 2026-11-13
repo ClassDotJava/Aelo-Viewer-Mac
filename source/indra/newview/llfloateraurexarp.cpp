@@ -35,6 +35,7 @@
 #include "lllineeditor.h"
 #include "llspinctrl.h"
 #include "llscrolllistctrl.h"
+#include "llscrollcontainer.h"
 #include "lltextbox.h"
 #include "lliconctrl.h"
 #include "llfilepicker.h"
@@ -128,35 +129,97 @@ bool insideChild(LLView* parent,LLView* child,S32 x,S32 y)
     S32 localX=0,localY=0;
     return parent->localPointToOtherView(x,y,&localX,&localY,child)&&child->pointInView(localX,localY);
 }
+
+int foodLabelIndex(const LLSD& library,const LLSD& recipe)
+{
+    const auto item=recipe["item"].asUUID(),asset=recipe["asset"].asUUID();
+    for(int i=0;i<library.size();++i)
+        if(library[i]["item"].asUUID()==item||(asset.notNull()&&library[i]["asset"].asUUID()==asset))
+            return i;
+    return static_cast<int>(library.size());
+}
+
+const LLViewerInventoryItem* foodInventoryObject(const LLUUID& id)
+{
+    const auto* item=gInventory.getLinkedItem(id);
+    if(!item||item->getType()!=LLAssetType::AT_OBJECT||
+        !gInventory.isObjectDescendentOf(item->getUUID(),gInventory.getRootFolderID()))
+        return nullptr;
+    return item;
+}
+
+LLSD foodLabelFor(const LLUUID& id)
+{
+    const auto* item=foodInventoryObject(id);
+    if(!item) return {};
+    LLSD recipe;
+    recipe["item"]=item->getUUID().asString();
+    recipe["asset"]=item->getAssetUUID();
+    const auto& library=AurexaRP::savedData()["food"];
+    const int index=foodLabelIndex(library,recipe);
+    if(index<library.size()) recipe=library[index];
+    else
+    {
+        auto name=item->getName().substr(0,80);
+        LLStringUtil::trim(name);
+        if(name.empty()) name="Inventory object";
+        recipe["name"]=name;
+        recipe["keyword"]=name;
+        recipe["category"]="meals";
+        recipe["food"]=20;
+        recipe["sanity"]=2;
+        recipe["cooldown"]=180;
+        recipe["daily_cap"]=6;
+    }
+    recipe["item"]=item->getUUID().asString();
+    recipe["asset"]=item->getAssetUUID();
+    recipe["original"]=item->getName();
+    return recipe;
+}
+
+LLSD foodLabelThumbnail(const LLSD& recipe)
+{
+    const auto* item=gInventory.getItem(recipe["item"].asUUID());
+    if(!item) return {};
+    const auto thumbnail=item->getThumbnailUUID();
+    return thumbnail.notNull()?LLSD(thumbnail):
+        LLSD(LLInventoryIcon::getIconName(item->getType(),item->getInventoryType(),item->getFlags()));
+}
 }
 
 bool LLFloaterAurexaRP::handleDragAndDrop(S32 x,S32 y,MASK mask,bool drop,
     EDragAndDropType type,void* cargo,EAcceptance* accept,std::string& tooltip)
 {
-    if(!insideChild(this,findChildView("food_scroll"),x,y)||!insideChild(this,findChildView("food_label_drop"),x,y))
+    const bool quick=insideChild(this,findChildView("food_quick_drop"),x,y);
+    const bool advanced=insideChild(this,findChildView("food_scroll"),x,y)&&insideChild(this,findChildView("food_label_drop"),x,y);
+    if(!quick&&!advanced)
         return LLFloater::handleDragAndDrop(x,y,mask,drop,type,cargo,accept,tooltip);
     *accept=ACCEPT_NO;
     if(!AurexaRP::active()||type!=DAD_OBJECT||!cargo||
         LLToolDragAndDrop::getInstance()->getSource()!=LLToolDragAndDrop::SOURCE_AGENT)
         return true;
-    *accept=ACCEPT_YES_MULTI;
+    *accept=quick?ACCEPT_YES_SINGLE:ACCEPT_YES_MULTI;
     mFoodDropHighlight=LLFrameTimer::getElapsedSeconds()+.15;
-    if(drop) queueFoodLabel(static_cast<LLInventoryItem*>(cargo)->getUUID());
+    if(drop)
+    {
+        const auto id=static_cast<LLInventoryItem*>(cargo)->getUUID();
+        if(quick) selectQuickFood(id);
+        else queueFoodLabel(id);
+    }
     return true;
 }
 
 bool LLFloaterAurexaRP::queueFoodLabel(const LLUUID& id)
 {
     if(!AurexaRP::active()) return false;
-    auto* item=gInventory.getLinkedItem(id);
-    if(!item||item->getType()!=LLAssetType::AT_OBJECT||
-        !gInventory.isObjectDescendentOf(item->getUUID(),gInventory.getRootFolderID()))
+    const auto recipe=foodLabelFor(id);
+    if(!recipe.isMap())
     {
         AurexaRP::setStatus("Choose an object from your own inventory.");
         return false;
     }
-    const auto itemID=item->getUUID().asString();
-    const auto asset=item->getAssetUUID();
+    const auto itemID=recipe["item"].asString();
+    const auto asset=recipe["asset"].asUUID();
     if(mFoodLabels.size()>=20)
     {
         AurexaRP::setStatus("Finish or skip a food label before adding more. The queue holds 20 items.");
@@ -164,26 +227,6 @@ bool LLFloaterAurexaRP::queueFoodLabel(const LLUUID& id)
     }
     for(const auto& queued:mFoodLabels)
         if(queued["item"].asString()==itemID||(asset.notNull()&&queued["asset"].asUUID()==asset)) return true;
-    LLSD recipe;
-    for(const auto& saved:llsd::inArray(AurexaRP::savedData()["food"]))
-        if(saved["item"].asString()==itemID||(asset.notNull()&&saved["asset"].asUUID()==asset))
-        {
-            recipe=saved;
-            break;
-        }
-    if(!recipe.isMap())
-    {
-        recipe["name"]=item->getName().substr(0,80);
-        recipe["keyword"]=recipe["name"];
-        recipe["category"]="meals";
-        recipe["food"]=20;
-        recipe["sanity"]=2;
-        recipe["cooldown"]=180;
-        recipe["daily_cap"]=6;
-    }
-    recipe["item"]=itemID;
-    recipe["asset"]=asset;
-    recipe["original"]=item->getName();
     mFoodLabels.push_back(recipe);
     if(mFoodLabels.size()==1) showFoodLabel();
     else getChild<LLTextBox>("food_label_count")->setText(llformat("%d in queue",int(mFoodLabels.size())));
@@ -201,12 +244,7 @@ void LLFloaterAurexaRP::showFoodLabel()
     const auto& recipe=mFoodLabels.front();
     getChild<LLTextBox>("food_label_original")->setText(recipe["original"].asString());
     getChild<LLTextBox>("food_label_count")->setText(llformat("%d in queue",int(mFoodLabels.size())));
-    if(const auto* item=gInventory.getItem(recipe["item"].asUUID()))
-    {
-        const auto thumbnail=item->getThumbnailUUID();
-        getChild<LLIconCtrl>("food_label_thumbnail")->setValue(thumbnail.notNull()?LLSD(thumbnail):
-            LLSD(LLInventoryIcon::getIconName(item->getType(),item->getInventoryType(),item->getFlags())));
-    }
+    getChild<LLIconCtrl>("food_label_thumbnail")->setValue(foodLabelThumbnail(recipe));
     getChild<LLLineEditor>("food_label_name")->setValue(recipe["name"]);
     getChild<LLComboBox>("food_label_category")->setValue(AurexaRPFood::category(recipe));
     for(const auto* need:AurexaRPStats::keys)
@@ -251,23 +289,7 @@ void LLFloaterAurexaRP::commitFoodLabel(bool save,bool eat)
         const auto field=key=="food"?(drink?"secondary":"food"):key=="drink"?(drink?"food":"secondary"):need;
         recipe[field]=getChild<LLUICtrl>("food_label_"+key)->getValue();
     }
-    recipe=AurexaRPFood::clean(recipe);
-    if(recipe.isUndefined()){AurexaRP::setStatus("This label could not be saved.");return;}
-    if(save)
-    {
-        auto& library=AurexaRP::data()["food"];
-        int index=0;
-        for(;index<library.size();++index)
-            if(library[index]["item"]==recipe["item"]||
-                (recipe.has("asset")&&library[index]["asset"]==recipe["asset"])) break;
-        if(index>=2000){AurexaRP::setStatus("Your library can hold 2,000 recipes.");return;}
-        library[index]=recipe;
-        AurexaRP::save();
-        AurexaRP::setStatus("Food label saved.");
-        mFoodSelection=index;
-        refreshFood();
-    }
-    if(eat) AurexaRPFood::eatLabel(recipe);
+    if(!applyFoodLabel(recipe,save,eat)) return;
     if(save)
     {
         mFoodLabels.erase(mFoodLabels.begin());
@@ -276,8 +298,201 @@ void LLFloaterAurexaRP::commitFoodLabel(bool save,bool eat)
     else previewFoodLabel();
 }
 
+bool LLFloaterAurexaRP::applyFoodLabel(LLSD recipe,bool save,bool eat)
+{
+    if(!AurexaRP::active()) return false;
+    if(!foodInventoryObject(recipe["item"].asUUID()))
+    {
+        AurexaRP::setStatus("Find this food in your inventory first.");
+        return false;
+    }
+    recipe=AurexaRPFood::clean(recipe);
+    if(recipe.isUndefined()){AurexaRP::setStatus("This label could not be saved.");return false;}
+    if(save)
+    {
+        auto& library=AurexaRP::data()["food"];
+        const int index=foodLabelIndex(library,recipe);
+        if(index>=2000){AurexaRP::setStatus("Your library can hold 2,000 recipes.");return false;}
+        library[index]=recipe;
+        AurexaRP::save();
+        AurexaRP::setStatus("Food label saved.");
+        mFoodSelection=index;
+        refreshFood();
+    }
+    if(eat) AurexaRPFood::eatLabel(recipe);
+    return true;
+}
+
+void LLFloaterAurexaRP::resetFoodLabelAccount()
+{
+    if(mFoodLabelAccount==gAgent.getID()) return;
+    mFoodLabelAccount=gAgent.getID();
+    mFoodLabels.clear();
+    mQuickFood=mQuickChoices=mDeletedFood=LLSD();
+    mFoodUndoUntil=0.;
+    showFoodLabel();
+    renderQuickFood();
+}
+
+void LLFloaterAurexaRP::openFoodLabeler()
+{
+    resetFoodLabelAccount();
+    getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+    mQuickFood=LLSD();
+    showFoodAdvanced(false);
+    refreshQuickChoices(true);
+    renderQuickFood();
+}
+
+void LLFloaterAurexaRP::showFoodAdvanced(bool advanced)
+{
+    childSetVisible("food_quick",!advanced);
+    childSetVisible("food_scroll",advanced);
+    getChild<LLButton>("food_mode")->setLabel(std::string(advanced?"Quick Label":"Advanced · Food Library"));
+    if(advanced) getChild<LLScrollContainer>("food_scroll")->goToTop();
+    else setQuickInventory(false);
+}
+
+void LLFloaterAurexaRP::setQuickInventory(bool visible)
+{
+    childSetVisible("food_quick_inventory",visible);
+    childSetVisible("food_quick_home",!visible);
+    if(visible) getChild<LLLineEditor>("food_quick_search")->setFocus(true);
+}
+
+void LLFloaterAurexaRP::refreshQuickChoices(bool suggest)
+{
+    const auto items=AurexaRPFood::learnable();
+    auto* picker=getChild<LLComboBox>("food_quick_held");
+    if(items!=mQuickChoices||suggest)
+    {
+        const auto previous=suggest?LLUUID::null:picker->getValue().asUUID();
+        picker->removeall();
+        picker->add("Choose a held or worn item",LLSD());
+        std::set<LLUUID> added;
+        std::vector<LLUUID> held;
+        for(bool hands:{true,false})
+        {
+            for(const auto& row:llsd::inArray(items))
+            {
+                const auto id=row["item"].asUUID();
+                if(row["held"].asBoolean()!=hands||!foodInventoryObject(id)||
+                    !added.insert(id).second) continue;
+                const auto name=row["name"].asString();
+                picker->add(hands?name+" · Held":name,LLSD(id));
+                if(hands) held.push_back(id);
+            }
+        }
+        picker->setCurrentByIndex(0);
+        picker->setEnabled(!added.empty());
+        if(suggest&&held.size()==1)
+        {
+            picker->setValue(held.front());
+            selectQuickFood(held.front());
+        }
+        else if(added.count(previous)) picker->setValue(previous);
+        mQuickChoices=items;
+    }
+}
+
+void LLFloaterAurexaRP::selectQuickFood(const LLUUID& id)
+{
+    if(id.isNull()||!AurexaRP::active()) return;
+    auto recipe=foodLabelFor(id);
+    if(!recipe.isMap()){AurexaRP::setStatus("Choose an object from your own inventory.");return;}
+    mQuickFood=std::move(recipe);
+    setQuickInventory(false);
+    renderQuickFood();
+}
+
+void LLFloaterAurexaRP::renderQuickFood()
+{
+    const bool selected=mQuickFood.isMap();
+    childSetVisible("food_quick_card",selected);
+    auto* thumbnail=getChild<LLIconCtrl>("food_quick_thumbnail");
+    thumbnail->setValue(selected?foodLabelThumbnail(mQuickFood):LLSD());
+    if(!selected) return;
+    const auto& recipe=static_cast<const LLSD&>(mQuickFood);
+    const auto category=AurexaRPFood::category(recipe);
+    const bool drink=recipe["drink"].asBoolean();
+    const auto& library=AurexaRP::savedData()["food"];
+    const int index=foodLabelIndex(library,recipe);
+    const bool saved=index<library.size()&&library[index]==AurexaRPFood::clean(recipe);
+    getChild<LLTextBox>("food_quick_name")->setText(recipe["name"].asString());
+    getChild<LLTextBox>("food_quick_original")->setText(recipe["original"].asString()==recipe["name"].asString()?
+        "Uses the name from your inventory":recipe["original"].asString());
+    for(const auto* type:{"meals","snacks","drinks"})
+        getChild<LLButton>("food_quick_"+std::string(type))->setToggleState(category==type);
+    const auto cooldown=ll_round(F32(recipe["cooldown"].asReal()));
+    const auto effects=llformat("Food +%.0f   ·   Drink +%.0f   ·   %d:%02d between servings",
+        recipe[drink?"secondary":"food"].asReal(),recipe[drink?"food":"secondary"].asReal(),cooldown/60,cooldown%60);
+    getChild<LLTextBox>("food_quick_effect")->setText(effects);
+    getChild<LLButton>("food_quick_save")->setEnabled(!saved);
+    auto* eat=getChild<LLButton>("food_quick_eat");
+    eat->setLabel(std::string(saved?(drink?"Drink":"Eat"):(drink?"Save & Drink":"Save & Eat")));
+}
+
+void LLFloaterAurexaRP::saveQuickFood(bool eat)
+{
+    if(!mQuickFood.isMap()) return;
+    const auto& library=AurexaRP::savedData()["food"];
+    const auto index=foodLabelIndex(library,mQuickFood);
+    const bool save=index>=library.size()||library[index]!=AurexaRPFood::clean(mQuickFood);
+    if(applyFoodLabel(mQuickFood,save,eat)) renderQuickFood();
+}
+
 void LLFloaterAurexaRP::bindFoodLabeler()
 {
+    getChild<LLButton>("food_mode")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        showFoodAdvanced(getChild<LLPanel>("food_quick")->getVisible());
+    });
+    getChild<LLComboBox>("food_quick_held")->setCommitCallback([this](LLUICtrl* control,const LLSD&){
+        selectQuickFood(control->getValue().asUUID());
+    });
+    getChild<LLButton>("food_quick_browse")->setClickedCallback([this](LLUICtrl*,const LLSD&){setQuickInventory(true);});
+    getChild<LLButton>("food_quick_back")->setClickedCallback([this](LLUICtrl*,const LLSD&){setQuickInventory(false);});
+    auto* inventory=getChild<LLInventoryPanel>("food_quick_items");
+    inventory->setFilterTypes((1ULL<<LLInventoryType::IT_OBJECT)|(1ULL<<LLInventoryType::IT_ATTACHMENT));
+    getChild<LLLineEditor>("food_quick_search")->setKeystrokeCallback([](LLLineEditor* editor,void* data){
+        static_cast<LLInventoryPanel*>(data)->setFilterSubString(editor->getText());
+    },inventory);
+    getChild<LLButton>("food_quick_choose")->setClickedCallback([this,inventory](LLUICtrl*,const LLSD&){
+        const auto items=inventory->getSelectedItems();
+        const auto* model=items.size()==1?dynamic_cast<LLFolderViewModelItemInventory*>((*items.begin())->getViewModelItem()):nullptr;
+        if(model) selectQuickFood(model->getUUID());
+        else AurexaRP::setStatus("Select one inventory object to label.");
+    });
+    for(const auto* type:{"meals","snacks","drinks"})
+        getChild<LLButton>("food_quick_"+std::string(type))->setClickedCallback([this,category=std::string(type)](LLUICtrl*,const LLSD&){
+            if(!mQuickFood.isMap()) return;
+            const bool drink=category=="drinks",snack=category=="snacks";
+            mQuickFood["category"]=category;
+            mQuickFood["drink"]=drink;
+            mQuickFood["food"]=snack?10:20;
+            mQuickFood["secondary"]=0;
+            mQuickFood["sanity"]=2;
+            for(const auto* need:{"health","energy","hygiene"}) mQuickFood[need]=0;
+            mQuickFood["cooldown"]=snack?90:drink?120:180;
+            renderQuickFood();
+        });
+    getChild<LLButton>("food_quick_save")->setClickedCallback([this](LLUICtrl*,const LLSD&){saveQuickFood(false);});
+    getChild<LLButton>("food_quick_eat")->setClickedCallback([this](LLUICtrl*,const LLSD&){saveQuickFood(true);});
+    getChild<LLButton>("food_quick_customize")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+        if(!mQuickFood.isMap()) return;
+        const auto index=foodLabelIndex(AurexaRP::savedData()["food"],mQuickFood);
+        auto queued=std::find_if(mFoodLabels.begin(),mFoodLabels.end(),[this](const LLSD& row){
+            return row["item"].asUUID()==mQuickFood["item"].asUUID()||
+                (row["asset"].asUUID().notNull()&&row["asset"].asUUID()==mQuickFood["asset"].asUUID());
+        });
+        if(queued!=mFoodLabels.end()) mFoodLabels.erase(queued);
+        else if(mFoodLabels.size()>=20){AurexaRP::setStatus("Finish or skip an advanced label before adding another.");return;}
+        mFoodLabels.insert(mFoodLabels.begin(),mQuickFood);
+        mQuickFood=LLSD();
+        mFoodSelection=index<AurexaRP::savedData()["food"].size()?index:-1;
+        showFoodLabel();
+        renderQuickFood();
+        showFoodAdvanced(true);
+    });
     getChild<LLButton>("food_label_resolve")->setClickedCallback([this](LLUICtrl*,const LLSD&){
         auto* editor=getChild<LLLineEditor>("food_label_uuid");
         auto input=editor->getText();
@@ -499,7 +714,7 @@ bool LLFloaterAurexaRP::postBuild(){
      for(int i=0;i<Count;++i) getChild<LLSpinCtrl>("debug_"+std::to_string(i))->setValue(AurexaRP::stats()[i]);
  });
  getChild<LLButton>("show_food")->setClickedCallback([this](LLUICtrl*,const LLSD&){
-     getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+     openFoodLabeler();
  });
  getChild<LLButton>("show_zones")->setClickedCallback([this](LLUICtrl*,const LLSD&){
      getChild<LLTabContainer>("pages")->selectTabByName("rp_zones");
@@ -633,6 +848,7 @@ void LLFloaterAurexaRP::bindFood()
     });
     getChild<LLButton>("zone_serving")->setClickedCallback([this](LLUICtrl*,const LLSD&){
         getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+        showFoodAdvanced(true);
         AurexaRP::setStatus("Stand in a Kitchen zone, select a recipe and use the serving controls at the bottom.");
     });
     getChild<LLButton>("serving_drop")->setClickedCallback([](LLUICtrl*,const LLSD&){
@@ -953,6 +1169,7 @@ void LLFloaterAurexaRP::bindZones()
 void LLFloaterAurexaRP::onOpen(const LLSD& key)
 {
     LLFloater::onOpen(key);
+    resetFoodLabelAccount();
     mFoodSelection=-1;
     refreshObjects();
     refreshFood();
@@ -965,21 +1182,16 @@ void LLFloaterAurexaRP::draw()
 {
     using namespace AurexaRPStats;
     const F64 now=LLFrameTimer::getElapsedSeconds();
-    if(mFoodLabelAccount!=gAgent.getID())
-    {
-        mFoodLabelAccount=gAgent.getID();
-        mFoodLabels.clear();
-        mDeletedFood=LLSD();
-        mFoodUndoUntil=0.;
-        showFoodLabel();
-    }
+    resetFoodLabelAccount();
     getChild<LLButton>("food_label_drop")->setToggleState(now<mFoodDropHighlight);
+    getChild<LLButton>("food_quick_drop")->setToggleState(now<mFoodDropHighlight);
     childSetVisible("food_label_undo",now<mFoodUndoUntil);
     if(mFoodSearchAt>0.&&now>=mFoodSearchAt){mFoodSearchAt=0.;mFoodPage=0;refreshFood();}
     if(now>=mNext)
     {
         mNext=now+1.;
         const bool active=AurexaRP::active();
+        if(active&&getChild<LLPanel>("food_quick")->isInVisibleChain()) refreshQuickChoices(false);
         getChild<LLTextBox>("status")->setText(AurexaRP::status());
         getChild<LLCheckBoxCtrl>("enabled")->setValue(AurexaRP::enabled());
         getChild<LLButton>("pause_now")->setEnabled(active);
@@ -1080,6 +1292,10 @@ bool LLFloaterAurexaRPHUD::postBuild()
     });
     getChild<LLButton>(LLStringExplicit(std::string("hud_dashboard")))->setClickedCallback([](LLUICtrl*,const LLSD&){
         LLFloaterReg::showInstance("aurexa_roleplay");
+    });
+    getChild<LLButton>(LLStringExplicit(std::string("hud_food_label")))->setClickedCallback([](LLUICtrl*,const LLSD&){
+        if(auto* rp=dynamic_cast<LLFloaterAurexaRP*>(LLFloaterReg::showInstance("aurexa_roleplay")))
+            rp->openFoodLabeler();
     });
     return true;
 }
@@ -1188,9 +1404,21 @@ void LLFloaterAurexaRPHUD::draw()
                               AurexaRP::config()["critical"].asReal(),o);
     auto* density=getChild<LLButton>(LLStringExplicit(std::string("hud_density")));
     auto* dashboard=getChild<LLButton>(LLStringExplicit(std::string("hud_dashboard")));
-    const bool showButtons=size.width>=192&&o.scale>=.62f;
-    density->setVisible(showButtons);
-    dashboard->setVisible(showButtons);
-    density->setLabel(std::string(o.compact?"Expand":"Compact"));
+    auto* food=getChild<LLButton>(LLStringExplicit(std::string("hud_food_label")));
+    const bool fullLabels=size.width>=300;
+    const bool showTools=size.width>=198&&o.scale>=.62f;
+    S32 right=size.width-15;
+    const auto placeButton=[&](LLButton* button,bool visible,S32 width){
+        button->setVisible(visible);
+        if(!visible) return;
+        const LLRect rect(right-width,size.height-8,right,size.height-30);
+        if(button->getRect()!=rect) button->setShape(rect);
+        right=rect.mLeft-6;
+    };
+    placeButton(density,showTools,fullLabels?77:26);
+    placeButton(dashboard,showTools,fullLabels?84:33);
+    placeButton(food,size.width>=140&&o.scale>=.45f,70);
+    density->setLabel(std::string(fullLabels?(o.compact?"Expand":"Compact"):(o.compact?"+":"−")));
+    dashboard->setLabel(std::string(fullLabels?"Dashboard":"RP"));
     LLFloater::draw();
 }

@@ -117,7 +117,12 @@ void AurexaRPFood::update(){
  if(account!=gAgent.getID()){account=gAgent.getID();reset();cooldown.clear();}
  choices.clear();attachments=LLSD::emptyArray();if(!AurexaRP::active()||!isAgentAvatarValid())return;
  for(const auto& point:gAgentAvatarp->mAttachmentPoints)for(const auto& attached:point.second->mAttachedObjects){auto* o=attached.get();if(!o||o->isDead()||o->isHUDAttachment())continue;const auto item=o->getAttachmentItemID();auto* inventory=gInventory.getItem(item);const auto label=inventory?inventory->getName():temporaryNames.count(o->getID())?temporaryNames[o->getID()]:AurexaRPObjects::name(o);
-  if(attachments.size()<64&&!label.empty()){LLSD row;row["item"]=item;row["name"]=label;attachments.append(row);}
+  if(attachments.size()<64&&!label.empty()){
+      LLSD row;row["item"]=item;row["name"]=label;
+      // The stock avatar uses these IDs for the hands and ring fingers.
+      row["held"]=point.first==5||point.first==6||point.first==41||point.first==42;
+      attachments.append(row);
+  }
   const auto rule=matched(item.notNull()?item:o->getID(),label);if(rule.isUndefined())continue;Candidate candidate;candidate.object=o->getID();candidate.item=item;candidate.name=label;candidate.key=canonical(rule);candidate.rule=rule;if(choices.size()<64)choices[candidate.object]=candidate;
  }
  const bool drinking=gAgentAvatarp->isMotionActive(ANIM_AGENT_DRINK);const double now=LLFrameTimer::getElapsedSeconds();

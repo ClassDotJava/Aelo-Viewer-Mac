@@ -98,7 +98,37 @@
       </scroll_container>
     </panel>
     <panel name="rp_food" label="Food &amp; Drink" width="724" height="486" layout="topleft">
-      <scroll_container name="food_scroll" left="0" top="0" width="724" height="486" layout="topleft" follows="all" opaque="false">
+      <button name="food_mode" label="Advanced · Food Library" left="478" top="8" width="226" height="28" layout="topleft" follows="top|right" />
+      <panel name="food_quick" left="0" top="44" width="724" height="442" layout="topleft" follows="all" background_visible="false">
+        <panel name="food_quick_home" left="0" top="0" width="724" height="442" layout="topleft" follows="all" background_visible="false">
+          <text name="food_quick_title" left="24" top="12" width="652" height="30" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Label Food</text>
+          <text name="food_quick_intro" left="24" top="48" width="652" height="32" layout="topleft" word_wrap="true" text_color="AurexaText">Pick an item, choose Meal, Snack, or Drink, and save it for next time.</text>
+          <combo_box name="food_quick_held" left="24" top="86" width="425" height="32" layout="topleft" />
+          <button name="food_quick_browse" label="Browse inventory" left="463" top="86" width="213" height="32" layout="topleft" />
+          <button name="food_quick_drop" label="Or drag a food item here" left="24" top="130" width="652" height="38" layout="topleft" is_toggle="true" />
+          <panel name="food_quick_card" left="24" top="184" width="652" height="206" layout="topleft" visible="false" background_visible="false">
+            <icon name="food_quick_thumbnail" left="0" top="0" width="48" height="48" layout="topleft" />
+            <text name="food_quick_name" left="60" top="0" width="592" height="24" layout="topleft" font="SansSerifBold" use_ellipses="true" text_color="AurexaText" />
+            <text name="food_quick_original" left="60" top="25" width="592" height="21" layout="topleft" use_ellipses="true" text_color="AurexaMuted" />
+            <button name="food_quick_meals" label="Meal" left="0" top="60" width="208" height="34" layout="topleft" is_toggle="true" />
+            <button name="food_quick_snacks" label="Snack" left="222" top="60" width="208" height="34" layout="topleft" is_toggle="true" />
+            <button name="food_quick_drinks" label="Drink" left="444" top="60" width="208" height="34" layout="topleft" is_toggle="true" />
+            <text name="food_quick_effect" left="0" top="106" width="652" height="24" layout="topleft" text_color="AurexaText" />
+            <button name="food_quick_save" label="Save" left="0" top="148" width="196" height="36" layout="topleft" />
+            <button name="food_quick_eat" label="Save &amp; Eat" left="210" top="148" width="210" height="36" layout="topleft" />
+            <button name="food_quick_customize" label="Rename or customize" left="434" top="148" width="218" height="36" layout="topleft" />
+          </panel>
+        </panel>
+        <panel name="food_quick_inventory" left="0" top="0" width="724" height="442" layout="topleft" follows="all" visible="false" background_visible="false">
+          <line_editor name="food_quick_search" label="Search inventory objects" left="24" top="12" width="652" height="31" max_length_chars="80" layout="topleft" />
+          <inventory_panel name="food_quick_items" left="24" top="54" width="652" height="311" layout="topleft"
+            preinitialize_views="false" allow_multi_select="false" allow_drag="false" accepts_drag_and_drop="false"
+            suppress_folder_menu="true" allow_drop_on_root="false" use_marketplace_folders="false" />
+          <button name="food_quick_back" label="Back" left="24" top="380" width="155" height="32" layout="topleft" />
+          <button name="food_quick_choose" label="Use selected item" left="440" top="380" width="236" height="32" layout="topleft" />
+        </panel>
+      </panel>
+      <scroll_container name="food_scroll" left="0" top="44" width="724" height="442" layout="topleft" follows="all" opaque="false" visible="false">
         <panel name="food_content" left="0" top="0" width="708" height="1584" layout="topleft" background_visible="false">
           <panel name="food_labeler" left="16" top="12" width="664" height="372" layout="topleft" background_visible="false">
             <text name="food_label_title" left="0" top="0" width="300" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText">Food Labeler</text>

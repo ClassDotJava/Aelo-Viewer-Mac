@@ -10,14 +10,24 @@ bool handleHover(S32 x,S32 y,MASK mask) override;
 void onMouseCaptureLost() override;
 bool handleDragAndDrop(S32 x,S32 y,MASK mask,bool drop,EDragAndDropType type,
                        void* cargo,EAcceptance* accept,std::string& tooltip) override;
+void openFoodLabeler();
 private:
 void bindFoodLabeler();
+void resetFoodLabelAccount();
+void showFoodAdvanced(bool advanced);
+void refreshQuickChoices(bool suggest);
+void selectQuickFood(const LLUUID& item);
+void renderQuickFood();
+void setQuickInventory(bool visible);
+void saveQuickFood(bool eat);
+bool applyFoodLabel(LLSD recipe,bool save,bool eat);
 bool queueFoodLabel(const LLUUID& item);
 void showFoodLabel();
 void previewFoodLabel();
 void commitFoodLabel(bool save,bool eat);
 std::vector<LLSD> mFoodLabels;
 LLSD mDeletedFood;
+LLSD mQuickFood,mQuickChoices;
 LLUUID mFoodLabelAccount;
 F64 mFoodDropHighlight=0.,mFoodUndoUntil=0.;
 private:void refreshZones();void selectZone();void bindZones();void refreshObjects();void bindFood();void renderFoodCards();void refreshFood();void selectObject();void selectFood();F64 mNext=0.,mFoodSearchAt=0.;bool mOptionsLoaded=false;LLSD mZoneSnapshot,mTemplates;std::vector<int> mFoodResults;int mFoodPage=0,mFoodSelection=-1;bool mFoodGrid=true;int mDraggedRecipe=-1;LLUUID mDragAvatar;bool mOverServing=false;
