@@ -115882,7 +115882,7 @@
     "indra/newview/viewer_manifest.py": "166cdc9b7c106d34fbc7047b32e79d61a8fc66a00eb5704bab9a97fa52605ebf"
   },
   "prepared_083_themes_sha256": {
-    ".gitattributes": "cd4008b8124c6615e73f501e52b32cc01cf5b19b3e760608752037e6326bf7c5",
+    ".gitattributes": "867aa16f440176b05d113236f905c7114d781d982288950606d40a287e07ec00",
     "indra/llaudio/llaudioengine.h": "3253331bb03ced093dda4b686980f9ecf47d909a440c156a5521335cfdbc4e0f",
     "indra/llaudio/llaudioengine_openal.cpp": "f22291a7a376d2d4f82b1d8029aaf14ebf80dcbadc18370c12089c4f0e4237f8",
     "indra/llaudio/llaudioengine_openal.h": "573adbd01bf3c429abb7f734199abf83ef186b38919b2dbde10b060789c1867c",

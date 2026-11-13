@@ -23,6 +23,7 @@
 *.nib binary
 *.rtf binary
 *.ttf binary
+*.cur binary
 
 # Executables
 *.dll binary
