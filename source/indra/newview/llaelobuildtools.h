@@ -13,9 +13,12 @@
 #include "lltabcontainer.h"
 #include "lltexturectrl.h"
 #include "lllineeditor.h"
+#include "llmenugl.h"
+#include "llpanel.h"
 #include "llrender2dutils.h"
 #include "llspinctrl.h"
 #include "lltextbox.h"
+#include "lltexteditor.h"
 #include "lltextureentry.h"
 #include "llviewerobject.h"
 #include "llviewercontrol.h"
@@ -53,6 +56,9 @@ public:
         mTextSelectionFaces->setColor(LLUIColorTable::instance().getColor("AurexaMuted"));
         mTextSelectionEmpty->setColor(LLUIColorTable::instance().getColor("AurexaMuted"));
         addStudioNavigation();
+        mBtnLink->setToolTip(LLStringExplicit("Link selected objects. You need at least two modifiable objects you can link."));
+        mBtnUnlink->setToolTip(LLStringExplicit("Unlink the selected objects or parts of a modifiable linkset."));
+        mHint = caption(*this, "Choose a tool. Ctrl+K for commands.", false);
         mLandPanel = findChild<LLPanel>("land info panel");
         mTab->setTabsHidden(true);
         for (S32 index = 0; index < mTab->getTabCount(); ++index)
@@ -78,6 +84,7 @@ public:
         setCanResize(true);
         setResizeLimits(minimumWidth, minimumHeight);
         mStudio = true;
+        setMouseOpaque(false);
         reshape(llmax(470, getRect().getWidth()), llmax(650, getRect().getHeight()));
         return true;
     }
@@ -119,6 +126,27 @@ public:
         return LLFloaterTools::handleDragAndDrop(x, y, mask, drop, type, cargo, accept, tooltip);
     }
 
+    bool handleMouseDown(S32 x, S32 y, MASK mask) override
+    {
+        if (mStudio && !isMinimized() && (mInspectInput || (mask & MASK_ALT)))
+        {
+            const auto* target = studioControlAt(*this, x, y);
+            if (mInspectInput)
+                mHint->setText(target ? "Input: " + target->getName() : "Input: open area");
+            if ((mask & MASK_ALT) && !target) return false;
+        }
+        const bool handled = LLFloaterTools::handleMouseDown(x, y, mask);
+        return handled || mStudio;
+    }
+
+    bool hasStudioControlAt(S32 screenX, S32 screenY) const
+    {
+        if (!mStudio || isMinimized() || !isInVisibleChain()) return false;
+        S32 x, y;
+        screenPointToLocal(screenX, screenY, &x, &y);
+        return getLocalRect().pointInRect(x, y) && studioControlAt(*this, x, y);
+    }
+
     void draw() override
     {
         if (mStudio && !isMinimized())
@@ -138,8 +166,8 @@ public:
     }
 
 private:
-    static constexpr S32 minimumWidth = 390;
-    static constexpr S32 minimumHeight = 438;
+    static constexpr S32 minimumWidth = 430;
+    static constexpr S32 minimumHeight = 470;
     struct Section
     {
         LLTextBox* title = nullptr;
@@ -162,8 +190,14 @@ private:
     LLView* mToolSurface = nullptr;
     LLView* mSelectionSurface = nullptr;
     LLButton* mClassic = nullptr;
+    LLComboBox* mToolRailLayout = nullptr;
     LLTextBox* mScopeCaption = nullptr;
+    LLTextBox* mHint = nullptr;
     std::array<LLButton*, 4> mTransformButtons{};
+    std::array<LLButton*, 3> mEditOptions{};
+    LLComboBox* mSelectionScope = nullptr;
+    S32 mOpenEditOption = -1;
+    bool mInspectInput = false;
     std::array<LLButton*, PANEL_COUNT> mStudioTabs{};
     std::array<LLButton*, 3> mMaterialChannels{};
     LLRadioGroup* mMaterialRadio = nullptr;
@@ -171,6 +205,7 @@ private:
     LLLineEditor* mFind = nullptr;
     LLButton* mUndo = nullptr;
     LLButton* mRedo = nullptr;
+    LLHandle<LLContextMenu> mCommandMenu;
     LLPanel* mTexture = nullptr;
     LLButton* mTexturePicker = nullptr;
     LLTextBox* mFaceStatus = nullptr;
@@ -182,6 +217,20 @@ private:
     LLButton* mResetUV = nullptr;
     S32 mFacePage = 0;
     LLUUID mFaceObject;
+
+    static const LLView* studioControlAt(const LLView& parent, S32 x, S32 y)
+    {
+        for (const auto* child : *parent.getChildList())
+        {
+            if (!child->getVisible() || !child->getRect().pointInRect(x, y)) continue;
+            const auto& box = child->getRect();
+            if (const auto* target = studioControlAt(*child, x - box.mLeft, y - box.mBottom)) return target;
+            if (child->getMouseOpaque() && !dynamic_cast<const LLPanel*>(child) &&
+                !dynamic_cast<const LLScrollContainer*>(child) && !dynamic_cast<const LLTabContainer*>(child))
+                return child;
+        }
+        return nullptr;
+    }
     class UVPreview final : public LLUICtrl
     {
     public:
@@ -409,7 +458,7 @@ private:
         params.rect(LLRect(7, y, 132, y - 25));
         mFind = LLUICtrlFactory::create<LLLineEditor>(params);
         mFind->setLabel(LLStringExplicit("Find a property…"));
-        mFind->setToolTip(LLStringExplicit("Find a build property. Ctrl+Shift+F while Edit Studio has focus."));
+        mFind->setToolTip(LLStringExplicit("Ctrl+Shift+F finds a property. Ctrl+K opens the Edit Studio commands."));
         mFind->setFollows(FOLLOWS_TOP | FOLLOWS_LEFT);
         mFind->setCommitCallback([this](LLUICtrl*, const LLSD&) { findProperty(); });
         addChild(mFind);
@@ -428,7 +477,78 @@ private:
                 gSavedSettings.setBOOL("AeloScrollableBuildTools", false);
                 setTitle("Edit Studio · Classic on restart");
             });
+        LLComboBox::Params rail;
+        rail.name("edit_studio_rail_layout");
+        rail.tool_tip("Choose a left rail, a top row, or an icons-only rail.");
+        mToolRailLayout = LLUICtrlFactory::create<LLComboBox>(rail);
+        mToolRailLayout->add("Left rail", LLSD(0));
+        mToolRailLayout->add("Top row", LLSD(1));
+        mToolRailLayout->add("Icons only", LLSD(2));
+        mToolRailLayout->setCurrentByIndex(llclamp(gSavedSettings.getS32("AeloBuildToolRailLayout"), 0, 2));
+        mToolRailLayout->setCommitCallback([this](LLUICtrl*, const LLSD& value) {
+            gSavedSettings.setS32("AeloBuildToolRailLayout", value.asInteger());
+            layoutWorkspace(getRect().getWidth(), getRect().getHeight());
+        });
+        addChild(mToolRailLayout);
     }
+
+    bool showCommands()
+    {
+        if (!LLMenuGL::sMenuContainer) return false;
+        auto* menu = mCommandMenu.get();
+        if (!menu)
+        {
+            LLContextMenu::Params params;
+            params.name("edit_studio_commands");
+            menu = LLUICtrlFactory::create<LLContextMenu>(params);
+            LLMenuGL::sMenuContainer->addChild(menu);
+            mCommandMenu = menu->getHandle();
+        }
+        menu->deleteAllChildren();
+        const auto add = [&](const char* label, LLUICtrl* target, bool focusOnly = false) {
+            LLMenuItemCallGL::Params params;
+            params.name(label);
+            params.label(label);
+            auto* command = LLUICtrlFactory::create<LLMenuItemCallGL>(params);
+            command->setEnabled(target->isInVisibleChain() && target->isInEnabledChain());
+            command->setClickCallback([target = target->getHandle(), focusOnly](LLUICtrl*, const LLSD&) {
+                if (auto* control = dynamic_cast<LLUICtrl*>(target.get()))
+                {
+                    if (!control->isInVisibleChain() || !control->isInEnabledChain()) return;
+                    if (focusOnly) control->setFocus(true);
+                    else control->onCommit();
+                }
+            });
+            menu->addChild(command);
+        };
+        add("Find a property", mFind, true);
+        add("Undo", mUndo);
+        add("Redo", mRedo);
+        add("Focus camera", mBtnFocus);
+        add("Grab", mBtnMove);
+        add("Edit", mBtnEdit);
+        add("Create", mBtnCreate);
+        add("Land", mBtnLand);
+        add("Link", mBtnLink);
+        add("Unlink", mBtnUnlink);
+        LLMenuItemCallGL::Params inspect;
+        inspect.name("edit_studio_inspect_input");
+        inspect.label(mInspectInput ? "Stop inspecting input" : "Inspect input targets");
+        auto* command = LLUICtrlFactory::create<LLMenuItemCallGL>(inspect);
+        command->setClickCallback([handle = getHandle()](LLUICtrl*, const LLSD&) {
+            if (auto* studio = dynamic_cast<LLAeloBuildTools*>(handle.get()))
+            {
+                studio->mInspectInput = !studio->mInspectInput;
+                studio->mHint->setText(LLStringExplicit("Click a control to see its input target."));
+                studio->updateNavigation();
+            }
+        });
+        menu->addChild(command);
+        LLMenuGL::showPopup(mFind, menu, 0, 0);
+        return true;
+    }
+
+    static constexpr std::array toolLabels{"Focus", "Grab", "Edit", "Create", "Land"};
 
     void addStudioNavigation()
     {
@@ -436,12 +556,15 @@ private:
         mSelectionSurface = addSurface(*this);
         mScopeCaption = caption(*this, "Selection", true);
         const std::array<LLButton*, 5> tools{mBtnFocus, mBtnMove, mBtnEdit, mBtnCreate, mBtnLand};
-        constexpr std::array labels{"Camera", "Grab", "Edit", "Create", "Land"};
+        constexpr std::array toolHints{"Focus camera · Alt", "Grab or move objects", "Edit object properties",
+            "Create an object", "Select or edit land"};
         for (size_t index = 0; index < tools.size(); ++index)
         {
             auto& tool = *tools[index];
-            tool.setImageOverlay(std::string{});
-            tool.setLabel(std::string(labels[index]));
+            if (const auto icon = tool.getImageOverlay())
+                tool.setImageOverlay(icon->getName(), LLFontGL::LEFT);
+            tool.setUseEllipses(true);
+            tool.setToolTip(LLStringExplicit(toolHints[index]));
             styleButton(tool);
         }
         constexpr std::array transforms{"Move", "Rotate", "Stretch", "Select face"};
@@ -456,6 +579,39 @@ private:
         }
         // Keep the original radio state and callback for shortcuts and native tool changes.
         mRadioGroupEdit->setTabStop(false);
+        constexpr std::array optionLabels{"Snap", "Stretch options", "Selection scope"};
+        for (S32 index = 0; index < S32(optionLabels.size()); ++index)
+        {
+            const auto name = "studio_edit_options_" + std::to_string(index);
+            mEditOptions[index] = button(*this, name.c_str(), optionLabels[index], LLRect(),
+                "Show or hide these options.", [this, index] {
+                    mOpenEditOption = mOpenEditOption == index ? -1 : index;
+                    updateNavigation();
+                });
+        }
+        LLComboBox::Params scope;
+        scope.name("studio_selection_scope");
+        scope.tool_tip("Select whole objects, linked parts, or individual faces.");
+        mSelectionScope = LLUICtrlFactory::create<LLComboBox>(scope);
+        mSelectionScope->add("Object", LLSD(0));
+        mSelectionScope->add("Linked part", LLSD(1));
+        mSelectionScope->add("Face", LLSD(2));
+        mSelectionScope->setCommitCallback([this](LLUICtrl* control, const LLSD&) {
+            const S32 scope = control->getValue().asInteger();
+            if (scope == 2)
+            {
+                if (mRadioGroupEdit->setSelectedIndex(3)) mRadioGroupEdit->onCommit();
+                return;
+            }
+            if (mRadioGroupEdit->getSelectedIndex() == 3 && mRadioGroupEdit->setSelectedIndex(0))
+                mRadioGroupEdit->onCommit();
+            if (mCheckSelectIndividual->get() != (scope == 1))
+            {
+                mCheckSelectIndividual->set(scope == 1);
+                mCheckSelectIndividual->onCommit();
+            }
+        });
+        addChild(mSelectionScope);
         constexpr std::array tabLabels{"General", "Object", "Features", "Texture", "Content"};
         for (S32 index = 0; index < PANEL_COUNT; ++index)
         {
@@ -469,6 +625,17 @@ private:
     {
         const bool edit = mRadioGroupEdit->getVisible();
         const S32 transform = mRadioGroupEdit->getSelectedIndex();
+        if (!mInspectInput)
+        {
+            constexpr std::array hints{"Drag an axis to move.", "Drag a ring to rotate.", "Drag a handle to resize.",
+                "Click the face you want to edit."};
+            const std::string hint = edit ? hints[llclamp(transform, 0, 3)] :
+                mBtnFocus->getToggleState() ? "Alt-click to focus the camera." :
+                mBtnMove->getToggleState() ? "Drag a movable object." :
+                mBtnCreate->getToggleState() ? "Choose a shape, then click in the world." :
+                mBtnLand->getToggleState() ? "Select an area to edit the land." : "Choose a tool. Ctrl+K for commands.";
+            if (mHint->getText() != hint) mHint->setText(hint);
+        }
         for (S32 index = 0; index < S32(mTransformButtons.size()); ++index)
         {
             auto* control = mTransformButtons[index];
@@ -476,6 +643,23 @@ private:
             control->setEnabled(mRadioGroupEdit->getEnabled());
             control->setToggleState(index == transform);
         }
+        for (S32 index = 0; index < S32(mEditOptions.size()); ++index)
+        {
+            mEditOptions[index]->setVisible(edit);
+            mEditOptions[index]->setToggleState(index == mOpenEditOption);
+        }
+        const bool showSnap = edit && mOpenEditOption == 0;
+        const bool showStretch = edit && mOpenEditOption == 1;
+        mCheckSnapToGrid->setVisible(showSnap);
+        mComboGridMode->setVisible(showSnap);
+        mBtnGridOptions->setVisible(showSnap);
+        mCheckStretchUniform->setVisible(showStretch);
+        if (mCheckStretchUniformLabel) mCheckStretchUniformLabel->setVisible(showStretch);
+        mCheckStretchTexture->setVisible(showStretch);
+        mCheckSelectIndividual->setVisible(false);
+        mSelectionScope->setVisible(edit && mOpenEditOption == 2);
+        const S32 scopeIndex = transform == 3 ? 2 : mCheckSelectIndividual->get() ? 1 : 0;
+        if (mSelectionScope->getCurrentIndex() != scopeIndex) mSelectionScope->setCurrentByIndex(scopeIndex);
         const bool properties = mTab->getVisible();
         mSelectionSurface->setVisible(properties);
         mScopeCaption->setVisible(properties);
@@ -495,7 +679,7 @@ private:
 
     void layoutWorkspace(S32 width, S32 height)
     {
-        constexpr S32 margin = 14, gap = 6;
+        constexpr S32 margin = 16, gap = 8;
         const S32 usable = width - 2 * margin;
         const S32 top = height - llmax(28, getHeaderHeight() + 5);
         const auto row = [&](const auto& buttons, S32 left, S32 rowTop, S32 span, S32 rowHeight) {
@@ -507,48 +691,65 @@ private:
                 place(buttons[index], first, rowTop, last - first, rowHeight);
             }
         };
-        place(mFind, margin, top, usable - 188, 30);
+        place(mFind, margin, top, usable - 294, 30);
+        place(mToolRailLayout, width - margin - 286, top, 98, 30);
         place(mUndo, width - margin - 180, top, 52, 30);
         place(mRedo, width - margin - 122, top, 52, 30);
         place(mClassic, width - margin - 64, top, 64, 30);
-        const S32 tools = top - 42;
-        row(std::array{mBtnFocus, mBtnMove, mBtnEdit, mBtnCreate, mBtnLand}, margin, tools, usable, 32);
+        const auto tools = std::array{mBtnFocus, mBtnMove, mBtnEdit, mBtnCreate, mBtnLand};
+        const S32 layout = mToolRailLayout->getValue().asInteger();
+        const bool topRow = layout == 1;
+        const S32 railWidth = topRow ? 0 : layout == 2 ? 44 : 82;
+        const S32 railTop = top - 40;
+        for (size_t index = 0; index < tools.size(); ++index)
+        {
+            auto* tool = tools[index];
+            const std::string label = layout == 2 ? "" : toolLabels[index];
+            if (const auto icon = tool->getImageOverlay())
+                tool->setImageOverlay(icon->getName(), layout == 2 ? LLFontGL::HCENTER : LLFontGL::LEFT);
+            tool->setLabel(label);
+            tool->setLabelSelected(label);
+            if (!topRow) place(tool, margin, railTop - S32(index) * 43, railWidth, 39);
+        }
+        if (topRow) row(tools, margin, railTop, usable, 40);
 
-        const S32 body = tools - 40;
-        const S32 left = margin + 10;
-        const S32 inner = usable - 20;
+        const S32 inset = topRow ? 0 : railWidth + gap;
+        const S32 body = topRow ? railTop - 48 : railTop;
+        const S32 left = margin + inset + 10;
+        const S32 inner = usable - inset - 20;
         const S32 half = inner / 2;
-        place(mToolSurface, margin, body, usable, 143);
-        place(mTextStatus, left, body - 7, inner, 18);
-        row(mTransformButtons, left, body - 29, inner, 27);
+        place(mToolSurface, margin + inset, body, usable - inset, 143);
+        mTextStatus->setMouseOpaque(false);
+        place(mTextStatus, left, body - 4, inner, 14);
+        place(mHint, left, body - 17, inner, 14);
+        row(mTransformButtons, left, body - 34, inner, 25);
         // Native radio selection stays available to the tool controller. The
         // visible transform buttons dispatch through its original callbacks.
         place(mRadioGroupEdit, -300, body, 145, 70);
-        place(mRadioGroupFocus, left, body - 29, half, 76);
-        place(mSliderZoom, left + half, body - 40, half, 21);
-        place(mRadioGroupMove, left, body - 29, inner, 78);
-        place(mCheckSnapToGrid, left, body - 63, 62, 23);
-        place(mComboGridMode, left + 65, body - 63, llmin(116, inner - 158), 23);
-        place(mBtnGridOptions, left + llmin(187, inner - 86), body - 63, 78, 23);
-        place(mCheckStretchUniform, left, body - 91, half, 21);
-        place(mCheckStretchTexture, left + half, body - 91, half, 21);
-        place(mCheckSelectIndividual, left, body - 116, inner - 152, 21);
-        place(mBtnLink, left + inner - 144, body - 115, 68, 22);
-        place(mBtnUnlink, left + inner - 70, body - 115, 70, 22);
+        place(mRadioGroupFocus, left, body - 34, half, 76);
+        place(mSliderZoom, left + half, body - 44, half, 21);
+        place(mRadioGroupMove, left, body - 34, inner, 78);
+        row(mEditOptions, left, body - 64, inner, 26);
+        place(mCheckSnapToGrid, left, body - 100, 62, 23);
+        place(mComboGridMode, left + 65, body - 100, llmin(116, inner - 158), 23);
+        place(mBtnGridOptions, left + llmin(187, inner - 86), body - 100, 78, 23);
+        place(mCheckStretchUniform, left, body - 101, half, 21);
+        place(mCheckStretchTexture, left + half, body - 101, half, 21);
+        place(mSelectionScope, left, body - 101, inner, 26);
 
         const S32 createSpan = inner - 139;
         for (S32 index = 0; index < S32(mButtons.size()); ++index)
         {
             const S32 step = createSpan / 5;
-            place(mButtons[index], left + (index % 5) * step, body - 30 - (index / 5) * 32,
+            place(mButtons[index], left + (index % 5) * step, body - 34 - (index / 5) * 32,
                 llmin(30, step - 3), 27);
         }
-        place(mCheckSticky, left + createSpan + 4, body - 29, 134, 22);
+        place(mCheckSticky, left + createSpan + 4, body - 33, 134, 22);
         place(mCheckCopySelection, left + createSpan + 4, body - 53, 134, 22);
         place(mCheckCopyCenters, left + createSpan + 4, body - 77, 134, 22);
         place(mCheckCopyRotates, left + createSpan + 4, body - 101, 134, 22);
-        place(mRadioGroupLand, left, body - 29, half, 105);
-        place(mTextBulldozer, left + half, body - 29, half, 17);
+        place(mRadioGroupLand, left, body - 34, half, 105);
+        place(mTextBulldozer, left + half, body - 33, half, 17);
         place(mTextDozerSize, left + half, body - 50, 64, 17);
         place(mSliderDozerSize, left + half + 67, body - 50, half - 67, 18);
         place(mTextDozerStrength, left + half, body - 72, 64, 17);
@@ -556,18 +757,24 @@ private:
         place(mBtnApplyToSelection, left + half, body - 98, half, 26);
 
         const S32 selection = body - 151;
-        place(mSelectionSurface, margin, selection, usable, 47);
-        place(mScopeCaption, left, selection - 5, inner, 18);
-        place(mTextSelectionEmpty, left, selection - 23, inner, 20);
+        const S32 selectionLeft = left;
+        const S32 selectionWidth = inner;
+        place(mSelectionSurface, margin + inset, selection, usable - inset, 47);
+        place(mTextSelectionEmpty, selectionLeft, selection - 23, selectionWidth - 152, 20);
         const S32 faceWidth = 105;
-        place(mTextSelectionCount, left, selection - 23, inner - faceWidth, 20);
-        place(mTextSelectionFaces, left + inner - faceWidth, selection - 23, faceWidth, 20);
-        place(mCostTextBorder, left, selection - 46, inner, 0);
-        row(mStudioTabs, margin, selection - 53, usable, 32);
+        place(mTextSelectionCount, selectionLeft, selection - 21, selectionWidth - 152, 14);
+        place(mTextSelectionFaces, selectionLeft, selection - 33, faceWidth, 14);
+        place(mCostTextBorder, selectionLeft, selection - 46, selectionWidth, 0);
+        place(mBtnLink, selectionLeft + selectionWidth - 144, selection - 9, 68, 24);
+        place(mBtnUnlink, selectionLeft + selectionWidth - 70, selection - 9, 70, 24);
+        place(mScopeCaption, selectionLeft, selection - 5, selectionWidth - 152, 18);
+        const S32 propertyTabs = topRow ? selection - 53 : body - 219;
+        row(mStudioTabs, margin, propertyTabs, usable, 32);
 
-        const S32 viewportTop = selection - 92;
+        const S32 viewportTop = propertyTabs - 39;
         place(mTab, margin - 4, viewportTop, usable + 8, llmax(80, viewportTop - 9));
-        place(mLandPanel, margin, selection, usable, llmax(90, selection - 10));
+        const S32 landTop = topRow ? selection : body - 219;
+        place(mLandPanel, margin, landTop, usable, llmax(90, landTop - 10));
         for (auto& page : mPages)
         {
             // Hiding the native tab strip does not resize its existing panels.
@@ -952,6 +1159,15 @@ private:
 
     bool handleKeyHere(KEY key, MASK mask) override
     {
+        if (mStudio && mask == MASK_CONTROL && (key == 'Z' || key == 'Y') &&
+            !dynamic_cast<LLLineEditor*>(gFocusMgr.getKeyboardFocus()) && !dynamic_cast<LLTextEditor*>(gFocusMgr.getKeyboardFocus()))
+        {
+            auto& selection = LLSelectMgr::instance();
+            if (key == 'Z' && selection.canUndo()) { selection.undo(); return true; }
+            if (key == 'Y' && selection.canRedo()) { selection.redo(); return true; }
+        }
+        if (mFind && mFind->isInVisibleChain() && key == 'K' && mask == MASK_CONTROL)
+            return showCommands();
         if (mFind && mFind->isInVisibleChain() && key == 'F' && mask == (MASK_CONTROL | MASK_SHIFT))
         {
             mFind->setFocus(true);

@@ -125,6 +125,7 @@ set(llui_HEADER_FILES
     llaurexadock.h
     llaurexalayout.h
     llaurexaglass.h
+    llaeloframepolicy.h
     llaelomoonveil.h
     llaurexarpstyle.h
     llaurexapremium.h

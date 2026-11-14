@@ -124,6 +124,8 @@ public:
 
 private:
     void showAurexaDirectory(const std::string& section);
+    void refreshAeloConversationSearch();
+    void openAeloConversationResult();
     typedef std::map<LLUUID,LLFloater*> avatarID_panel_map_t;
     avatarID_panel_map_t mSessions;
     boost::signals2::connection mNewMessageConnection;

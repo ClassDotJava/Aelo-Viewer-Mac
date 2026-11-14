@@ -305,6 +305,10 @@ static LLStaticHashedString sDelta("delta");
 static LLStaticHashedString sDistFactor("dist_factor");
 static LLStaticHashedString sKern("kern");
 static LLStaticHashedString sKernScale("kern_scale");
+static LLStaticHashedString sStableShadowFilter("aelo_stable_shadow_filter");
+static LLStaticHashedString sStableShadowSoftness("aelo_shadow_softness");
+static LLStaticHashedString sStableAOProjection("aelo_projection_scale");
+static LLStaticHashedString sMaterialGlints("aelo_material_glints");
 static LLStaticHashedString sSmaaRTMetrics("SMAA_RT_METRICS");
 
 //----------------------------------------
@@ -7078,6 +7082,8 @@ void LLPipeline::visualizeBuffers(LLRenderTarget* src, LLRenderTarget* dst, U32 
     gDeferredBufferVisualProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src, false, LLTexUnit::TFO_BILINEAR, bufferIndex);
 
     static LLStaticHashedString mipLevel("mipLevel");
+    static LLStaticHashedString lightChannel("aelo_light_channel");
+    gDeferredBufferVisualProgram.uniform1i(lightChannel, 0);
     if (RenderBufferVisualization != 4)
         gDeferredBufferVisualProgram.uniform1f(mipLevel, 0);
     else
@@ -8230,6 +8236,26 @@ void LLPipeline::renderFinalize()
         return;
     }
 
+    static LLCachedControl<S32> lightingPreview(gSavedSettings, "AeloLightingPreview", 0);
+    const S32 previewChannel = lightingPreview;
+    if (!gSnapshot && !AeloPhoto::isolatingSubjects() && gDeferredBufferVisualProgram.isComplete() &&
+        ((previewChannel == 1 && RenderShadowDetail > 0) || (previewChannel == 2 && RenderDeferredSSAO)) &&
+        mRT->deferredLight.isComplete())
+    {
+        const auto rect = gViewerWindow->getWorldViewRectRaw();
+        glViewport(rect.mLeft, rect.mBottom, rect.getWidth(), rect.getHeight());
+        static const LLStaticHashedString mipLevel("mipLevel");
+        static const LLStaticHashedString lightChannel("aelo_light_channel");
+        gDeferredBufferVisualProgram.bind();
+        gDeferredBufferVisualProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, &mRT->deferredLight);
+        gDeferredBufferVisualProgram.uniform1f(mipLevel, 0.f);
+        gDeferredBufferVisualProgram.uniform1i(lightChannel, previewChannel);
+        mScreenTriangleVB->setBuffer();
+        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+        gDeferredBufferVisualProgram.unbind();
+        return;
+    }
+
     static LLCachedControl<bool> has_hdr(gSavedSettings, "RenderHDREnabled", true);
     bool hdr = gGLManager.mGLVersion > 4.05f && has_hdr();
     if (hdr)
@@ -8706,6 +8732,18 @@ void LLPipeline::renderDeferredLighting()
         tc_moon = mat * tc_moon;
         mTransformedMoonDir.set(tc_moon);
 
+        static LLCachedControl<bool> stableShadowFilter(gSavedSettings, "AeloStableShadowFilter", false);
+        static LLCachedControl<F32> materialGlints(gSavedSettings, "AeloMaterialGlints", 0.f);
+        const bool sceneLighting = !gCubeSnapshot && !sReflectionRender && !sImpostorRender &&
+            !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass();
+        const bool stableFilter = stableShadowFilter && sceneLighting;
+        const F32 glintStrength = sceneLighting ? AurexaGraphics::bounded(materialGlints(), 0.f, 1.f, 0.f) : 0.f;
+        const auto bindGlints = [this, glintStrength](LLGLSLShader& shader)
+        {
+            bindDeferredShader(shader);
+            shader.uniform1f(sMaterialGlints, glintStrength);
+        };
+        const S32 sunUp = LLEnvironment::instance().getIsSunUp() ? 1 : 0;
         if ((RenderDeferredSSAO && !gCubeSnapshot) || RenderShadowDetail > 0)
         {
             LL_PROFILE_GPU_ZONE("sun program");
@@ -8715,6 +8753,16 @@ void LLPipeline::renderDeferredLighting()
 
                 LLGLSLShader& sun_shader = gCubeSnapshot ? gDeferredSunProbeProgram : gDeferredSunProgram;
                 bindDeferredShader(sun_shader, deferred_light_target);
+                sun_shader.uniform1i(LLShaderMgr::SUN_UP_FACTOR, sunUp);
+                sun_shader.uniform1i(sStableShadowFilter, stableFilter ? 1 : 0);
+                if (stableFilter)
+                {
+                    const F32 softness = AurexaGraphics::bounded(RenderShadowBlurSize, 0.f, 3.f, 1.4f);
+                    sun_shader.uniform1f(sStableShadowSoftness, 0.6f + softness * 0.85f);
+                    const auto projection = get_current_projection();
+                    sun_shader.uniform2f(sStableAOProjection, std::abs(projection[0][0]) * 0.5f,
+                        std::abs(projection[1][1]) * 0.5f);
+                }
                 mScreenTriangleVB->setBuffer();
                 glClearColor(1, 1, 1, 1);
                 deferred_light_target->clear(GL_COLOR_BUFFER_BIT);
@@ -8756,17 +8804,20 @@ void LLPipeline::renderDeferredLighting()
             // sample symmetrically with the middle sample falling exactly on 0.0
             F32 x = 0.f;
 
-            LLVector3 gauss[32];  // xweight, yweight, offset
-
-            for (U32 i = 0; i < kern_length; i++)
+            static LLVector3 previousGaussian(-1.f, -1.f, -1.f);
+            static LLVector3 gauss[kern_length]; // xweight, yweight, offset
+            if (go != previousGaussian)
             {
-                gauss[i].mV[0] = llgaussian(x, go.mV[0]);
-                gauss[i].mV[1] = llgaussian(x, go.mV[1]);
-                gauss[i].mV[2] = x;
-                x += 1.f;
+                for (auto& weight : gauss)
+                {
+                    weight = LLVector3(llgaussian(x, go.mV[0]), llgaussian(x, go.mV[1]), x);
+                    x += 1.f;
+                }
+                previousGaussian = go;
             }
 
             gDeferredBlurLightProgram.uniform2f(sDelta, 1.f, 0.f);
+            gDeferredBlurLightProgram.uniform1i(sStableShadowFilter, stableFilter ? 1 : 0);
             gDeferredBlurLightProgram.uniform1f(sDistFactor, dist_factor);
             gDeferredBlurLightProgram.uniform3fv(sKern, kern_length, gauss[0].mV);
             gDeferredBlurLightProgram.uniform1f(sKernScale, blur_size * (kern_length / 2.f - 0.5f));
@@ -8786,6 +8837,7 @@ void LLPipeline::renderDeferredLighting()
             deferred_light_target->bindTarget();
 
             gDeferredBlurLightProgram.uniform2f(sDelta, 0.f, 1.f);
+            gDeferredBlurLightProgram.uniform1i(sStableShadowFilter, stableFilter ? 1 : 0);
 
             {
                 LLGLDisable   blend(GL_BLEND);
@@ -8817,6 +8869,8 @@ void LLPipeline::renderDeferredLighting()
 
             soften_shader.uniform1f(ssao_scale_str, ssao_scale);
             soften_shader.uniform1f(ssao_max_str, ssao_max);
+            soften_shader.uniform1i(sStableShadowFilter, stableFilter ? 1 : 0);
+            soften_shader.uniform1f(sMaterialGlints, glintStrength);
 
             LLEnvironment &environment = LLEnvironment::instance();
 
@@ -8863,7 +8917,7 @@ void LLPipeline::renderDeferredLighting()
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - local lights");
                 LL_PROFILE_GPU_ZONE("local lights");
-                bindDeferredShader(gDeferredLightProgram);
+                bindGlints(gDeferredLightProgram);
 
                 if (mCubeVB.isNull())
                 {
@@ -8976,7 +9030,7 @@ void LLPipeline::renderDeferredLighting()
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - projectors");
                 LL_PROFILE_GPU_ZONE("projectors");
                 LLGLDepthTest depth(GL_TRUE, GL_FALSE);
-                bindDeferredShader(gDeferredSpotLightProgram);
+                bindGlints(gDeferredSpotLightProgram);
 
                 mCubeVB->setBuffer();
 
@@ -9039,7 +9093,7 @@ void LLPipeline::renderDeferredLighting()
                     if (count == max_count || fullscreen_lights.empty())
                     {
                         U32 idx = count - 1;
-                        bindDeferredShader(gDeferredMultiLightProgram[idx]);
+                        bindGlints(gDeferredMultiLightProgram[idx]);
                         gDeferredMultiLightProgram[idx].uniform1i(LLShaderMgr::MULTI_LIGHT_COUNT, count);
                         gDeferredMultiLightProgram[idx].uniform4fv(LLShaderMgr::MULTI_LIGHT, count, (GLfloat*)light);
                         gDeferredMultiLightProgram[idx].uniform4fv(LLShaderMgr::MULTI_LIGHT_COL, count, (GLfloat*)col);
@@ -9053,7 +9107,7 @@ void LLPipeline::renderDeferredLighting()
                     }
                 }
 
-                bindDeferredShader(gDeferredMultiSpotLightProgram);
+                bindGlints(gDeferredMultiSpotLightProgram);
 
                 gDeferredMultiSpotLightProgram.enableTexture(LLShaderMgr::DEFERRED_PROJECTION);
 

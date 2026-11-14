@@ -13,24 +13,54 @@ XUI = VIEWER / "skins/default/xui/en"
 
 
 class AppearanceTests(unittest.TestCase):
-    def test_legacy_theme_gallery_exposes_shared_controls(self):
+    def test_premium_manifest_tokens_and_artwork_resolve(self):
+        themes = json.loads((VIEWER / "app_settings/aurexa_theme_manifests.json").read_text())["themes"]
+        skin = VIEWER / "skins/default/textures"
+        aliases = {entry.get("name"): entry.get("file_name") for entry in ET.parse(skin / "textures.xml").getroot()}
+        source = (INDRA / "llui/llaeloappearance.h").read_text()
+        for theme_id, theme in themes.items():
+            if not theme["premium"]:
+                continue
+            with self.subTest(theme=theme_id):
+                self.assertEqual(theme["id"], theme_id)
+                self.assertIn(f'Theme{{"{theme_id}",', source)
+                self.assertIn(theme["button_style"]["family"], {"arcane", "holo", "soft_orb", "carbon", "paper_ink"})
+                self.assertIn(theme["button_style"]["shape"], {"round", "capsule", "bevel", "blade", "shield",
+                                                              "ticket", "step", "stamp", "square", "oval"})
+                self.assertIn(theme["button_style"]["detail"], range(9))
+                self.assertIn(theme["hud"]["frame_style"], {"organic", "glossy", "block"})
+                for name in ("surface", "frame", "text", "accent"):
+                    color = theme["palette"][name]
+                    self.assertEqual(len(color), 4)
+                    self.assertTrue(all(isinstance(value, (int, float)) and 0 <= value <= 1 for value in color))
+                for alias in (theme["login"]["poster"], f"AurexaStudio70_{theme_id}",
+                              f"AurexaLogin70_{theme_id}_Surface"):
+                    self.assertTrue((skin / aliases[alias]).is_file(), alias)
+
+    def test_trial_buttons_fit_their_panel_without_overlap(self):
+        gallery = ET.parse(XUI / "floater_aurexa_theme.xml").getroot()
+        bar = gallery.find(".//panel[@name='theme_trial']")
+        self.assertEqual(bar.get("visible"), "false")
+        width, height = int(bar.get("width")), int(bar.get("height"))
+        spans = []
+        for child in bar:
+            left, top = int(child.get("left")), int(child.get("top"))
+            right, bottom = left + int(child.get("width")), top + int(child.get("height"))
+            self.assertTrue(0 <= left < right <= width and 0 <= top < bottom <= height)
+            spans.append((left, right))
+        self.assertTrue(all(first[1] <= second[0] for first, second in zip(spans, spans[1:])))
+
+    def test_themes_share_one_gallery_with_appearance_controls(self):
         gallery = ET.parse(XUI / "floater_aurexa_theme.xml").getroot()
         controls = {element.get("name") for element in gallery.iter()}
-        self.assertTrue({"standard_gallery", "premium_gallery", "theme_macos", "cursor_style",
-                         "appearance_shape", "appearance_left_controls"} <= controls)
-        self.assertFalse({"appearance_gallery", "appearance_samples", "appearance_legacy"} & controls)
+        self.assertTrue({"theme_grid_scroll", "theme_filters", "theme_import_folder", "cursor_style",
+                         "appearance_shape", "appearance_left_controls", "premium_theme_motion"} <= controls)
+        self.assertFalse({"standard_gallery", "premium_gallery", "hud_pack_gallery", "gallery_packs"} & controls)
         settings = ET.parse(VIEWER / "app_settings/settings.xml").getroot()
         keys = {element.text for element in settings.iter("key")}
         self.assertIn("AeloCursorStyle", keys)
         self.assertNotIn("AeloAppearanceEnabled", keys)
-        standard = gallery.find(".//panel[@name='standard_gallery']")
-        cards = [element for element in standard.findall(".//button") if element.get("name").startswith("theme_")]
-        self.assertEqual(len(cards), 13)
-        by_row = {}
-        for element in cards:
-            by_row.setdefault(int(element.get("top")), []).append(int(element.get("left")))
-        self.assertEqual([sorted(by_row[top]) for top in sorted(by_row)],
-                         [[24, 198, 372]] * 3 + [[111, 285]] * 2)
+        self.assertNotIn("AeloUnifiedThemeGallery", keys)
 
     def test_new_included_themes_and_glasshouse_trim_have_local_art(self):
         skin = VIEWER / "skins/default/textures"
@@ -75,10 +105,12 @@ class AppearanceTests(unittest.TestCase):
     def test_premium_scene_decorations_are_linked_across_the_viewer_and_shop(self):
         skin = VIEWER / "skins/default/textures"
         aliases = {item.get("name"): item.get("file_name") for item in ET.parse(skin / "textures.xml").getroot()}
-        gallery = ET.parse(XUI / "floater_aurexa_theme.xml").getroot()
+        theme_registry = (INDRA / "llui/llaeloappearance.h").read_text(encoding="utf-8").split("collectionThemes{", 1)[1].split("};", 1)[0]
         manifest = json.loads((VIEWER / "app_settings/aurexa_theme_manifests.json").read_text(encoding="utf-8"))
         local = json.loads((VIEWER / "app_settings/aurexa_stickers.json").read_text(encoding="utf-8"))
         shop = ROOT / "Decoration-Shop"
+        if not shop.is_dir():
+            self.skipTest("The source-only Mac kit does not include the Decoration Shop repository.")
         catalogs = [json.loads((path / "catalog.json").read_text(encoding="utf-8"))
                     for path in (shop, shop / "Decoration-Shop")]
         previews = json.loads((shop / "previews/animations.json").read_text(encoding="utf-8"))
@@ -86,7 +118,7 @@ class AppearanceTests(unittest.TestCase):
         for key in ("deep_current", "velvet_hour"):
             theme = manifest["themes"][key]
             self.assertTrue(theme["premium"])
-            self.assertIsNotNone(gallery.find(f".//button[@name='premium_{key}']"))
+            self.assertIn(f'Theme{{"{key}",', theme_registry)
             for alias in (theme["login"]["poster"], f"AurexaStudio70_{key}", f"AurexaSticker_{key}_stickers"):
                 self.assertTrue((skin / aliases[alias]).is_file(), alias)
             sticker = next(item for item in local if item["id"] == key + "_stickers")
@@ -135,7 +167,9 @@ class AppearanceTests(unittest.TestCase):
         draw = source.split("void LLPanelLogin::draw()", 1)[1].split("bool LLFloaterAurexaLoginBackground::postBuild()", 1)[0]
         before, after = draw.split("LLPanel::draw();", 1)
         self.assertIn('AurexaGlass::loginImage(isCard ? "Surface" : "Card")', before)
-        self.assertIn("if(!illustratedScene && !AurexaGlass::artStyle().empty())", after)
+        self.assertIn('usesFormArtwork = style == "glasshouse" ||', before)
+        self.assertIn('AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None', before)
+        self.assertIn("if(!usesFormArtwork && !AurexaGlass::artStyle().empty())", after)
 
     def test_macos_theme_uses_scene_blur_with_opaque_fallback(self):
         macos = (INDRA / "llui/llaurexamacos.h").read_text(encoding="utf-8")

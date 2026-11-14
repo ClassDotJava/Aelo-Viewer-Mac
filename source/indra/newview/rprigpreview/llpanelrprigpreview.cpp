@@ -133,12 +133,18 @@ bool LLPanelRPRigPreview::postBuild()
         [this](LLUICtrl*, const LLSD&) { refreshRig(); });
     combo("offsets", {"Current offsets", "No attachment offsets"})->setCommitCallback(
         [this](LLUICtrl*, const LLSD&) { refreshRig(); });
-    combo("motion", {"Stand", "Finger Wiggle", "Run", "Jumping Jacks"})->setCommitCallback(
+    combo("motion", {"Stand", "Finger Wiggle", "Run", "Jumping Jacks", "T-pose", "A-pose"})->setCommitCallback(
         [this](LLUICtrl* control, const LLSD&)
         {
             mMotion = static_cast<Motion>(control->getValue().asInteger());
             resetPlayback();
-            setView(mMotion == Motion::FingerWiggle ? handView(mHand) : View::Front);
+            if (mMotion == Motion::FingerWiggle) setView(handView(mHand));
+            else if (mHasModel && mRenderer.showModel)
+            {
+                getChild<LLComboBox>("view")->setCurrentByIndex(static_cast<S32>(View::Front));
+                mRenderer.fitModel();
+            }
+            else setView(View::Front);
         });
     combo("hand", {"Both hands", "Left hand", "Right hand"})->setCommitCallback(
         [this](LLUICtrl* control, const LLSD&)
@@ -172,6 +178,11 @@ bool LLPanelRPRigPreview::postBuild()
         applyWorn();
     });
     click("reset_view", [this] { setView(View::Front); });
+    click("fit_model", [this]
+    {
+        getChild<LLComboBox>("view")->setCurrentByIndex(static_cast<S32>(View::Front));
+        mRenderer.fitModel();
+    });
     click("focus", [this]
     {
         mFocused = !mFocused;
@@ -202,7 +213,7 @@ bool LLPanelRPRigPreview::postBuild()
         {
             if (auto* self = dynamic_cast<LLPanelRPRigPreview*>(handle.get()); self && !paths.empty())
                 self->load(paths.front());
-        }, LLFilePicker::FFLOAD_MODEL, false);
+        }, LLFilePicker::FFLOAD_GLTF, false);
     });
     click("clear", [this]
     {
@@ -232,6 +243,7 @@ bool LLPanelRPRigPreview::postBuild()
     getChild<LLCheckBoxCtrl>("show_model")->setCommitCallback([this](LLUICtrl* control, const LLSD&)
     {
         mRenderer.showModel = control->getValue().asBoolean();
+        updateControls();
         mRenderer.invalidate();
     });
     getChild<LLCheckBoxCtrl>("show_body")->setCommitCallback([this](LLUICtrl* control, const LLSD&)
@@ -336,7 +348,7 @@ void LLPanelRPRigPreview::resetPlayback()
 
 void LLPanelRPRigPreview::updateControls()
 {
-    const bool animated = mMotion != Motion::Stand;
+    const bool animated = mMotion == Motion::FingerWiggle || mMotion == Motion::Run || mMotion == Motion::JumpingJacks;
     getChild<LLComboBox>("hand")->setEnabled(mMotion == Motion::FingerWiggle);
     getChild<LLButton>("play")->setEnabled(animated);
     getChild<LLButton>("play")->setLabel(std::string(mPlaying ? "Pause" : "Play"));
@@ -349,6 +361,7 @@ void LLPanelRPRigPreview::updateControls()
     getChild<LLCheckBoxCtrl>("loop")->setEnabled(animated);
     getChild<LLButton>("clear")->setEnabled(mHasModel || static_cast<bool>(mCancel));
     getChild<LLCheckBoxCtrl>("show_model")->setEnabled(mHasModel);
+    getChild<LLButton>("fit_model")->setEnabled(mHasModel && mRenderer.showModel);
 }
 
 void LLPanelRPRigPreview::setStatus(const std::string& text)
@@ -416,7 +429,7 @@ void LLPanelRPRigPreview::reshape(S32 width, S32 height, bool fromParent)
 {
     LLPanel::reshape(width, height, fromParent);
     if (!mBuilt) return;
-    const bool compact = width < 725;
+    const bool compact = width < 830;
     const S32 top = compact ? 74 : 48;
     const S32 left = mFocused ? 12 : 194;
     const S32 right = width - 200;
@@ -431,6 +444,7 @@ void LLPanelRPRigPreview::reshape(S32 width, S32 height, bool fromParent)
     place("rig_status", left, height - 76, viewportRight - left, 26);
     place("status", 12, height - 43, width - 24, 34);
     place("focus", width - 111, 8, 98, 26);
+    place("fit_model", compact ? 216 : 616, compact ? 37 : 8, 98, 26);
     place("background_label", compact ? 12 : 419, compact ? 43 : 15, 74, 18);
     place("background", compact ? 88 : 495, compact ? 37 : 8, 112, 26);
     place("left_panel", 12, top, 170, 394);
@@ -475,6 +489,10 @@ void LLPanelRPRigPreview::load(const std::string& path)
             else
             {
                 self->mHasModel = true;
+                self->mRenderer.showModel = true;
+                self->getChild<LLCheckBoxCtrl>("show_model")->setValue(true);
+                self->getChild<LLComboBox>("view")->setCurrentByIndex(static_cast<S32>(View::Front));
+                self->mRenderer.fitModel();
                 self->getChild<LLTextBox>("model")->setText(gDirUtilp->getBaseFileName(path));
                 self->getChild<LLTextBox>("checks")->setText(
                     std::to_string(result.triangles) + " triangles\n" +

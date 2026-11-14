@@ -1,6 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <textures version="101">
   <texture name="AeloArcadeLoginBackdrop" file_name="aurexa/arcade_cabinet/login.png" preload="false" />
+  <texture name="AeloPaperDistrictLoginBackdrop" file_name="aurexa/paper_district/login.png" preload="false" />
+  <texture name="AeloSampleRoomLoginBackdrop" file_name="aurexa/sample_room/login.png" preload="false" />
+  <texture name="AeloPaperDistrictMotion" file_name="aurexa/paper_district/motion-art.png" preload="false" />
+  <texture name="AeloSampleRoomMotion" file_name="aurexa/sample_room/motion-art.png" preload="false" />
+  <texture name="AeloNightServiceLoginBackdrop" file_name="aurexa/night_service/login.png" preload="false" />
+  <texture name="AeloKittyHotlineLoginBackdrop" file_name="aurexa/kitty_hotline/login.png" preload="false" />
+  <texture name="AeloKittyHotlineMotion" file_name="aurexa/kitty_hotline/motion-art.png" preload="false" />
+  <texture name="AeloNightServiceTrain" file_name="aurexa/night_service/train.png" preload="false" />
   <texture name="AurexaY2KDockOutline" file_name="aurexa/Y2KDockOutline.png" preload="true" />
   <texture name="AurexaY2KRadioOn" file_name="aurexa/Y2KRadioOn.png" preload="true" />
   <texture name="AurexaY2KRadioOff" file_name="aurexa/Y2KRadioOff.png" preload="true" />

@@ -80,6 +80,7 @@ public:
     explicit LLFloaterAurexaGraphics(const LLSD& key) : LLFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
+    void onClose(bool appQuitting) override;
     void draw() override;
 private:
     void capture();

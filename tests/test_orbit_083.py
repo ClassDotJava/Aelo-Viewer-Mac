@@ -11,7 +11,9 @@ class OrbitTests(unittest.TestCase):
     def test_tool_catalog_routes_and_preserves_existing_commands(self):
         catalog = (N / "llrptoolcatalog.h").read_text(encoding="utf-8")
         commands = {entry.get("name"): entry for entry in ET.parse(N / "app_settings/commands.xml").iter("command")}
-        registered = set(re.findall(r'LLFloaterReg::add\("([^"]+)"', (N / "llviewerfloaterreg.cpp").read_text(encoding="utf-8")))
+        registrations = "\n".join((N / file).read_text(encoding="utf-8") for file in (
+            "llviewerfloaterreg.cpp", "llaeloaccountswitch.cpp"))
+        registered = set(re.findall(r'LLFloaterReg::add\("([^"]+)"', registrations))
         shortcuts = re.findall(r'Tool\{"([^"]+)", "[^"]+", Group::\w+, "[^"]+"(?:, "([^"]+)"(?:, "[^"]+")?)?\}', catalog)
         self.assertGreater(len(shortcuts), 30)
         self.assertEqual(len(shortcuts), len({name for name, _ in shortcuts}))
@@ -119,6 +121,86 @@ int main()
             assert(center - 13 >= left && center + 13 <= right);
         }
     }
+}
+''')
+
+    def test_answered_teleport_preserves_history_and_other_unread_entries(self):
+        source = (N / "llnotificationhandlerutil.cpp").read_text(encoding="utf-8")
+        completed = source[source.index("bool LLHandlerUtil::isCompletedTeleportOffer("):
+                           source.index("// static\nvoid LLHandlerUtil::logToIM(")]
+        decrement = source[source.index("void LLHandlerUtil::decIMMesageCounter("):]
+        policy(r'''
+#include <algorithm>
+#include <cassert>
+#include <map>
+#include <set>
+#include <string>
+using LLUUID = int;
+constexpr int IM_NOTHING_SPECIAL = 0;
+constexpr auto llmax = [](int a, int b) { return std::max(a, b); };
+struct LLSD {
+    std::map<std::string, int> fields;
+    int& operator[](const char* key) { return fields[key]; }
+};
+struct Form {
+    bool enabled = true;
+    bool getElementEnabled(const std::string& button) const {
+        return enabled && (button == "Teleport" || button == "Cancel");
+    }
+};
+struct Notification {
+    int id;
+    std::string name = "TeleportOffered";
+    Form form;
+    const std::string& getName() const { return name; }
+    const Form* getForm() const { return &form; }
+    std::map<std::string, int> getPayload() const { return {{"from_id", 1}}; }
+    int getID() const { return id; }
+};
+using LLNotificationPtr = Notification*;
+struct LLIMMgr { static int computeSessionID(int, int avatar) { return avatar; } };
+struct LLIMModel {
+    struct LLIMSession {
+        std::set<int> mUnreadOfferNotifications{7, 8};
+        int mNumUnread = 3;
+        int mParticipantUnreadMessageCount = 3;
+    } session;
+    int updates = 0;
+    static LLIMModel* getInstance() { static LLIMModel model; return &model; }
+    LLIMSession* findIMSession(int id) { return id == 1 ? &session : nullptr; }
+    void mNewMsgSignal(LLSD& data) {
+        assert(data["offer_count_changed"]);
+        assert(data["num_unread"] == session.mNumUnread);
+        ++updates;
+    }
+};
+struct LLHandlerUtil {
+    static bool isCompletedTeleportOffer(const LLNotificationPtr& notice);
+    static void decIMMesageCounter(const LLNotificationPtr& notice);
+};
+''' + completed + decrement + r'''
+int main() {
+    auto& model = *LLIMModel::getInstance();
+    Notification first{7, "TeleportOffered", {}};
+    Notification second{8, "TeleportOffered", {}};
+    assert(!LLHandlerUtil::isCompletedTeleportOffer(&first));
+    first.form.enabled = false;
+    assert(LLHandlerUtil::isCompletedTeleportOffer(&first));
+    assert(!LLHandlerUtil::isCompletedTeleportOffer(&second));
+
+    // The answer is reposted in chat. Any later cleanup may see it again.
+    LLHandlerUtil::decIMMesageCounter(&first);
+    LLHandlerUtil::decIMMesageCounter(&first);
+    assert(model.updates == 1 && model.session.mNumUnread == 2);
+    assert(model.session.mParticipantUnreadMessageCount == 2);
+    assert(model.session.mUnreadOfferNotifications.count(second.id) == 1);
+
+    // Reading the conversation clears the offer's unread ownership. A new
+    // message that arrives before the old offer expires must keep its count.
+    model.session.mUnreadOfferNotifications.clear();
+    model.session.mNumUnread = model.session.mParticipantUnreadMessageCount = 1;
+    LLHandlerUtil::decIMMesageCounter(&second);
+    assert(model.updates == 1 && model.session.mNumUnread == 1);
 }
 ''')
 

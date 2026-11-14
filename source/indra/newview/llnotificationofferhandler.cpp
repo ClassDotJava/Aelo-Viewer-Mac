@@ -177,6 +177,11 @@ bool LLOfferHandler::processNotification(const LLNotificationPtr& notification, 
 
 /*virtual*/ void LLOfferHandler::onChange(LLNotificationPtr p)
 {
+    if (LLHandlerUtil::isCompletedTeleportOffer(p))
+    {
+        LLHandlerUtil::decIMMesageCounter(p);
+    }
+
     // An offer may have BOTH a conversation view and a floating toast.
     // Refresh every live conversation copy, then always dismiss its toast.
     // Deferred deletion can briefly overlap old and replacement panels.
@@ -211,9 +216,7 @@ bool LLOfferHandler::processNotification(const LLNotificationPtr& notification, 
     }
     else
     {
-        if (notification->canLogToIM()
-            && notification->hasFormElements()
-            && !LLHandlerUtil::isIMFloaterOpened(notification))
+        if (notification->canLogToIM() && notification->hasFormElements())
         {
             LLHandlerUtil::decIMMesageCounter(notification);
         }

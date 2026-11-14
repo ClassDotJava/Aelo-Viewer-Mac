@@ -10,6 +10,7 @@
 #include <string_view>
 
 class LLView;
+class LLUUID;
 
 namespace RPTopBar
 {
@@ -47,8 +48,11 @@ LLRect bottomLeftBounds();
 LLRect toastBounds();
 bool notificationCenter();
 bool suppressNotificationPopups();
+void noticeTyping(const LLUUID& session, const LLUUID& sender, bool typing);
 int nativeToastLimit();
 int nativeToastPreference(const std::string& name);
+bool hasPictureNotice(const LLUUID& notification);
+bool isNoticeRead(const LLUUID& notification);
 void setToastOverflow(int count, int screenBottom);
 void playPopupSound();
 const char* inventoryFloater();

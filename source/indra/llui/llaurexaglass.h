@@ -13,15 +13,23 @@
 #include <cmath>
 namespace AurexaGlass
 {
+// Aelo Studio's Try mode affects rendering without changing saved settings.
+inline std::string previewTheme;
 // A pack renderer is supplied by the viewer. llui owns the controls and hit areas.
 enum class PackSurface { Window, Panel, Button, Hover, Selected, Dock, VerticalDock };
 inline bool (*drawPackSurface)(PackSurface, const LLRect&, F32) = nullptr;
+inline bool (*drawPackDockKey)(const LLRect&, F32, F32, bool, bool, F32) = nullptr;
+inline LLColor4 packInk, packMuted, packSurfaceColor, packRaisedColor, packAccent, packEdge;
+inline std::string packTheme;
+inline AeloAppearance::Shape packControlShape = AeloAppearance::Shape::Rounded;
+inline F32 packControlRoundness = .7f;
 inline bool packSurface(PackSurface kind, const LLRect& rect, F32 alpha)
 {
     return drawPackSurface && drawPackSurface(kind, rect, alpha);
 }
 inline std::string premiumStyle(){
- static LLUICachedControl<std::string> value("AurexaActivePremiumTheme", "");const std::string key=value;
+ static LLUICachedControl<std::string> value("AurexaActivePremiumTheme", "");
+ const std::string key=previewTheme.empty() ? std::string(value) : previewTheme;
  if(AeloPremiumScenes::style(key)!=AeloPremiumScenes::Style::None)return key;
  for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil","contact_sheet","glasshouse"}) { if(key==name)return key; }
  return "";
@@ -29,6 +37,7 @@ inline std::string premiumStyle(){
 inline AeloPremiumScenes::Style premiumScene() { return AeloPremiumScenes::style(premiumStyle()); }
 inline bool dashboard()
 {
+    if (!previewTheme.empty()) return previewTheme == "dashboard" || previewTheme == "white_matte";
     static LLUICachedControl<bool> value("AurexaDashboardTheme", true);
     return premiumStyle().empty() && value;
 }
@@ -36,7 +45,7 @@ inline std::string decorativeStyle()
 {
     const auto premium=premiumStyle();if(!premium.empty())return premium;
     static LLUICachedControl<std::string> value("AurexaDecorativeTheme", "");
-    const std::string style = value;
+    const std::string style = previewTheme.empty() ? std::string(value) : previewTheme;
     if (AeloAppearance::enabled() || style == "kitty" || style == "kuromi" || style == "chrome_hearts") return "";
     return style == "kitty" || style == "y2k" || style == "kuromi" || style == "chrome_hearts" || style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore" ||
         AeloIncludedThemes::style(style) != AeloIncludedThemes::Style::None ? style : "";
@@ -45,11 +54,13 @@ inline AeloIncludedThemes::Style includedStyle() { return AeloIncludedThemes::st
 inline std::string artStyle() {if(AeloAppearance::enabled())return "";const auto s=decorativeStyle();return AurexaAtelier::supported(s)?s:"";}
 inline bool whiteMatte()
 {
+    if (!previewTheme.empty()) return previewTheme == "white_matte";
     static LLUICachedControl<bool> value("AurexaWhiteMatte", false);
     return dashboard() && decorativeStyle().empty() && value;
 }
 inline bool modern()
 {
+    if (!previewTheme.empty()) return previewTheme == "modern";
     static LLUICachedControl<bool> glass("AurexaGlassTheme", false);
     return !dashboard() && decorativeStyle().empty() && !glass;
 }
@@ -94,6 +105,7 @@ inline LLUIImagePtr themedImage(const std::string& part)
 // One complete presentation key: also distinguishes the non-decorative themes.
 inline std::string presentation()
 {
+    if (!previewTheme.empty()) return previewTheme;
     if (decorative()) return decorativeStyle();
     if (whiteMatte()) return "white_matte";
     if (dashboard()) return "dashboard";
@@ -161,6 +173,15 @@ inline void draw(const LLRect& rect, F32 alpha, F32 layer = 1.f)
 // semantic colors (warnings, links, chat colors) and alpha/disabled states.
 inline LLColor4 ink(LLColor4 color, const LLView* view = nullptr)
 {
+    if (drawPackSurface && enabled(view))
+    {
+        const F32 chroma = llmax(color.mV[0], llmax(color.mV[1], color.mV[2]))
+            - llmin(color.mV[0], llmin(color.mV[1], color.mV[2]));
+        if (chroma < .16f || AeloAppearance::contrast(color, packSurfaceColor) < 4.5f ||
+            AeloAppearance::contrast(color, packRaisedColor) < 4.5f)
+            return packInk % color.mV[3];
+        return color;
+    }
     if (AeloAppearance::enabled() && enabled(view))
     {
         const F32 chroma = llmax(color.mV[0], llmax(color.mV[1], color.mV[2]))

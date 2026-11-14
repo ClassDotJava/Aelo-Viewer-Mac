@@ -4,6 +4,7 @@
 
 #include "llagent.h"
 #include "llappearancemgr.h"
+#include "llaurexaao.h"
 #include "llinventoryfunctions.h"
 #include "llinventorymodel.h"
 #include "llviewercontrol.h"
@@ -60,6 +61,8 @@ bool allowedItem(const LLViewerInventoryItem* item,bool trash,bool undo)
     if (inFolder(id,LLFolderType::FT_CURRENT_OUTFIT) || inFolder(id,LLFolderType::FT_OUTBOX)
         || inFolder(id,LLFolderType::FT_MARKETPLACE_LISTINGS)) return false;
     if (!undo && inFolder(id,LLFolderType::FT_TRASH)) return false;
+    if (trash && (item->getIsLinkType() || item->getType() == LLAssetType::AT_ANIMATION) &&
+        LLAurexaAO::instanceExists() && LLAurexaAO::instance().usesInventoryItem(id)) return false;
     if (trash && (get_is_item_worn(item) || LLAppearanceMgr::instance().getIsProtectedCOFItem(item))) return false;
     return item->getIsLinkType() || item->getPermissions().getOwner()==gAgent.getID();
 }

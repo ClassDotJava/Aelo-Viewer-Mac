@@ -29,6 +29,7 @@
 #include "llaurexaconversation.h"
 #include "llaurexarlvpolicy.h"
 #include "llaurexaglass.h"
+#include "llaurexatextfx.h"
 #include "llaelophotostudio.h"
 
 #include "message.h"
@@ -99,6 +100,15 @@ class QuickChatBubble final : public LLPanel
     {
     public:
         explicit Input(const Params& params) : LLLineEditor(params) {}
+        void draw() override
+        {
+            static const LLUIColor surface = LLUIColorTable::instance().getColor("AurexaOrbitSurface");
+            const bool dark = AeloAppearance::contrast(LLColor4::white, surface.get()) >=
+                              AeloAppearance::contrast(LLColor4::black, surface.get());
+            AurexaTextFX::Scope draft(getLength() && !hasSelection() ? AurexaTextFX::draftStyle(dark) : AurexaTextFX::Settings{});
+            AurexaTextFX::GlyphScope use_draft(true);
+            LLLineEditor::draw();
+        }
         bool handleKeyHere(KEY key, MASK mask) override
         {
             auto* bubble = static_cast<QuickChatBubble*>(getParent());

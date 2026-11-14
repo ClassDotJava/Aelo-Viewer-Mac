@@ -22,6 +22,7 @@ public:
     void release();
     void invalidate() { mDirty = true; }
     void setView(View view);
+    void fitModel();
     void orbit(float x, float y);
     void pan(float x, float y);
     void zoom(int clicks);
@@ -48,7 +49,9 @@ private:
     std::vector<DrawSurface> mBody;
     std::vector<DrawSurface> mWorn;
     std::vector<JointPose> mPose;
-    glm::vec3 mPan{0.f};
+    glm::vec3 mPan{0.f}, mModelCenter{0.f};
+    float mModelRadius = 0.f;
+    bool mFitModel = false;
     float mYaw = 0.f, mPitch = 0.07f, mDistance = 3.4f;
     View mView = View::Front;
     bool mDirty = true;

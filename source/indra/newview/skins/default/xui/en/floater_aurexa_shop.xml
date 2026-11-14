@@ -193,7 +193,7 @@
         <combo_box.item label="Decoration bundles" value="bundle" />
         <combo_box.item label="Chat appearance packs" value="chat" />
         <combo_box.item label="Text effects" value="text_effect" />
-        <combo_box.item label="Premium themes" value="theme" />
+        <combo_box.item label="Themes" value="theme" />
         <combo_box.item label="Name effects" value="font_effect" />
         <combo_box.item label="Profile stickers" value="sticker" />
       </combo_box>

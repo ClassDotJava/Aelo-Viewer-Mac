@@ -9,6 +9,7 @@
 #include "llaelophotostudio.h"
 #include "llaeloflycam.h"
 #include "llaelohudpack.h"
+#include "llaeloframepolicy.h"
 #include "llaurexadock.h"
 #include "llaurexaprofiledraw.h"
 #include "llaurexaglass.h"
@@ -18,6 +19,7 @@
 #include "rpsocial.h"
 #include "llagent.h"
 #include "llagentcamera.h"
+#include "llavataractions.h"
 #include "llavatarnamecache.h"
 #include "llavatariconctrl.h"
 #include "llbuycurrencyhtml.h"
@@ -27,8 +29,10 @@
 #include "llcallingcard.h"
 #include "llfavoritesbar.h"
 #include "llfloaterreg.h"
+#include "llfloaterimsession.h"
 #include "llfloateraurexarpinventory.h"
 #include "llfloaternotificationstabbed.h"
+#include "llgroupmgr.h"
 #include "lldockcontrol.h"
 #include "llfocusmgr.h"
 #include "llchannelmanager.h"
@@ -52,6 +56,7 @@
 #include "llnavigationbar.h"
 #include "llaelogoto.h"
 #include "llaelolandestate.h"
+#include "llnotificationhandler.h"
 #include "llnotifications.h"
 #include "llpanel.h"
 #include "llparcel.h"
@@ -219,13 +224,26 @@ constexpr std::array<std::string_view, RAIL_COUNT> railArtwork{
     "", "", "aurexa_home", "search", "people", "inventory", "map", ""};
 const std::array<const char*, RAIL_COUNT> categories{
     "Me", "Avatar", "Communicate", "World", "Build", "Photo", "RP", "Settings"};
-const std::array<const char*, 7> noticeNames{
-    "IMs", "Groups", "Friend requests", "System", "Shop", "Watch Together", "Teleport offers"};
+const std::array<const char*, 9> noticeNames{
+    "IMs", "Groups", "Friend requests", "System", "Shop", "Watch Together", "Teleport offers",
+    "Inventory offers", "Wallet receipts"};
 constexpr std::array<const char*, noticeNames.size()> noticeKeys{
-    "im", "group", "friend", "system", "shop", "watch", "teleport"};
+    "im", "group", "friend", "system", "shop", "watch", "teleport", "inventory", "wallet"};
+
+bool contextualNotices()
+{
+    static LLCachedControl<bool> on(gSavedSettings, "AeloContextualNotices", true);
+    return on && RPTopBar::notificationCenter();
+}
 
 S32 noticeCategory(const std::string& name)
 {
+    if (contextualNotices())
+    {
+        if (name == "paymentreceived" || name == "paymentsent" || name == "buylindendollarsuccess") return 8;
+        if (name == "usergiveitem" || name == "objectgiveitem" || name == "ownobjectgiveitem" ||
+            name == "objectgiveitemunknownuser") return 7;
+    }
     if (name.find("imtoast") != std::string::npos) return 0;
     if (name.find("group") != std::string::npos) return 1;
     if (name.find("friend") != std::string::npos) return 2;
@@ -238,27 +256,57 @@ S32 noticeCategory(const std::string& name)
 S32 noticePreference(S32 type)
 {
     static LLCachedControl<LLSD> settings(gSavedSettings, "RPOrbitNoticePreferences", LLSD::emptyMap());
-    return llclamp(settings()[noticeKeys[type]].asInteger(), 0, 3);
+    return llclamp(settings()[noticeKeys[type]].asInteger(), 0, 4);
 }
 
 const char* noticeModeLabel(S32 type)
 {
-    constexpr std::array<const char*,4> labels{"Popup", "Popup and sound", "Tray only", "Off"};
+    constexpr std::array<const char*,5> labels{"Picture or popup", "Picture or popup and sound", "Badge only", "Off", "Sound only"};
     return labels[noticePreference(type)];
 }
 
 void cycleNoticeMode(S32 type)
 {
     auto prefs = gSavedSettings.getLLSD("RPOrbitNoticePreferences");
-    prefs[noticeKeys[type]] = (noticePreference(type) + 1) % 4;
+    prefs[noticeKeys[type]] = (noticePreference(type) + 1) % 5;
     gSavedSettings.setLLSD("RPOrbitNoticePreferences", prefs);
+}
+
+S32 noticeSourceOverride(const LLUUID& source)
+{
+    if (source.isNull()) return 0;
+    static LLCachedControl<LLSD> overrides(gSavedPerAccountSettings, "AeloPictureNoticeSources", LLSD::emptyMap());
+    return llclamp(overrides()[source.asString()].asInteger(), 0, 2);
+}
+
+bool allowsPictureNotice(S32 type, const LLUUID& source)
+{
+    const S32 override = noticeSourceOverride(source);
+    const S32 delivery = noticePreference(type);
+    return delivery < 3 && override != 1 && (delivery < 2 || override == 2);
+}
+
+bool pictureNotices()
+{
+    static LLCachedControl<bool> on(gSavedSettings, "AeloPictureNotices", true);
+    return on;
 }
 
 enum class Page
 {
-    None, Rail, Search, Menu, Commands, Classic, Profile, Location, Wallet, Time, Performance,
+    None, Rail, Search, Menu, Commands, Classic, Profile, Availability, Location, Wallet, Time, Performance,
     Notifications, NoticeOptions, NoticeGroup, Gauges, Settings, Tools, Wheel, Travel, Favorites, Confirm, EditSlot
 };
+
+bool drawerPage(Page page)
+{
+    return page != Page::None && page != Page::Wheel;
+}
+
+bool portraitPage(Page page)
+{
+    return page == Page::Profile || page == Page::Availability;
+}
 
 LLRect centered(S32 x, S32 y, S32 w, S32 h)
 {
@@ -549,6 +597,7 @@ public:
         if(gFocusMgr.childHasKeyboardFocus(this))gFocusMgr.setKeyboardFocus(nullptr);
         show(Page::None);
         mNoticeMore->setVisible(false);
+        mPictureNoticeMore->setVisible(false);
         mMoreCount = 0;
         setVisible(false);
     }
@@ -564,7 +613,11 @@ public:
     bool snoozed() const { return LLFrameTimer::getElapsedSeconds() < mSnoozedUntil; }
     bool hasOpenDrawer() const { return mPage != Page::None; }
     bool compactNotices() const { return mIdle || mLightEffects; }
+    bool hasPictureNotice(const LLUUID& notification) const;
+    bool isNoticeRead(const LLUUID& notification) const { return mReadNotices.count(notification) != 0; }
+    U32 pictureNoticeRevision() const { return mPictureNoticeRevision; }
     void setNoticeOverflow(int count, int screenBottom);
+    void noticeTyping(const LLUUID& session, const LLUUID& sender, bool typing);
     bool handleDoubleClick(S32 x, S32 y, MASK mask) override;
     void onMouseCaptureLost() override;
     LLView* notificationAnchor() const { return mGauges[mGauges[3]->getVisible() ? 3 : 4]; }
@@ -590,6 +643,9 @@ private:
     void collectTools();
     void toolRows(S32& row);
     void place(LLButton* button, const LLRect& rect, bool visible);
+    void layoutNoticeBubbles(F64 now, bool covered);
+    void openContextNotice(S32 group);
+    void openNotice(const LLUUID& id);
     void label(LLButton* button, const std::string& text);
     void show(Page next);
     void layout();
@@ -597,6 +653,7 @@ private:
     void setRow(S32 row, const std::string& name, Action action, const std::string& tip = {});
     void menuRows(S32& row, const std::string& category);
     void openFloater(const char* name);
+    void openPortraitFloater(const char* name);
     void handleRail(S32 index);
     void pick(S32 slot);
     void teleport(const LLUUID& item);
@@ -605,6 +662,11 @@ private:
     void refreshPins();
     void refreshCaptions();
     void markNoticesRead();
+    void markNoticeRead(const LLUUID& id);
+    void receiveMessageNotice(const LLSD& event);
+    void refreshNoticePicture(S32 category, const LLNotificationPtr& notice);
+    bool respondToNotice(S32 category, bool positive);
+    bool isActionableNotice(S32 category) const;
     void submit();
     void activateWedge(S32 wedge);
     void bindKey();
@@ -641,9 +703,50 @@ private:
     unsigned mToolRevision = 0;
     LLButton* mOverflow = nullptr;
     LLButton* mNoticeMore = nullptr;
+    LLButton* mPictureNoticeMore = nullptr;
+    std::array<LLButton*, noticeNames.size()> mContextNotices{};
+    std::array<S32, noticeNames.size()> mContextLabels{};
+    std::array<bool, noticeNames.size()> mPreviewLabelDirty{};
+    std::array<F64, noticeNames.size()> mContextHoldUntil{};
+    std::array<F64, noticeNames.size()> mContextDismissedAt{};
+    std::array<F64, noticeNames.size()> mContextAt{};
+    std::array<std::string, noticeNames.size()> mContextPreview{};
+    std::array<LLUUID, noticeNames.size()> mNewestContextNotice{};
+    bool mContextEnabled = false;
+    LLCoordGL mLastNoticeMouse;
+    U64 mNoticeLayoutInput = 0;
+    U32 mPictureNoticeRevision = 0;
+    std::array<LLUUID, noticeNames.size()> mPresentedNoticeIds{};
+    std::array<bool, 2> mShowingMessagePicture{};
+    bool mNoticeLayoutDirty = true;
     RPHudLayout::Bounds mNoticeZone{};
     std::set<LLUUID> mReadNotices, mCurrentNotices;
     LLBoundListener mNoticeChanges;
+    boost::signals2::scoped_connection mMessageNoticeConnection;
+    boost::signals2::scoped_connection mMessageReadConnection;
+    struct MessageNotice
+    {
+        LLUUID session, sender, avatar;
+        Caption name, snippet;
+        LLWString monogram;
+        F64 typingUntil = 0.;
+    };
+    std::array<MessageNotice, 2> mMessageNotices;
+    std::array<Caption, 2> mMessageNoticeCounts;
+    LLAvatarIconCtrl* mMessagePortrait = nullptr;
+    struct NoticePicture
+    {
+        LLUUID event, source;
+        Caption name, detail, count;
+        LLWString initial;
+        std::string kind;
+        bool group = false;
+    };
+    std::array<NoticePicture, noticeNames.size()> mNoticePictures;
+    std::array<LLAvatarIconCtrl*, noticeNames.size()> mNoticePortraitLoaders{};
+    S32 mPressedNotice = -1;
+    bool mPositiveNotice = false;
+    LLUUID mPressedNoticeId;
     bool mNoticesDirty = true, mWasNoticeCenter = false;
     S32 mUnreadIMs = -1;
     F32 mNightSurface = 0.f;
@@ -702,7 +805,12 @@ private:
     std::array<Pin, PIN_COUNT> mPins;
     std::array<S32, noticeNames.size()> mCounts{};
     std::array<std::string, noticeNames.size()> mNoticeLines;
-    std::array<std::vector<std::string>, noticeNames.size()> mNoticeItems;
+    struct NoticeRow
+    {
+        LLUUID id;
+        std::string label;
+    };
+    std::array<std::vector<NoticeRow>, noticeNames.size()> mNoticeItems;
     std::array<std::string, 3> mPerfLines;
     std::array<Caption, 3> mPerfCaptions;
     Caption mRegionCaption, mParcelCaption, mAccessCaption, mFlagsCaption, mClockCaption,
@@ -728,6 +836,10 @@ private:
     F64 mNextSnapshot = 0., mNextPins = 0., mLastInput = 0., mNextFavorites = 0.;
     F64 mArrivalUntil = 0., mDomeUntil = 0., mBalanceSince = 0., mNoticeSince = 0.;
     F64 mPortraitHoverSince = 0.;
+    AeloAppearance::PopoverMotion mDrawerMotion;
+    AeloAppearance::PopoverMotion mDrawerSwitch;
+    LLRect mDrawerExitRect, mDrawerAnchor;
+    LLWString mDrawerExitTitle;
     std::string mDeltaLabel;
 };
 
@@ -973,13 +1085,24 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     if (auto channel = LLNotifications::instance().getChannel("Unique"))
         mNoticeChanges = channel->connectChanged([this](const LLSD&) {
             mNoticesDirty = true;
+            mNextSnapshot = 0.;
             return false;
         });
     setBackgroundVisible(false);
     setMouseOpaque(false);
     setFollowsAll();
     setFocusRoot(true);
-    mPortrait = control("Profile and availability", [this]{show(Page::Profile);});
+    mMessageNoticeConnection = LLIMModel::instance().addNewMsgCallback(
+        [this](const LLSD& event){receiveMessageNotice(event);});
+    mMessageReadConnection = LLIMModel::instance().addNoUnreadMsgsCallback([this](const LLSD& event) {
+        const LLUUID session=event["session_id"].asUUID();
+        for (auto& message : mMessageNotices)
+            if (message.session==session) message={};
+        mNoticesDirty=true;
+        mNextSnapshot=0.;
+        mNoticeLayoutDirty=true;
+    });
+    mPortrait = control("Profile and availability", [this]{show(portraitPage(mPage) ? Page::None : Page::Profile);});
     mDome = control("Compass and location", [this]{
         if (!LLAeloGoTo::open()) show(Page::Location);
     });
@@ -1006,7 +1129,8 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     addChild(mRlvRelease);
     mMiniRail = control("Orbit menu", [this]{handleRail(7);});
     mClose = control("Close drawer", [this]{show(Page::None);});
-    label(mClose, "×");
+    mClose->setAeloAppearanceRole("icon");
+    mClose->setAeloAppearanceGlyph(S32(AeloAppearance::Glyph::Close));
     for (S32 i = 0; i < RAIL_COUNT; ++i)
     {
         mRail[i] = control(railNames[i], [this,i]{handleRail(i);});
@@ -1022,7 +1146,15 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     mAudioMixer = control("Volume mixer", []{ LLFloaterReg::toggleInstance("aelo_volume_mixer"); });
     mNoticeMore = control("Open Notification Center", [this]{show(Page::Notifications);});
     mNoticeMore->setVisible(false);
+    mPictureNoticeMore = control("More notifications", [this]{show(Page::Notifications);});
+    mPictureNoticeMore->setVisible(false);
+    for (S32 group=0; group<S32(mContextNotices.size()); ++group)
+    {
+        mContextNotices[group] = control(noticeNames[group], [this, group]{openContextNotice(group);});
+        mContextNotices[group]->setVisible(false);
+    }
     mOverflow = control("All tools", [this]{show(mPage == Page::Tools ? Page::None : Page::Tools);});
+    mOverflow->setToolTip(std::string("Search all tools · Ctrl+Alt+K"));
     for (S32 dock = 0; dock < S32(mDockButtons.size()); ++dock)
         for (S32 i = 0; i < TOOL_SLOTS; ++i)
         {
@@ -1083,6 +1215,13 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     portrait.mouse_opaque(false);
     mPortraitLoader=LLUICtrlFactory::create<LLAvatarIconCtrl>(portrait);
     addChild(mPortraitLoader);
+    mMessagePortrait=LLUICtrlFactory::create<LLAvatarIconCtrl>(portrait);
+    addChild(mMessagePortrait);
+    for (S32 category : {2,6,8})
+    {
+        mNoticePortraitLoaders[category]=LLUICtrlFactory::create<LLAvatarIconCtrl>(portrait);
+        addChild(mNoticePortraitLoaders[category]);
+    }
 }
 
 void Orbit::label(LLButton* button, const std::string& text)
@@ -1110,6 +1249,20 @@ void Orbit::openFloater(const char* name)
     LLFloaterReg::showInstance(name, LLSD(), true);
 }
 
+void Orbit::openPortraitFloater(const char* name)
+{
+    static LLCachedControl<bool> animate(gSavedSettings, "AeloPortraitSpring", true);
+    LLRect anchor;
+    if (animate) anchor = mPortrait->calcScreenRect();
+    const AeloAppearance::ScopedWindowOrigin origin(anchor);
+    if (name) openFloater(name);
+    else
+    {
+        show(Page::None);
+        LLAvatarActions::showProfile(gAgentID);
+    }
+}
+
 void Orbit::handleRail(S32 index)
 {
     mRailPage=index;
@@ -1120,6 +1273,43 @@ void Orbit::handleRail(S32 index)
 
 void Orbit::show(Page next)
 {
+    if (next != mPage && (drawerPage(mPage) || drawerPage(next)))
+    {
+        static LLCachedControl<bool> animate(gSavedSettings, "AeloPortraitSpring", true);
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        const bool entering = drawerPage(next);
+        const bool switching = entering && drawerPage(mPage);
+        const bool reduced = AeloAppearance::tokens.reduceMotion || AeloHudPack::reduceDockMotion() || mLightEffects;
+        if (drawerPage(mPage))
+        {
+            mDrawerExitRect = mDrawer;
+            mDrawerExitTitle = mTitleCaption.wide;
+        }
+        if (entering)
+        {
+            if (!AeloAppearance::windowOrigin.isEmpty())
+                screenRectToLocal(AeloAppearance::windowOrigin, &mDrawerAnchor);
+            else if (!switching || next == Page::Search || next == Page::Commands)
+            {
+                if (portraitPage(next)) mDrawerAnchor = mPortrait->getRect();
+                else if (next == Page::Search) mDrawerAnchor = mRail[3]->getRect();
+                else if (next == Page::Commands || next == Page::Menu || next == Page::Classic)
+                    mDrawerAnchor = (mMiniRail->getVisible() ? mMiniRail : mRail[7])->getRect();
+                else mDrawerAnchor = LLRect();
+            }
+        }
+        mDrawerSwitch = {};
+        mDrawerSwitch.retarget(now, 1.f,
+            animate && switching ? (reduced ? AeloAppearance::popoverReducedSeconds : .18f) : 0.f);
+        if (!entering && next != Page::None)
+            mDrawerMotion = {};
+        else
+        {
+            const F32 seconds = !animate ? 0.f : reduced ? AeloAppearance::popoverReducedSeconds
+                : entering ? AeloAppearance::popoverOpenSeconds : AeloAppearance::popoverCloseSeconds;
+            mDrawerMotion.retarget(now, entering ? 1.f : 0.f, seconds);
+        }
+    }
     if (mInput->hasFocus()) mInput->setFocus(false);
     if (next != mPage)
     {
@@ -1300,12 +1490,18 @@ void Orbit::rebuild()
             break;
         case Page::Profile:
             mTitle="Profile and availability";
+            add("View profile",[this]{openPortraitFloater(nullptr);});
+            add("Availability",[this]{show(Page::Availability);});
+            add("Edit Activity",[this]{openPortraitFloater("rp_activity");});
+            add("Switch accounts",[this]{openPortraitFloater("aelo_switch_accounts");});
+            break;
+        case Page::Availability:
+            mTitle="Availability";
             add("Available",[this]{gAgent.clearAFK();gAgent.setDoNotDisturb(false);mCreating=false;show(Page::None);});
             add("Away",[this]{gAgent.setDoNotDisturb(false);gAgent.setAFK();mCreating=false;show(Page::None);});
             add("Creating",[this]{gAgent.clearAFK();gAgent.setDoNotDisturb(false);mCreating=true;show(Page::None);});
             add("Do Not Disturb",[this]{gAgent.clearAFK();gAgent.setDoNotDisturb(true);mCreating=false;show(Page::None);});
-            floater("Edit Activity","rp_activity");
-            floater("Switch accounts","aelo_switch_accounts");
+            add("Back to profile",[this]{show(Page::Profile);});
             break;
         case Page::Location:
             mTitle="Location";
@@ -1366,6 +1562,23 @@ void Orbit::rebuild()
             break;
         case Page::NoticeOptions:
             mTitle = "Notification options";
+            {
+                constexpr std::array<const char*,3> choices{"Quiet","Normal","Lively"};
+                const U32 attention=llmin(2U,gSavedSettings.getU32("AeloNoticeAttention"));
+                add(std::string("Attention · ")+choices[attention], [this,attention] {
+                    gSavedSettings.setU32("AeloNoticeAttention",(attention+1)%3);
+                    rebuild();
+                });
+                const U32 seconds=gSavedSettings.getU32("AeloNoticePulseSeconds");
+                add("Pulse for "+std::to_string(seconds)+" seconds",[this,seconds] {
+                    gSavedSettings.setU32("AeloNoticePulseSeconds",seconds>=20 ? 5U : seconds+5U);
+                    rebuild();
+                });
+            }
+            add(gSavedSettings.getBOOL("AeloPictureNotices") ? "Picture notifications · On" : "Picture notifications · Off", [this]{
+                gSavedSettings.setBOOL("AeloPictureNotices", !gSavedSettings.getBOOL("AeloPictureNotices"));
+                mNoticesDirty=true;mNoticeLayoutDirty=true;rebuild();
+            });
             add("Mark notifications as read", [this]{markNoticesRead();show(Page::Notifications);});
             add(snoozed() ? "Resume popups" : "Snooze popups for 5 minutes", [this] {
                 mSnoozedUntil = snoozed() ? 0. : F64(LLFrameTimer::getElapsedSeconds()) + 300.;
@@ -1377,6 +1590,12 @@ void Orbit::rebuild()
             add("Visible popups · " + std::to_string(gSavedSettings.getU32("RPOrbitToastLimit")), [this]{
                 const U32 current = gSavedSettings.getU32("RPOrbitToastLimit");
                 gSavedSettings.setU32("RPOrbitToastLimit", current >= 6 ? 1U : current + 1U);
+                rebuild();
+            });
+            add("Expanded pictures · " + std::to_string(gSavedSettings.getS32("AeloPictureNoticeLimit")), [this]{
+                const S32 current = gSavedSettings.getS32("AeloPictureNoticeLimit");
+                gSavedSettings.setS32("AeloPictureNoticeLimit", current >= 6 ? 1 : current + 1);
+                mNoticeLayoutDirty = true;
                 rebuild();
             });
             {
@@ -1398,8 +1617,26 @@ void Orbit::rebuild()
                     mNextSnapshot = 0.;
                     rebuild();
                 });
-            for(const auto& item:mNoticeItems[mNoticeGroup])
-                add(item,[this]{openFloater("notification_well_window");});
+            if (pictureNotices() && mNoticeGroup < 2)
+            {
+                const auto& message = mMessageNotices[mNoticeGroup];
+                const LLUUID source = mNoticeGroup == 0 ? message.sender : message.session;
+                if (message.avatar == gAgentID && source.notNull() && !LLMuteList::getInstance()->isMuted(source))
+                {
+                    constexpr std::array<const char*,3> choices{"Use category setting", "Mute pictures", "Always show pictures"};
+                    const S32 mode = noticeSourceOverride(source);
+                    add(message.name.value + " · " + choices[mode], [this,source,mode] {
+                        auto options = gSavedPerAccountSettings.getLLSD("AeloPictureNoticeSources");
+                        if (mode == 2) options.erase(source.asString());
+                        else options[source.asString()] = mode + 1;
+                        gSavedPerAccountSettings.setLLSD("AeloPictureNoticeSources", options);
+                        mNoticeLayoutDirty = true;
+                        rebuild();
+                    });
+                }
+            }
+            for (const auto& item : mNoticeItems[mNoticeGroup])
+                add(item.label, [this, id = item.id] { openNotice(id); });
             if(mNoticeGroup==0)floater("Open IMs","im_container");
             floater("Open conversations","conversation");
             floater("Open notification history","notification_well_window");
@@ -1626,6 +1863,7 @@ void Orbit::layout()
     LL_PROFILE_ZONE_NAMED("Orbit HUD layout");
     if (mHudDebug) ++mLayoutPasses;
     mLayoutDirty=false;
+    mNoticeLayoutDirty=true;
     const S32 width=getRect().getWidth(), height=getRect().getHeight();
     if(width<1 || height<1)return;
     const auto geometry=RPTopBarPolicy::layout(width,height,mIdle);
@@ -1740,6 +1978,8 @@ void Orbit::layout()
     for (const auto* gauge : mGauges)
         if (gauge->getVisible()) gaugeLeft = llmin(gaugeLeft, gauge->getRect().mLeft);
     mNoticeZone = RPHudLayout::notificationZone(width, height, mCompass.mRight, gaugeLeft);
+    if (contextualNotices())
+        mNoticeZone.top = llmax(mNoticeZone.bottom, mNoticeZone.top - 48);
     const auto& bar = mManaged.actions;
     const bool showTools = mPage == Page::None;
     const bool showActions = showTools && mManaged.actionSize >= 24;
@@ -2044,34 +2284,43 @@ void Orbit::snapshot()
 
     const auto previous = mCounts;
     const bool center = RPTopBar::notificationCenter();
-    const S32 im = gIMMgr && (!center || noticePreference(0) != 3) ? gIMMgr->getNumberOfUnreadIM() : 0;
-    if (im != mUnreadIMs || mWasNoticeCenter != center) mNoticesDirty = true;
+    const S32 im = gIMMgr && (!center || noticePreference(0) < 3) ? gIMMgr->getNumberOfUnreadIM() : 0;
+    const bool contextEnabled = contextualNotices();
+    if (im != mUnreadIMs || mWasNoticeCenter != center || mContextEnabled != contextEnabled) mNoticesDirty = true;
+    mContextEnabled = contextEnabled;
     mWasNoticeCenter = center;
     mUnreadIMs = im;
     if (mNoticesDirty || !mNoticeChanges.connected())
     {
         mNoticesDirty = false;
+        mNoticeLayoutDirty = true;
         mCounts.fill(0);
+        mNewestContextNotice.fill(LLUUID::null);
         for (auto& entries : mNoticeItems) entries.clear();
         mCurrentNotices.clear();
         mCounts[0] = im;
+        std::array<LLNotificationPtr, noticeNames.size()> newest{};
         if (auto channel = LLNotifications::instance().getChannel("Unique"))
         {
             channel->forEachNotification([&](const LLNotificationPtr& notice) {
-                if (!notice || !notice->isActive()) return;
+                if (!notice || !notice->isActive() || LLNotificationsUI::LLHandlerUtil::isCompletedTeleportOffer(notice)) return;
                 const auto name = lowercase(notice->getName());
                 S32 group = noticeCategory(name);
-                if (group == 0 || (center && noticePreference(group) == 3)) return;
+                if (group == 0 || (center && noticePreference(group) >= 3)) return;
                 if (!center && group == 6) group = 3;
                 if (center) mCurrentNotices.insert(notice->getID());
-                if (!center || !mReadNotices.count(notice->getID())) ++mCounts[group];
-                if (mPage != Page::NoticeGroup || mNoticeGroup != group) return;
+                if (center && isNoticeRead(notice->getID())) return;
+                ++mCounts[group];
+                if (contextEnabled && (!newest[group] || newest[group]->getDate() <= notice->getDate()))
+                    newest[group] = notice;
+                const bool preview = contextEnabled && mContextNotices[group];
+                if (!preview && (mPage != Page::NoticeGroup || mNoticeGroup != group)) return;
                 auto& entries = mNoticeItems[group];
                 if (entries.size() < 5)
                 {
-                    std::string message = notice->getMessage();
+                    std::string message = AeloFramePolicy::systemDisplay(notice->getMessage());
                     LLStringUtil::replaceChar(message, '\n', ' ');
-                    if (!message.empty()) entries.push_back(std::move(message));
+                    if (!message.empty()) entries.push_back({notice->getID(), std::move(message)});
                 }
             });
         }
@@ -2079,7 +2328,21 @@ void Orbit::snapshot()
             if (!mCurrentNotices.count(*it)) it = mReadNotices.erase(it);
             else ++it;
         for (S32 i = 0; i < S32(mCounts.size()); ++i)
+        {
+            if (newest[i]) mNewestContextNotice[i] = newest[i]->getID();
             mNoticeLines[i] = std::string(noticeNames[i]) + " · " + std::to_string(mCounts[i]);
+            if (mCounts[i] > previous[i]) mContextAt[i] = now;
+            if (auto* button = mContextNotices[i])
+            {
+                if (newest[i]) mContextPreview[i] = AeloFramePolicy::systemDisplay(newest[i]->getMessage());
+                else mContextPreview[i] = mNoticeItems[i].empty() ? mNoticeLines[i] : mNoticeItems[i].back().label;
+                LLStringUtil::replaceChar(mContextPreview[i], '\n', ' ');
+                button->setToolTip(mContextPreview[i]);
+                mPreviewLabelDirty[i] = true;
+            }
+            if (i > 0)
+                refreshNoticePicture(i, newest[i]);
+        }
         if (mPage == Page::NoticeGroup) rebuild();
     }
     S32 count = 0;
@@ -2118,8 +2381,375 @@ void Orbit::snapshot()
 void Orbit::markNoticesRead()
 {
     mReadNotices = mCurrentNotices;
+    ++mPictureNoticeRevision;
     mNoticesDirty = true;
     mNextSnapshot = 0.;
+}
+
+void Orbit::markNoticeRead(const LLUUID& id)
+{
+    if (id.isNull() || !mReadNotices.insert(id).second) return;
+    ++mPictureNoticeRevision;
+    mNoticesDirty = true;
+    mNextSnapshot = 0.;
+}
+
+void Orbit::refreshNoticePicture(S32 category, const LLNotificationPtr& notice)
+{
+    auto& picture = mNoticePictures[category];
+    if (!notice || !pictureNotices())
+    {
+        picture = {};
+        return;
+    }
+    const bool changed = picture.event != notice->getID();
+    picture.event = notice->getID();
+    if (changed) picture.kind = notice->getName();
+    const auto& payload = notice->getPayload();
+    const auto& parts = notice->getSubstitutions();
+    picture.group = category == 1 || (category == 8 && payload["payer_is_group"].asBoolean());
+    picture.source = category == 1 ? payload["group_id"].asUUID() :
+        (category == 2 || category == 6 || category == 8) ? payload["from_id"].asUUID() : LLUUID::null;
+    if (picture.source.notNull() && LLMuteList::getInstance()->isMuted(picture.source))
+    {
+        picture = {};
+        return;
+    }
+    std::string title = noticeNames[category];
+    if (picture.source.notNull() && !picture.group)
+    {
+        LLAvatarName name;
+        if (LLAvatarNameCache::get(picture.source, &name)) title = name.getDisplayName();
+        if (changed && mNoticePortraitLoaders[category])
+            mNoticePortraitLoaders[category]->setValue(picture.source);
+    }
+    else if (picture.source.notNull() && picture.group)
+    {
+        auto* manager = LLGroupMgr::getInstance();
+        const auto* info = manager->getGroupData(picture.source);
+        if (info && !info->mName.empty()) title = info->mName;
+        else if (changed) manager->sendGroupPropertiesRequest(picture.source);
+    }
+    picture.name.set(AeloFramePolicy::systemDisplay(title));
+    picture.initial = picture.name.wide.substr(0,1);
+    std::string detail = parts["MESSAGE"].asString();
+    if (category == 1 && detail.empty()) detail = payload["message"].asString();
+    if (category == 8 && notice->getName() == "PaymentReceived" && payload["received_amount"].asInteger() > 0)
+        detail = "+L$" + std::to_string(payload["received_amount"].asInteger());
+    if (detail.empty()) detail = notice->getMessage();
+    LLStringUtil::replaceChar(detail, '\n', ' ');
+    LLStringUtil::replaceChar(detail, '\r', ' ');
+    picture.detail.set(AeloFramePolicy::systemDisplay(utf8str_truncate(detail,240)));
+}
+
+bool Orbit::isActionableNotice(S32 category) const
+{
+    const auto& kind = mNoticePictures[category].kind;
+    return kind=="OfferFriendship" || kind=="OfferFriendshipNoMessage" ||
+        kind=="TeleportOffered" || kind=="JoinGroup";
+}
+
+bool Orbit::respondToNotice(S32 category, bool positive)
+{
+    if (category <= 0 || category >= S32(mNoticePictures.size())) return false;
+    const auto id = mNoticePictures[category].event;
+    if (id.isNull() || RPTopBar::suppressNotificationPopups()) return false;
+    const auto notice = LLNotifications::instance().find(id);
+    const auto& source = mNoticePictures[category].source;
+    if (!notice || !notice->isActive() || isNoticeRead(id) ||
+        (source.notNull() && LLMuteList::getInstance()->isMuted(source))) return false;
+    const auto& name = notice->getName();
+    std::string option;
+    if (name == "OfferFriendship" || name == "OfferFriendshipNoMessage") option = positive ? "Accept" : "Decline";
+    else if (name == "TeleportOffered") option = positive ? "Teleport" : "Cancel";
+    else if (name == "JoinGroup") option = positive ? "Join" : "Decline";
+    else return false;
+    const auto form = notice->getForm();
+    if (!form || !form->getElement(option).isMap() || !form->getElementEnabled(option)) return false;
+    auto answer = notice->getResponseTemplate();
+    answer[option] = true;
+    notice->respond(answer);
+    if (!notice->isActive() || LLNotificationsUI::LLHandlerUtil::isCompletedTeleportOffer(notice))
+        markNoticeRead(id);
+    return true;
+}
+
+void Orbit::receiveMessageNotice(const LLSD& event)
+{
+    if (!pictureNotices() || !contextualNotices() || !mMessagePortrait ||
+        RPTopBar::suppressNotificationPopups() || event["is_region_msg"].asBoolean() ||
+        event["participant_unread"].asInteger() <= 0) return;
+    const LLUUID sender=event["from_id"].asUUID();
+    if (sender.isNull() || sender==gAgentID || LLMuteList::getInstance()->isMuted(sender)) return;
+    const LLUUID session=event["session_id"].asUUID();
+    const auto* im=LLIMModel::instance().findIMSession(session);
+    if (!im || (!im->isP2PSessionType() && !im->isGroupSessionType())) return;
+    const S32 group = im->isGroupSessionType() ? 1 : 0;
+    if (noticePreference(group) >= 3 ||
+        (group == 1 && LLMuteList::getInstance()->isMuted(session))) return;
+    auto& message=mMessageNotices[group];
+    const bool changed=message.session!=session || message.avatar!=gAgentID;
+    message.session=session;
+    message.sender=sender;
+    message.avatar=gAgentID;
+    message.typingUntil=0.;
+    LLAvatarName name;
+    std::string display=group == 1 ? im->mName :
+        LLAvatarNameCache::get(sender,&name) ? name.getDisplayName() : event["from"].asString();
+    display=AeloFramePolicy::systemDisplay(display);
+    if (display.empty()) display=group == 1 ? "Group chat" : "Message";
+    message.name.set(display);
+    message.monogram=message.name.wide.substr(0,1);
+    std::string snippet=AeloFramePolicy::systemDisplay(event["message"].asString());
+    LLStringUtil::replaceChar(snippet,'\n',' ');
+    LLStringUtil::replaceChar(snippet,'\r',' ');
+    message.snippet.set(utf8str_truncate(snippet,256));
+    if (changed)
+    {
+        if (group==0) mMessagePortrait->setValue(sender);
+        else if (!LLGroupMgr::getInstance()->getGroupData(session)) LLGroupMgr::getInstance()->sendGroupPropertiesRequest(session);
+    }
+    mContextAt[group]=LLFrameTimer::getElapsedSeconds();
+    mNoticesDirty=true;
+    mNoticeLayoutDirty=true;
+}
+
+void Orbit::noticeTyping(const LLUUID& session, const LLUUID& sender, bool typing)
+{
+    auto& message=mMessageNotices[0];
+    if (message.avatar != gAgentID || message.session != session || message.sender != sender ||
+        LLMuteList::getInstance()->isMuted(sender,LLMute::flagTextChat)) return;
+    message.typingUntil=typing ? F64(LLFrameTimer::getElapsedSeconds())+6. : 0.;
+    mNoticeLayoutDirty=true;
+}
+
+void Orbit::openContextNotice(S32 group)
+{
+    if (pictureNotices() && group < 2)
+    {
+        const auto& message=mMessageNotices[group];
+        const auto* session=LLIMModel::instance().findIMSession(message.session);
+        if (message.avatar==gAgentID && message.session.notNull() &&
+            session && session->mParticipantUnreadMessageCount>0 &&
+            !LLMuteList::getInstance()->isMuted(message.sender) &&
+            (group==0 || !LLMuteList::getInstance()->isMuted(message.session)) &&
+            allowsPictureNotice(group, group == 0 ? message.sender : message.session))
+        {
+            show(Page::None);
+            if (auto* floater = LLFloaterIMSession::show(message.session))
+            {
+                floater->setFocus(true);
+                return;
+            }
+        }
+    }
+    if (group == 0) { openFloater("im_container"); return; }
+    if (group == 8) { mNoticeGroup = group; show(Page::NoticeGroup); return; }
+    openNotice(mNewestContextNotice[group]);
+}
+
+void Orbit::openNotice(const LLUUID& id)
+{
+    using namespace LLNotificationsUI;
+    show(Page::None);
+    const auto notice = id.notNull() ? LLNotifications::instance().find(id) : LLNotificationPtr{};
+    if (notice && notice->isActive() && !LLHandlerUtil::isCompletedTeleportOffer(notice))
+    {
+        auto* channel = dynamic_cast<LLScreenChannel*>(
+            LLChannelManager::getInstance()->findChannelByID(NOTIFICATION_CHANNEL_UUID));
+        const LLUUID sender = notice->getPayload()["from_id"].asUUID();
+        if (channel && channel->getToastByNotificationID(id) &&
+            LLFloaterReg::showInstance("inspect_toast", LLSD(id), true))
+        {
+            markNoticeRead(id);
+            return;
+        }
+        if (sender.notNull() && notice->canLogToIM() && notice->hasFormElements() &&
+            notice->getType() == "offer")
+        {
+            if (auto* floater = LLFloaterIMSession::show(LLIMMgr::computeSessionID(IM_NOTHING_SPECIAL, sender)))
+            {
+                floater->setFocus(true);
+                markNoticeRead(id);
+                return;
+            }
+        }
+    }
+    if (LLFloaterReg::showInstance("notification_well_window", LLSD(), true) && notice && !notice->hasFormElements())
+        markNoticeRead(id);
+}
+
+void Orbit::layoutNoticeBubbles(F64 now, bool covered)
+{
+    using RPHudLayout::Bounds;
+    const bool hasGroupChat = pictureNotices() && mMessageNotices[1].avatar==gAgentID && mMessageNotices[1].session.notNull();
+    if (!contextualNotices() || mEditingTools || mIdle || !gFocusMgr.getAppHasFocus() ||
+        (mNoticeCount == 0 && !hasGroupChat) || RPTopBar::suppressNotificationPopups())
+    {
+        for (auto* bubble : mContextNotices) if (bubble && bubble->getVisible()) bubble->setVisible(false);
+        mPictureNoticeMore->setVisible(false);
+        if (std::any_of(mPresentedNoticeIds.begin(), mPresentedNoticeIds.end(), [](const LLUUID& id) { return id.notNull(); }))
+        {
+            mPresentedNoticeIds.fill(LLUUID::null);
+            ++mPictureNoticeRevision;
+        }
+        mNoticeLayoutDirty = true;
+        return;
+    }
+    U64 input = covered ? 1 : 0;
+    for (S32 i = 0; i < S32(mContextNotices.size()); ++i)
+        if (auto* bubble = mContextNotices[i])
+            input = (input << 3) | (now - mContextAt[i] < 3. || now < mContextHoldUntil[i] ? 1 : 0) |
+                (bubble->hasFocus() ? 2 : 0) | (noticePreference(i) < 2 ? 4 : 0);
+    if (!mNoticeLayoutDirty && mNoticeLayoutInput == input &&
+        mLastNoticeMouse.mX == mMouse.mX && mLastNoticeMouse.mY == mMouse.mY) return;
+    mNoticeLayoutDirty = false;
+    mNoticeLayoutInput = input;
+    mLastNoticeMouse = mMouse;
+    const auto bounds = [](const LLRect& area) {
+        return Bounds{area.mLeft, area.mBottom, area.mRight, area.mTop};
+    };
+    const int w = getRect().getWidth(), h = getRect().getHeight();
+    const Bounds safe{8, 8, w - 8, h - 8};
+    std::array<Bounds, 13 + noticeNames.size()+1> taken{};
+    taken[0] = bounds(mCompass);
+    taken[1] = mManaged.actions;
+    // The reserved zone is wide on large displays. Only its leading cards
+    // occupy the top at rest; reserve their full configured stack.
+    taken[2] = mNoticeZone;
+    taken[3] = {w / 3, h / 3, 2 * w / 3, 2 * h / 3};
+    for (size_t i = 0; i < 5; ++i)
+        if (mGauges[i]->getVisible()) taken[4 + i] = bounds(mGauges[i]->getRect());
+    const auto extent = [&](const auto& buttons) {
+        LLRect area;
+        for (const auto* button : buttons)
+        {
+            if (!button->getVisible()) continue;
+            if (area.isEmpty()) area = button->getRect();
+            else area.unionWith(button->getRect());
+        }
+        return bounds(area);
+    };
+    taken[9] = extent(mRail);
+    taken[10] = extent(mDockButtons[0]);
+    taken[11] = extent(mDockButtons[1]);
+    taken[12] = extent(std::array{mAudioMute,mAudioMixer});
+    if (mNoticeMore->getVisible()) taken[13] = bounds(mNoticeMore->getRect());
+    const auto tool = [&](std::string_view name) -> LLButton* {
+        for (size_t dock = 0; dock < mDockNames.size(); ++dock)
+            for (int i = 0; i < mDockVisible[dock] && i < S32(mDockNames[dock].size()); ++i)
+                if (mDockNames[dock][i] == name && mDockButtons[dock][i]->getVisible())
+                    return mDockButtons[dock][i];
+        return nullptr;
+    };
+    const auto targetFor = [&](int group) -> LLButton* {
+        switch (group)
+        {
+        case 0: if (auto* chat = tool("chat")) return chat; return tool("communicate");
+        case 1: if (auto* groups = tool("groups")) return groups; return tool("people");
+        case 2: if (auto* people = tool("people")) return people; return mRail[4];
+        case 3: return mGauges[3]->getVisible() ? mGauges[3] : mGauges[4];
+        case 4: if (auto* shop = tool("aurexa_shop")) return shop; return mGauges[3];
+        case 5: if (auto* watch = tool("aelo_watch_together")) return watch; return mGauges[3];
+        case 6: if (auto* map = tool("map")) return map; return mRail[6];
+        case 7: if (auto* inventory = tool("inventory")) return inventory; return mRail[5];
+        case 8: return mGauges[0];
+        default: return nullptr;
+        }
+    };
+    size_t used = 14;
+    std::array<LLUUID, noticeNames.size()> represented{};
+    mShowingMessagePicture.fill(false);
+    S32 expandedCount=0, overflow=0;
+    const S32 cap=llclamp(gSavedSettings.getS32("AeloPictureNoticeLimit"),1,6);
+    for (int group = 0; group < S32(mContextNotices.size()); ++group)
+    {
+        auto* bubble = mContextNotices[group];
+        if (!bubble) continue;
+        const auto* session = pictureNotices() && group < 2 && mMessageNotices[group].session.notNull()
+            ? LLIMModel::instance().findIMSession(mMessageNotices[group].session) : nullptr;
+        const bool hasMessage = session && session->mParticipantUnreadMessageCount>0 &&
+            mMessageNotices[group].avatar == gAgentID &&
+            !LLMuteList::getInstance()->isMuted(mMessageNotices[group].sender) &&
+            (group==0 || !LLMuteList::getInstance()->isMuted(mMessageNotices[group].session)) &&
+            allowsPictureNotice(group, group == 0 ? mMessageNotices[group].sender : mMessageNotices[group].session);
+        auto* anchor = ((mCounts[group] > 0 && noticePreference(group) < 3) || hasMessage) ? targetFor(group) : nullptr;
+        if (!anchor || !anchor->getVisible())
+        {
+            bubble->setVisible(false);
+            continue;
+        }
+        const bool hover = !covered && (anchor->getRect().pointInRect(mMouse.mX, mMouse.mY) ||
+            (bubble->getVisible() && bubble->getRect().pointInRect(mMouse.mX, mMouse.mY)));
+        if (group>=3 && group<=5 && !pictureNotices())
+        {
+            bubble->setVisible(false);
+            continue;
+        }
+        if (hover || bubble->hasFocus()) mContextHoldUntil[group] = now+1.5;
+        const bool wantsWide = (now - mContextAt[group] < 3. || now < mContextHoldUntil[group] ||
+            hover || bubble->hasFocus() || mPressedNotice == group) && (noticePreference(group)<2 || hasMessage);
+        const bool hasPicture = hasMessage || (pictureNotices() && mNoticePictures[group].event.notNull());
+        const bool canExpand = !hasPicture || expandedCount<cap || hover || bubble->hasFocus() || mPressedNotice == group;
+        const bool expanded = wantsWide && canExpand && mContextDismissedAt[group]<=mContextAt[group];
+        if (wantsWide && !canExpand) ++overflow;
+        const auto target = bounds(anchor->getRect());
+        const bool showActions = expanded && hasPicture && !hasMessage && isActionableNotice(group) &&
+            (hover || bubble->hasFocus() || mPressedNotice == group);
+        auto where = RPHudLayout::noticeBubble(safe, target, expanded ? (hasPicture ? 205 : 186) : 30,
+            showActions ? 64 : expanded && hasPicture ? 38 : 25, taken);
+        if (expanded && where.width() == 0)
+            where = RPHudLayout::noticeBubble(safe, target, 30, 25, taken);
+        const bool wide = where.width() > 30;
+        if (hasPicture && wide) ++expandedCount;
+        const bool picture = hasPicture && wide;
+        const S32 unread = hasMessage ? session->mParticipantUnreadMessageCount : mCounts[group];
+        const S32 signature = picture ? -1000 - llmin(unread,100) : wide ? -llmin(unread,100) : llmin(unread,100);
+        if (mContextLabels[group] != signature || mPreviewLabelDirty[group])
+        {
+            mContextLabels[group] = signature;
+            mPreviewLabelDirty[group] = false;
+            const auto count = RPTopBarPolicy::unreadBadge(unread);
+            if (picture) label(bubble, "");
+            else label(bubble, wide ? count + " · " + mContextPreview[group] : count);
+        }
+        if (picture && hasMessage)
+        {
+            mShowingMessagePicture[group] = true;
+            mMessageNoticeCounts[group].set(RPTopBarPolicy::unreadBadge(unread));
+            bubble->setToolTip(mMessageNotices[group].name.value + " · " + noticeNames[group]);
+        }
+        else if (picture)
+        {
+            auto& card = mNoticePictures[group];
+            card.count.set(RPTopBarPolicy::unreadBadge(unread));
+            bubble->setToolTip(card.name.value + " · " + noticeNames[group] +
+                (isActionableNotice(group) ? " · Enter to open · Shift+Enter to accept · Delete to decline" : ""));
+        }
+        const bool visible = where.width() > 0;
+        if (visible) taken[used++] = where;
+        if (visible && hasPicture && !hasMessage) represented[group] = mNoticePictures[group].event;
+        place(bubble, rect(where), visible);
+    }
+    if (overflow>0 && pictureNotices())
+    {
+        const auto* bell=mGauges[3]->getVisible() ? mGauges[3] : mGauges[4];
+        const auto where=RPHudLayout::noticeBubble(safe,bounds(bell->getRect()),74,25,taken);
+        label(mPictureNoticeMore,"+"+std::to_string(overflow)+" more");
+        place(mPictureNoticeMore,rect(where),where.width()>0);
+    }
+    else mPictureNoticeMore->setVisible(false);
+    if (represented != mPresentedNoticeIds)
+    {
+        mPresentedNoticeIds = represented;
+        ++mPictureNoticeRevision;
+    }
+}
+
+bool Orbit::hasPictureNotice(const LLUUID& notification) const
+{
+    return notification.notNull() && pictureNotices() &&
+        std::find(mPresentedNoticeIds.begin(), mPresentedNoticeIds.end(), notification) != mPresentedNoticeIds.end();
 }
 
 LLRect Orbit::nativeNoticeBounds() const
@@ -2233,6 +2863,12 @@ void Orbit::tick(const LLCoordGL& mouse)
         mReadNotices.clear();
         mCurrentNotices.clear();
         mNoticesDirty = true;
+        mContextAt.fill(0.);
+        mContextHoldUntil.fill(0.);
+        mContextDismissedAt.fill(0.);
+        mNoticePictures = {};
+        for (auto& message : mMessageNotices)
+            if (message.avatar!=gAgentID) message={};
         mSnoozedUntil = 0.;
         mFavorites.clear();mNextFavorites=0.;mNextSnapshot=0.;mNextPins=0.;
         mBalanceDelta=0;mDeltaLabel.clear();mCreating=false;
@@ -2394,6 +3030,7 @@ void Orbit::tick(const LLCoordGL& mouse)
     else mPadPrevious=0;
     refreshCaptions();
     layout();
+    layoutNoticeBubbles(now, covered);
     if (mHudDebug) mHudTickMs = (F64(LLTimer::getTotalSeconds()) - debugStart) * 1000.;
 }
 
@@ -2409,6 +3046,22 @@ bool Orbit::press(KEY key, MASK mask, bool repeated)
             mLayoutPasses = 0;
         }
         return true;
+    }
+    for (S32 group=0; group<S32(mContextNotices.size()); ++group)
+    {
+        auto* bubble = mContextNotices[group];
+        if (!bubble || !bubble->getVisible() || !bubble->hasFocus()) continue;
+        if (!repeated && key==KEY_ESCAPE && mask==MASK_NONE && mContextLabels[group]<-1000)
+        {
+            mContextDismissedAt[group]=LLFrameTimer::getElapsedSeconds();
+            mContextHoldUntil[group]=0.;
+            mNoticeLayoutDirty=true;
+            bubble->setFocus(false);
+            return true;
+        }
+        if (!repeated && isActionableNotice(group) &&
+            ((key==KEY_RETURN && mask==MASK_SHIFT) || (key==KEY_DELETE && mask==MASK_NONE)))
+            return respondToNotice(group,key==KEY_RETURN);
     }
     if(mKeyCapture&&mPage==Page::Settings)
     {
@@ -2428,6 +3081,12 @@ bool Orbit::press(KEY key, MASK mask, bool repeated)
     if(key==KEY_ESCAPE&&mPage!=Page::None)
     {
         show(Page::None);return true;
+    }
+    if (key == 'K' && mask == (MASK_CONTROL | MASK_ALT) && !AeloPhoto::cameraMode() &&
+        !AeloFlycam::active() && !(gMenuBarView && gMenuBarView->hasAccelerator(key, mask)))
+    {
+        if (!repeated) show(mPage == Page::Tools ? Page::None : Page::Tools);
+        return true;
     }
     const auto* focus=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
     const bool textFocus=focus&&focus->isInVisibleChain()&&focus->acceptsTextInput();
@@ -2495,6 +3154,23 @@ bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
 
 bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
 {
+    if (mask==MASK_NONE)
+    {
+        for (S32 group=1; group<S32(mContextNotices.size()); ++group)
+        {
+            auto* bubble = mContextNotices[group];
+            const auto& box = bubble->getRect();
+            if (!bubble->getVisible() || box.getHeight()<60 || y>=box.mBottom+28 ||
+                !box.pointInRect(x,y) || !isActionableNotice(group) || mContextLabels[group]>=-1000) continue;
+            mPressedNotice = group;
+            mPositiveNotice = x>=box.getCenterX();
+            mPressedNoticeId = mNoticePictures[group].event;
+            gFocusMgr.setMouseCapture(this);
+            return true;
+        }
+    }
+    if (portraitPage(mPage) && !mDrawer.pointInRect(x, y) && !mPortrait->getRect().pointInRect(x, y))
+        show(Page::None);
     if (const S32 dock = resizeHandleAt(x, y); dock >= 0)
     {
         mResizeDock = dock;
@@ -2527,6 +3203,21 @@ bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
 
 bool Orbit::handleMouseUp(S32 x,S32 y,MASK mask)
 {
+    if (mPressedNotice>=0)
+    {
+        const S32 group=mPressedNotice;
+        const bool positive=mPositiveNotice;
+        const auto id=mPressedNoticeId;
+        mPressedNotice=-1;
+        mPressedNoticeId.setNull();
+        if (gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
+        const auto* bubble=mContextNotices[group];
+        const auto& box=bubble->getRect();
+        if (bubble->getVisible() && box.getHeight()>=60 && box.pointInRect(x,y) && y<box.mBottom+28 &&
+            positive==(x>=box.getCenterX()) && id==mNoticePictures[group].event)
+            respondToNotice(group,positive);
+        return true;
+    }
     if (mResizeDock >= 0)
     {
         const S32 dock = mResizeDock;
@@ -2698,6 +3389,8 @@ bool Orbit::handleDoubleClick(S32 x, S32 y, MASK mask)
 
 void Orbit::onMouseCaptureLost()
 {
+    mPressedNotice=-1;
+    mPressedNoticeId.setNull();
     if (mResizeDock >= 0)
     {
         mDockSizes[mResizeDock] = RPTopBar::dockSize(toolDocks[mResizeDock]);
@@ -2719,6 +3412,8 @@ void Orbit::draw()
     const auto* pack = AeloHudPack::active();
     using PackArt = AeloHudPack::Art;
     const auto& ink=pack ? pack->text : theme.text;
+    const auto mutedInk = pack ? AeloAppearance::readable(AurexaProfileDraw::mix(pack->text, pack->surface, .23f),
+        pack->raised, 4.5f) : theme.muted;
     const auto& accent=pack ? pack->accent : theme.accent;
     const LLColor4 edge=pack ? pack->edge : AurexaProfileDraw::mix(theme.frame,accent,.64f);
     const F32 lighting = .30f * mNightSurface;
@@ -2754,6 +3449,13 @@ void Orbit::draw()
         const bool selected = control->getToggleState() || gFocusMgr.getMouseCapture() == control || control->hasFocus();
         packPlate(box, status ? PackArt::Status : PackArt::Button, pack->button,
             control->getEnabled() ? 1.f : .52f, hover, selected);
+    };
+    const auto packDockButton = [&](const LLButton* control, const LLRect& box, F32 hover, F32 offset)
+    {
+        const F32 alpha = control->getEnabled() ? 1.f : .52f;
+        if (AurexaGlass::drawPackDockKey && AurexaGlass::drawPackDockKey(box, alpha, hover,
+            control->getToggleState() || control->hasFocus(), gFocusMgr.getMouseCapture() == control, offset)) return;
+        packButton(control, box, hover);
     };
     const auto hovered = [&](const LLButton* button) {
         return button->getEnabled() && button->isHighlighted() && button->getRect().pointInRect(mMouse.mX, mMouse.mY);
@@ -2937,7 +3639,7 @@ void Orbit::draw()
                 button->hasFocus() || gFocusMgr.getMouseCapture() == button);
             continue;
         }
-        if (pack) packButton(button, box, hover);
+        if (pack) packDockButton(button, box, hover, F32(i) * .075f);
         else if (outlineDock)
             AurexaGlass::outlineDockButton(box, 1.f, button->hasFocus() || gFocusMgr.getMouseCapture() == button, hover);
         else if (AurexaGlass::buttonStylesEnabled())
@@ -2992,12 +3694,14 @@ void Orbit::draw()
             hovered(mMiniRail) ? 1.f : 0.f, mMiniRail->hasFocus() || mMiniRail->hasMouseCapture());
     else
     {
-        paintDisc(mMiniRail,edge);
+        if (pack && mMiniRail->getVisible()) packDockButton(mMiniRail, mMiniRail->getRect(),
+            hovered(mMiniRail) ? 1.f : 0.f, 0.f);
+        else paintDisc(mMiniRail,edge);
         ringGlyph(mMiniRail,7,ink);
     }
 
     const auto paintAction = [&](LLButton* button, F32 hover, std::string_view name,
-        const LLUIImagePtr& artwork, const LLUIImagePtr& fallback)
+        const LLUIImagePtr& artwork, const LLUIImagePtr& fallback, F32 offset)
     {
         if (!button->getVisible()) return;
         const F32 alpha = button->getEnabled() ? 1.f : .5f;
@@ -3022,7 +3726,7 @@ void Orbit::draw()
             gGL.scalef(scale, scale, 1.f);
             gGL.translatef(-centerX, -centerY, 0.f);
         }
-        if (pack) packButton(button, box, hover);
+        if (pack) packDockButton(button, box, hover, offset);
         else if (outlineDock)
             AurexaGlass::outlineDockButton(button->getRect(), alpha,
                 button->getToggleState() || button->hasMouseCapture() || button->hasFocus(), hover);
@@ -3055,8 +3759,9 @@ void Orbit::draw()
     };
     for (S32 dock = 0; dock < S32(mDockButtons.size()); ++dock)
         for (S32 i = 0; i < mDockVisible[dock]; ++i)
-            paintAction(mDockButtons[dock][i], mDockHover[dock][i], mDockNames[dock][i], mToolArtwork[dock][i], mToolGlyphs[dock][i]);
-    paintAction(mOverflow, mOverflowHover, "all_tools", {}, {});
+            paintAction(mDockButtons[dock][i], mDockHover[dock][i], mDockNames[dock][i],
+                mToolArtwork[dock][i], mToolGlyphs[dock][i], F32(i + dock * 3) * .075f);
+    paintAction(mOverflow, mOverflowHover, "all_tools", {}, {}, F32(mDockVisible[2] + 6) * .075f);
     if (mEditingTools && mDropDock >= 0)
         AurexaProfileDraw::rounded(mDropMarker, 1.5f, accent, accent);
     if (mEditingTools && mPage == Page::None && mManaged.actionSize >= 24)
@@ -3231,16 +3936,16 @@ void Orbit::draw()
                 const S32 left = xCenter - parcelWidth / 2;
                 const LLLocalClipRect clip(LLRect(left, parcelY + cp(10), left + parcelWidth, parcelY - cp(10)));
                 print(mParcelCaption.wide, left - ll_round(overflow * progress), parcelY,
-                    theme.muted, S32_MAX, mCompassScale, LLFontGL::LEFT);
+                    mutedInk, S32_MAX, mCompassScale, LLFontGL::LEFT);
             }
             else
             {
-                print(mParcelCaption.wide, xCenter, parcelY, theme.muted, parcelWidth, mCompassScale);
+                print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, mCompassScale);
             }
         }
         else
         {
-            print(mParcelCaption.wide, xCenter, parcelY, theme.muted, parcelWidth, mCompassScale);
+            print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, mCompassScale);
         }
         if(mDomeOpen)
         {
@@ -3251,7 +3956,7 @@ void Orbit::draw()
                 const S32 x=xCenter+ll_round(offset/75.f*tapeHalf);
                 gl_line_2d(x,yTop-cp(14),x,yTop-cp(20),accent);
             }
-            print(mFlagsCaption.wide,xCenter,yTop-cp(74),theme.muted,compassWidth*72/100,mCompassScale);
+            print(mFlagsCaption.wide,xCenter,yTop-cp(74),mutedInk,compassWidth*72/100,mCompassScale);
         }
         const S32 trimY = yTop - ll_round(depth * .865f);
         if (compass.ornament == Ornament::Sprocket && compassWidth >= 250)
@@ -3345,6 +4050,103 @@ void Orbit::draw()
     if (mNoticeMore->getVisible())
         AurexaGlass::buttonChrome(mNoticeMore->getRect(), 1.f, false, mNoticeMore->hasMouseCapture(),
             mNoticeMore->hasFocus(), hovered(mNoticeMore) ? 1.f : 0.f);
+    if (mPictureNoticeMore->getVisible())
+        AurexaGlass::buttonChrome(mPictureNoticeMore->getRect(),1.f,false,mPictureNoticeMore->hasMouseCapture(),
+            mPictureNoticeMore->hasFocus(),hovered(mPictureNoticeMore) ? 1.f : 0.f);
+    for (S32 i = 0; i < S32(mContextNotices.size()); ++i)
+    {
+        auto* bubble = mContextNotices[i];
+        if (!bubble || !bubble->getVisible()) continue;
+        const F32 t = llclamp(F32(now - mContextAt[i]) * 5.f, 0.f, 1.f);
+        auto box = bubble->getRect();
+        if (!reduced && t < 1.f)
+        {
+            const F32 phase = 1.f - t;
+            const F32 elasticity = phase * phase * std::cos(t * 6.5f);
+            box.stretch(-ll_round(4.f * elasticity));
+        }
+        if (pack) packButton(bubble, box, hovered(bubble) ? 1.f : 0.f);
+        else AurexaGlass::buttonChrome(box, 1.f, false, bubble->hasMouseCapture(), bubble->hasFocus(),
+            hovered(bubble) ? 1.f : 0.f);
+        if (pictureNotices() && box.getWidth() > 40 && mContextLabels[i] < -1000)
+        {
+            const auto& card = mNoticePictures[i];
+            const auto* message = i < 2 && mShowingMessagePicture[i] && mMessageNotices[i].avatar == gAgentID &&
+                mMessageNotices[i].session.notNull() ? &mMessageNotices[i] : nullptr;
+            const auto* session = message ? LLIMModel::instance().findIMSession(message->session) : nullptr;
+            if (!session || session->mParticipantUnreadMessageCount <= 0) message = nullptr;
+            if (!message && card.event.isNull()) continue;
+            const LLUUID& source = message ? (i==1 ? message->session : message->sender) : card.source;
+            const bool groupPortrait = message ? i==1 : card.group;
+            if ((source.notNull() && LLMuteList::getInstance()->isMuted(source)) ||
+                (message && LLMuteList::getInstance()->isMuted(message->sender))) continue;
+            const bool buttons = !message && box.getHeight()>=60 && isActionableNotice(i);
+            const S32 x=box.mLeft+18, y=buttons ? box.mTop-18 : box.getCenterY();
+            const auto ring=centered(x,y,26,26);
+            static LLCachedControl<U32> attention(gSavedSettings,"AeloNoticeAttention",1);
+            static LLCachedControl<U32> seconds(gSavedSettings,"AeloNoticePulseSeconds",10);
+            const F32 age=F32(now-mContextAt[i]);
+            F32 glow=0.f;
+            if (!reduced && !mLightEffects && attention() && age>=0.f && age<F32(seconds()))
+                glow=.18f*(1.f-std::cos(F_TWO_PI*age*(attention()==2 ? 1.5f : 1.f)));
+            AurexaProfileDraw::rounded(ring,13.f,AurexaProfileDraw::mix(edge,accent,.62f+glow),paper);
+            LLUUID imageID;
+            if (source.notNull() && !groupPortrait)
+            {
+                if (const auto* cached=LLAvatarIconIDCache::getInstance()->get(source)) imageID=*cached;
+            }
+            else if (source.notNull())
+            {
+                if (const auto* group=LLGroupMgr::getInstance()->getGroupData(source)) imageID=group->mInsigniaID;
+            }
+            LLPointer<LLViewerFetchedTexture> image;
+            if (imageID.notNull()) image=LLViewerTextureManager::getFetchedTexture(imageID,FTT_DEFAULT,true,LLGLTexture::BOOST_UI);
+            if (image) image->addTextureStats(1024.f);
+            if (image && image->hasGLTexture())
+            {
+                const auto frame=centered(x,y,22,22);
+                const auto uv=AurexaProfileDraw::cover(image->getWidth(),image->getHeight(),22,22);
+                AurexaProfileDraw::rounded(frame,11.f,LLColor4::white,LLColor4::white,image.get(),uv);
+            }
+            else if (source.notNull()) print(message ? message->monogram : card.initial,x,y,ink,22);
+            else
+            {
+                constexpr std::array<S32,9> marks{0,2,2,12,9,16,6,5,9};
+                glyph(marks[i],x,y,ink,.7f);
+            }
+            if (i==8 && source.notNull())
+                glyph(9,x+9,y-7,accent,.52f);
+            const bool detail=hovered(bubble) || bubble->hasFocus();
+            const bool secondLine=detail || (!message && card.kind=="PaymentReceived");
+            print(message ? message->name.wide : card.name.wide,box.mLeft+36,y+(secondLine?6:0),
+                ink,box.getWidth()-76,.92f,LLFontGL::LEFT);
+            if (secondLine)
+            {
+                static const std::array<LLWString,3> typing{
+                    utf8str_to_wstring("Typing."),utf8str_to_wstring("Typing.."),utf8str_to_wstring("Typing…")};
+                const auto& description=message && message->typingUntil>now
+                    ? typing[reduced ? 2U : size_t(now*3.)%3U] : message ? message->snippet.wide : card.detail.wide;
+                print(description,box.mLeft+36,y-8,mutedInk,box.getWidth()-46,.82f,LLFontGL::LEFT);
+            }
+            print(message ? mMessageNoticeCounts[i].wide : card.count.wide,
+                box.mRight-17,y+(secondLine?6:0),ink,31,.84f);
+            if (buttons)
+            {
+                static const LLWString decline=utf8str_to_wstring("Decline");
+                static const LLWString accept=utf8str_to_wstring("Accept");
+                static const LLWString join=utf8str_to_wstring("Join");
+                static const LLWString teleport=utf8str_to_wstring("Teleport");
+                const S32 mid=box.getCenterX();
+                const LLRect left(box.mLeft+4,box.mBottom+27,mid-2,box.mBottom+3);
+                const LLRect right(mid+2,box.mBottom+27,box.mRight-4,box.mBottom+3);
+                AurexaProfileDraw::rounded(left,6.f,raised,paper);
+                AurexaProfileDraw::rounded(right,6.f,edge,raised);
+                print(decline,left.getCenterX(),left.getCenterY(),ink,left.getWidth()-8);
+                print(card.kind=="JoinGroup" ? join : card.kind=="TeleportOffered" ? teleport : accept,
+                    right.getCenterX(),right.getCenterY(),ink,right.getWidth()-8);
+            }
+        }
+    }
 
     for(S32 i=0;i<=SLOT_COUNT;++i)
     {
@@ -3352,7 +4154,38 @@ void Orbit::draw()
             (!mTravel[i]->getEnabled()?theme.frame:mSlotColors[i]>0?theme.fills[mSlotColors[i]-1]:edge):edge;
         paintDisc(mTravel[i],color);
     }
-    if(mPage==Page::Wheel)
+    static LLCachedControl<bool> drawerSpring(gSavedSettings, "AeloPortraitSpring", true);
+    const F32 progress = drawerSpring ? mDrawerMotion.sample(now) : 1.f;
+    const bool exitingDrawer = drawerSpring && mPage == Page::None && mDrawerMotion.to == 0.f && progress > 0.f;
+    const bool moving = drawerSpring && (drawerPage(mPage) || exitingDrawer) && progress < 1.f;
+    const bool spring = moving && !mLightEffects && !reduced && !AeloAppearance::tokens.reduceMotion;
+    const auto priorTransform = AeloAppearance::windowTransform;
+    AeloAppearance::WindowTransform drawerTransform;
+    if (spring)
+    {
+        const auto& panel = exitingDrawer ? mDrawerExitRect : mDrawer;
+        const auto& anchor = mDrawerAnchor.isEmpty() ? panel : mDrawerAnchor;
+        const F32 rest = 1.f - progress;
+        const auto offset = gGL.getUITranslation();
+        const auto uiScale = LLUI::getScaleFactor();
+        drawerTransform = {1.f - .08f * rest,
+            rest * (.08f * (offset.mV[VX] + panel.getCenterX()) + .12f * (anchor.getCenterX() - panel.getCenterX())),
+            rest * (.08f * (offset.mV[VY] + panel.getCenterY()) + .12f * (anchor.getCenterY() - panel.getCenterY()))};
+        gGL.matrixMode(LLRender::MM_MODELVIEW);
+        gGL.pushMatrix();
+        gGL.translatef(drawerTransform.offsetX * uiScale.mV[VX], drawerTransform.offsetY * uiScale.mV[VY], 0.f);
+        gGL.scalef(drawerTransform.scale, drawerTransform.scale, 1.f);
+        AeloAppearance::windowTransform = drawerTransform;
+    }
+    if (exitingDrawer)
+    {
+        const F32 opacity = progress;
+        if (pack) packPlate(mDrawerExitRect, PackArt::Drawer, pack->dock, opacity, 0.f, false);
+        else AurexaProfileDraw::rounded(mDrawerExitRect, 12.f, raised % opacity, paper % opacity);
+        print(mDrawerExitTitle, mDrawerExitRect.getCenterX(), mDrawerExitRect.mTop-20,
+            ink % opacity, mDrawerExitRect.getWidth()-60);
+    }
+    else if(mPage==Page::Wheel)
     {
         if (pack) packPlate(mDrawer, PackArt::Drawer, AurexaProfileDraw::Shape::Oval, 1.f, 0.f, false);
         else disc(mDrawer,paper,edge,mStyle);
@@ -3372,10 +4205,20 @@ void Orbit::draw()
     else if(mPage!=Page::None)
     {
         const F32 radius=mStyle==2?23.f:mStyle==1?5.f:15.f;
-        if (pack) packPlate(mDrawer, PackArt::Drawer, pack->dock, 1.f, 0.f, false);
-        else AurexaProfileDraw::rounded(mDrawer,radius,raised,paper);
-        gl_line_2d(mDrawer.mLeft+14,mDrawer.mTop-34,mDrawer.mRight-14,mDrawer.mTop-34,edge);
-        print(mTitleCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-20,ink,mDrawer.getWidth()-60);
+        const F32 phase=drawerSpring ? mDrawerSwitch.sample(now) : 1.f;
+        LLRect panel=mDrawer;
+        // Morph in place only when both pages open from the same edge.
+        // Draw the full new surface when moving to a different area of the HUD.
+        if (phase<1.f && !reduced && !mLightEffects && !AeloAppearance::tokens.reduceMotion &&
+            mDrawerExitRect.mLeft == mDrawer.mLeft && mDrawerExitRect.mTop == mDrawer.mTop)
+            panel.mBottom=ll_round(lerp(F32(mDrawerExitRect.mBottom),F32(mDrawer.mBottom),phase));
+        const F32 opacity=moving ? .4f+.6f*progress : 1.f;
+        if (pack) packPlate(panel, PackArt::Drawer, pack->dock, opacity, 0.f, false);
+        else AurexaProfileDraw::rounded(panel,radius,raised%opacity,paper%opacity);
+        gl_line_2d(mDrawer.mLeft+14,mDrawer.mTop-34,mDrawer.mRight-14,mDrawer.mTop-34,edge%opacity);
+        if (phase<1.f)
+            print(mDrawerExitTitle,mDrawer.getCenterX(),mDrawer.mTop-20,ink%(1.f-phase),mDrawer.getWidth()-60);
+        print(mTitleCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-20,ink%(opacity*phase),mDrawer.getWidth()-60);
         if(mPage==Page::Performance)
             for(S32 i=0;i<3;++i)
                 print(mPerfCaptions[i].wide,mDrawer.getCenterX(),mDrawer.mTop-48-i*17,ink,mDrawer.getWidth()-24);
@@ -3386,12 +4229,27 @@ void Orbit::draw()
             if(!hide&&gainAge<1.8f)print(mDeltaCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-65,ink);
         }
         if(mPage==Page::Time)print(mClockCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-50,ink);
-        if(mPage==Page::Location)print(mFlagsCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-78,theme.muted,mDrawer.getWidth()-20);
+        if(mPage==Page::Location)print(mFlagsCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-78,mutedInk,mDrawer.getWidth()-20);
         if(mPage==Page::Confirm)print(mConfirmCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-50,ink,mDrawer.getWidth()-24);
     }
-    for (auto* pin : mPinButtons) paintChip(pin, 6.f);
-    paintChip(mClose, 7.f);
     for (auto* row : mRows) paintChip(row, mPage == Page::Wheel ? 10.f : 7.f, mPage == Page::Wheel);
+    if (moving && !exitingDrawer)
+    {
+        LLViewDrawContext fade(.4f + .6f * progress);
+        for (auto i = getChildList()->rbegin(); i != getChildList()->rend(); ++i)
+        {
+            LLView* child = *i;
+            if (child == mInput || child == mClose || std::find(mRows.begin(), mRows.end(), child) != mRows.end())
+                drawChild(child);
+        }
+    }
+    if (spring)
+    {
+        gGL.matrixMode(LLRender::MM_MODELVIEW);
+        gGL.popMatrix();
+        AeloAppearance::windowTransform = priorTransform;
+    }
+    for (auto* pin : mPinButtons) paintChip(pin, 6.f);
     if (mPortraitHoverSince && now - mPortraitHoverSince >= .4 && mManaged.tooltip.width() > 48)
     {
         LLRect tip = rect(mManaged.tooltip);
@@ -3412,7 +4270,19 @@ void Orbit::draw()
         print(mRegionCaption.wide,x,y,ink%alpha,box.getWidth()-32);
         print(mParcelCaption.wide,x,y-19,ink%alpha,box.getWidth()-32);
     }
-    LLPanel::draw();
+    if (moving && !exitingDrawer)
+    {
+        // These drawer children were drawn with the same transform as the
+        // chrome. Keep the native hit targets in their final positions.
+        for (auto i = getChildList()->rbegin(); i != getChildList()->rend(); ++i)
+        {
+            LLView* child = *i;
+            if (child != mInput && child != mClose && std::find(mRows.begin(), mRows.end(), child) == mRows.end())
+                drawChild(child);
+        }
+    }
+    else LLPanel::draw();
+    if (moving || (drawerSpring && drawerPage(mPage) && mDrawerSwitch.sample(now) < 1.f)) dirtyRect();
     if (mHudDebug)
     {
         const S32 width = llmin(348, getRect().getWidth() - 24);
@@ -3754,6 +4624,11 @@ bool RPTopBar::suppressNotificationPopups()
         gAgentCamera.cameraMouselook() || deck->snoozed() || deck->hasOpenDrawer();
 }
 
+void RPTopBar::noticeTyping(const LLUUID& session, const LLUUID& sender, bool typing)
+{
+    if (presented()) deck->noticeTyping(session,sender,typing);
+}
+
 LLRect RPTopBar::toastBounds()
 {
     return presented() ? deck->nativeNoticeBounds() : LLRect();
@@ -3762,6 +4637,16 @@ LLRect RPTopBar::toastBounds()
 int RPTopBar::nativeToastPreference(const std::string& name)
 {
     return notificationCenter() ? noticePreference(noticeCategory(lowercase(name))) : 0;
+}
+
+bool RPTopBar::hasPictureNotice(const LLUUID& notification)
+{
+    return notificationCenter() && presented() && deck->hasPictureNotice(notification);
+}
+
+bool RPTopBar::isNoticeRead(const LLUUID& notification)
+{
+    return notificationCenter() && deck && deck->isNoticeRead(notification);
 }
 
 int RPTopBar::nativeToastLimit()
@@ -3792,17 +4677,20 @@ void syncNativeToasts()
 {
     static bool wasManaged = false, wasSuppressed = false;
     static S32 lastLimit = -1;
+    static U32 lastPictures = 0;
     static LLRect lastBounds;
     const bool managed = RPTopBar::notificationCenter();
     if (!managed && !wasManaged) return;
     const auto bounds = RPTopBar::toastBounds();
     const bool suppressed = managed && RPTopBar::suppressNotificationPopups();
     const S32 limit = RPTopBar::nativeToastLimit();
-    if (managed == wasManaged && suppressed == wasSuppressed && limit == lastLimit && bounds == lastBounds)
+    const U32 pictures = managed && RPTopBar::presented() ? deck->pictureNoticeRevision() : 0;
+    if (managed == wasManaged && suppressed == wasSuppressed && limit == lastLimit && bounds == lastBounds && pictures == lastPictures)
         return;
     wasManaged = managed;
     wasSuppressed = suppressed;
     lastLimit = limit;
+    lastPictures = pictures;
     lastBounds = bounds;
     using namespace LLNotificationsUI;
     if (auto* channel = LLChannelManager::getInstance()->findChannelByID(NOTIFICATION_CHANNEL_UUID))

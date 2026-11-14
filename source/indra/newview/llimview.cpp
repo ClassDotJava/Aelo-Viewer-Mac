@@ -201,7 +201,8 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
     LLFloaterIMContainer* im_box = LLFloaterReg::getTypedInstance<LLFloaterIMContainer>("im_container");
     LLFloaterIMSessionTab* session_floater = LLFloaterIMSessionTab::getConversation(session_id);
     bool store_dnd_message = false; // flag storage of a dnd message
-    bool is_session_focused = session_floater->isTornOff() && session_floater->hasFocus();
+    const bool is_session_focused = session_floater && session_floater->isTornOff() && session_floater->hasFocus();
+    if (!session_floater || (!session_id.isNull() && !session)) return;
     bool contains_mention = LLUrlRegistry::getInstance()->containsAgentMention(msg["message"].asString());
     static LLCachedControl<bool> play_snd_mention_pref(gSavedSettings, "PlaySoundChatMention", false);
     bool play_snd_mention = contains_mention && play_snd_mention_pref && (msg["source_type"].asInteger() != CHAT_SOURCE_OBJECT);
@@ -420,7 +421,8 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
 
 void on_new_message(const LLSD& msg)
 {
-    notify_of_message(msg, false);
+    if (!msg["offer_count_changed"].asBoolean())
+        notify_of_message(msg, false);
 }
 
 void startConferenceCoro(std::string url,
@@ -1407,6 +1409,7 @@ void LLIMModel::LLIMSession::clearForHistoryDeletion()
     mMsgs.clear();
     mNumUnread = 0;
     mParticipantUnreadMessageCount = 0;
+    mUnreadOfferNotifications.clear();
     mHasOfflineMessage = false;
 
     if (LLFloaterIMSession* floater = LLFloaterIMSession::findInstance(mSessionID))
@@ -1721,6 +1724,7 @@ void LLIMModel::sendNoUnreadMessages(const LLUUID& session_id)
 
     session->mNumUnread = 0;
     session->mParticipantUnreadMessageCount = 0;
+    session->mUnreadOfferNotifications.clear();
 
     LLSD arg;
     arg["session_id"] = session_id;
@@ -4177,6 +4181,7 @@ void LLIMMgr::processIMTypingStop(const LLUUID& from_id, const EInstantMessage i
 void LLIMMgr::processIMTypingCore(const LLUUID& from_id, const EInstantMessage im_type, bool typing)
 {
     LLUUID session_id = computeSessionID(im_type, from_id);
+    RPTopBar::noticeTyping(session_id, from_id, typing);
     LLFloaterIMSession* im_floater = LLFloaterIMSession::findInstance(session_id);
     if ( im_floater )
     {

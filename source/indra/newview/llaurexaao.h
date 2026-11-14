@@ -8,7 +8,9 @@
 #include "llsd.h"
 #include "lluuid.h"
 #include "llaurexainventoryfetch.h"
+#include "llaurexaaopolicy.h"
 #include <map>
+#include <unordered_map>
 #include <vector>
 class LLViewerInventoryItem;
 class LLAurexaAO final : public LLEventTimer, public LLSingleton<LLAurexaAO>
@@ -22,6 +24,7 @@ public:
     bool ready() const { return mReady; }
     bool writable() const { return mReady && mWritable; }
     bool hasAssignments() const;
+    bool suppressDefaultFidgets() const { return enabled() && mState == "Standing" && mPlaying; }
     void setEnabled(bool enabled);
     bool startTypingAnimation();
     bool stopTypingAnimation();
@@ -36,7 +39,12 @@ public:
     bool addAnimation(const std::string& state, const LLUUID& inventory_id);
     void removeAnimation(const std::string& state, const LLUUID& inventory_id);
     void selectAnimation(const std::string& state, const LLUUID& inventory_id);
+    enum class LinkState { Ready, Loading, Missing, InTrash, Invalid };
     const LLViewerInventoryItem* resolve(const LLUUID& id) const;
+    std::string linkLabel(const LLUUID& id) const;
+    void refreshLinks(const std::string& state);
+    void retryLinks(const std::string& state);
+    bool usesInventoryItem(const LLUUID& id) const;
     const LLSD& sets() const { return mData["sets"]; }
     const LLSD& rows(const std::string& state) const { return currentSet()["states"][state]; }
     const LLSD& currentSet() const { return mData["sets"][setName()]; }
@@ -47,13 +55,16 @@ public:
 private:
     void load();
     void save();
+    bool commitSave();
+    struct Choice { LLUUID item, asset; };
+    LinkState inspect(const LLUUID& id, const LLViewerInventoryItem*& item, LLUUID& fetch) const;
     void stop();
     void tickImport();
     void finishImport(const std::string& error={});
-    std::string stateForAvatar() const;
-    std::vector<LLUUID> available(const std::string& state) const;
+    std::string stateForAvatar();
+    std::vector<Choice> available(const std::string& state) const;
     LLSD mData;
-    LLUUID mAccount, mRegion, mActiveAsset;
+    LLUUID mAccount, mSession, mRegion, mTrash, mActiveAsset, mActiveItem;
     LLUUID mTypingAsset,mImportRoot,mImportDiscovery;
     bool mTypingOwned=false;
     AurexaInventory::SubtreeFetch mImportFetch;
@@ -63,11 +74,16 @@ private:
     F64 mImportDeadline=0.,mImportDiscoveryAt=0.,mImportTargetAt=0.;
     size_t mImportAt=0,mImportMissing=0,mImportUnsupported=0;
     std::string mPath, mState, mStatus = "Log in to configure your AO.", mSaveStatus;
-    U32 mRecoveryAttempts = 0;
-    bool mReady = false, mWritable = false, mOwned = false, mSeenActive = false, mShutdown = false;
+    struct LinkRequest { F64 next = 0.; unsigned attempts = 0; };
+    std::unordered_map<LLUUID, LinkRequest> mLinkRequests;
+    F64 mNextLinkRequest = 0., mStandSeenAt = -1., mSaveRetryAt = 0., mNextLoad = 0.;
+    LLUUID mRememberedStand;
+    AurexaAO::PlaybackRecovery mRecovery;
+    bool mReady = false, mWritable = false, mOwned = false, mShutdown = false;
+    bool mSavePending = false, mPrimaryValid = false, mPlaying = false;
     U32 mRevision = 0;
     std::map<std::string, size_t> mIndices;
-    LLFrameTimer mStandTimer, mRequestTimer;
+    LLFrameTimer mStandTimer;
 };
 
 class LLFloaterAurexaAO final : public LLFloater
@@ -82,8 +98,12 @@ public:
                           void* cargo_data, EAcceptance* accept, std::string& tooltip) override;
 private:
     void refresh() override;
+    void refreshLinks(bool force = false);
+    void updateActions();
     std::string selectedState() const;
     U32 mRevision = ~0U;
     bool mBuilt = false;
+    F64 mNextLinks = 0.;
+    std::vector<std::string> mLinkLabels;
 };
 #endif

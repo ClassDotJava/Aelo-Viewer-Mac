@@ -30,10 +30,16 @@
   <check_box name="grade_enabled" left="24" top="586" width="310" height="26" layout="topleft" follows="left|top" label="Enable Aelo color look" tool_tip="Disable the grade and its tone-mix override to compare. Restore also returns quality, exposure and camera settings.">
     <check_box.label_text text_color="AurexaText" />
   </check_box>
-  <button name="sparkles" left="374" top="584" width="282" height="30" follows="left|top" layout="topleft" label="Legacy reflections..." tool_tip="Automatic reflection compatibility for existing glossy legacy materials" label_shadow="false" draw_focus_border="true" />
-  <text name="status" left="24" top="624" width="360" height="42" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" font_shadow="none">Color look is off. Apply a look to begin.</text>
+  <check_box name="stable_shadow_filter" left="374" top="568" width="322" height="24" layout="topleft" follows="left|top" label="Aelo shadows &amp; contact lighting" tool_tip="Changes sun, moon, and projector shadow sampling, ambient occlusion, and reflection shading. Enables shadows and AO if available.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <slider name="material_glints" left="374" top="596" width="282" height="28" layout="topleft" follows="left|top" label="Material glints" label_width="114" min_val="0" max_val="1" initial_value="0" increment="0.05" decimal_digits="2" show_text="true" tool_tip="Adds light- and camera-dependent highlights to glossy PBR and legacy materials." />
+  <combo_box name="lighting_preview" left="24" top="525" width="256" height="28" layout="topleft" follows="left|top" tool_tip="Inspect the rendered scene, directional shadows, or ambient occlusion. Closes with this window." />
+  <text name="lighting_status" left="24" top="556" width="328" height="28" layout="topleft" follows="left|top" text_color="AurexaMuted" font="SansSerifSmall" word_wrap="true" font_shadow="none" />
+  <text name="status" left="24" top="624" width="328" height="42" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" font_shadow="none">Color look is off. Apply a look to begin.</text>
   <button name="restore" left="24" top="680" width="266" height="32" layout="topleft" follows="left|top" label="Restore previous settings" tool_tip="Restore the settings captured before your first graphics edit in this panel, including quality and depth of field" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
   <button name="sky" left="304" top="680" width="186" height="32" layout="topleft" follows="left|top" label="Sky &amp; lighting" tool_tip="Sky &amp; lighting" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
   <button name="advanced" left="504" top="680" width="192" height="32" layout="topleft" follows="left|top" label="Advanced graphics" tool_tip="Advanced graphics" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
-<button name="effects" label="Color lab &amp; lens effects…" left="410" top="632" width="286" height="30" />
+  <button name="sparkles" left="374" top="632" width="148" height="30" follows="left|top" layout="topleft" label="Legacy reflections…" tool_tip="Automatic reflection compatibility for existing glossy legacy materials" label_shadow="false" draw_focus_border="true" />
+  <button name="effects" label="Color lab &amp; lens effects…" left="530" top="632" width="166" height="30" follows="left|top" layout="topleft" tool_tip="Open Color lab and lens effects" />
 </floater>

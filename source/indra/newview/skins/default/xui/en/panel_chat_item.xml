@@ -24,6 +24,7 @@
       text_readonly_color="White"
       font_shadow="soft"
       word_wrap="true"
+      clip_partial="false"
       mouse_opaque="true"
       valign="top"
       name="msg_text">

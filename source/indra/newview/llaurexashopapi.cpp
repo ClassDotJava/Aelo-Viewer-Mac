@@ -54,6 +54,29 @@ void AurexaShopAPI::image(const std::string& hash,Done done){
  LLCoros::instance().launch("AeloShopImage",[base,hash,done](){auto a=std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("AeloShopImage",LLCore::HttpRequest::DEFAULT_POLICY_ID);auto result=a->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(),base+"/assets/"+hash+".png",options());const auto status=LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);result.erase(LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS);const auto raw=result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();if(!status||raw.empty()||raw.size()>8*1024*1024||sha256(std::string(raw.begin(),raw.end()))!=hash){done(error("Artwork download failed validation. No upload was sent."));return;}result["image"]=raw;done(result);});
 }
 LLSD AurexaShopAPI::cachedCatalog(){auto value=AurexaRP::readJSON(cachePath(),4*1024*1024);return validCatalog(value)?value:LLSD();}
+void AurexaShopAPI::previewImage(const std::string& base, const std::string& path, Done done)
+{
+    if (!https(base) || !path.starts_with("/previews/hudpack_") || path.size() > 128 ||
+        path.find_first_not_of("/abcdefghijklmnopqrstuvwxyz0123456789_.?=") != std::string::npos)
+    {
+        done(LLSD());
+        return;
+    }
+    LLCoros::instance().launch("AeloHUDPreview", [base, path, done]() {
+        LLSD bytes;
+        try
+        {
+            auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("AeloHUDPreview", LLCore::HttpRequest::DEFAULT_POLICY_ID);
+            const auto result = adapter->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(), base + path, options());
+            const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+            const auto& raw = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
+            if (status && !raw.empty() && raw.size() <= 1024 * 1024) bytes = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW];
+        }
+        catch (const LLCoros::Stop&) { throw; }
+        catch (const std::exception&) {}
+        done(bytes);
+    });
+}
 void AurexaShopAPI::cacheCatalog(const LLSD& data){if(validCatalog(data))AurexaRP::writeJSON(cachePath(),data);}
 namespace {
 void catalogPage(const std::string& base,const std::string& cursor,LLSD accumulated,int pages,AurexaShopAPI::Done done){

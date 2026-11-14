@@ -123,6 +123,7 @@
 #include "lldonotdisturbnotificationstorage.h"
 #include "llerrorcontrol.h"
 #include "llfloaterreg.h"
+#include "llaurexaao.h"
 #include "llfloateraurexarpinventory.h"
 #include "llfocusmgr.h"
 #include "llfloatergridstatus.h"
@@ -2603,6 +2604,8 @@ bool idle_startup()
         // LLUserAuth::getInstance()->reset();
 
         LLStartUp::setStartupState( STATE_STARTED );
+        // Load this account's AO before Vault can apply any saved sorting rules.
+        LLAurexaAO::instance().tick();
         LLFloaterAurexaRPInventory::startAutopilot();
         do_startup_frame();
 

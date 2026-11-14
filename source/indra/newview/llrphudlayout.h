@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 
 namespace RPHudLayout
 {
@@ -79,6 +80,46 @@ struct Layout
     Bounds screen, actions, walk, tooltip, chiclets, chat, toasts;
     int actionSize, actionGap;
 };
+
+template<std::size_t N>
+constexpr Bounds noticeBubble(Bounds safe, Bounds target, int width, int height,
+                              const std::array<Bounds, N>& obstacles)
+{
+    constexpr int gap = 5;
+    if (target.width() <= 0 || target.height() <= 0 ||
+        safe.width() < width || safe.height() < height) return {};
+    const int y = std::clamp((target.top + target.bottom - height) / 2, safe.bottom, safe.top - height);
+    const int x = std::clamp((target.right + target.left - width) / 2, safe.left, safe.right - width);
+    const Bounds candidates[] = {
+        {target.right + gap, y, target.right + gap + width, y + height},
+        {target.left - gap - width, y, target.left - gap, y + height},
+        {x, target.top + gap, x + width, target.top + gap + height},
+        {x, target.bottom - gap - height, x + width, target.bottom - gap}};
+    for (std::size_t direction = 0; direction < 4; ++direction)
+    {
+        const Bounds start = candidates[direction];
+        Bounds box = start;
+        for (std::size_t step = 0; step <= N; ++step)
+        {
+            if (!safe.contains(box) || std::max({box.left - start.left, start.left - box.left,
+                                                box.bottom - start.bottom, start.bottom - box.bottom}) > 48)
+                break;
+            bool blocked = false;
+            for (const auto& obstacle : obstacles)
+            {
+                if (!box.overlaps(obstacle)) continue;
+                blocked = true;
+                if (direction == 0) { box.left = obstacle.right + gap; box.right = box.left + width; }
+                if (direction == 1) { box.right = obstacle.left - gap; box.left = box.right - width; }
+                if (direction == 2) { box.bottom = obstacle.top + gap; box.top = box.bottom + height; }
+                if (direction == 3) { box.top = obstacle.bottom - gap; box.bottom = box.top - height; }
+                break;
+            }
+            if (!blocked) return box;
+        }
+    }
+    return {};
+}
 
 inline constexpr Bounds placeObjectDialog(Bounds safe, int width, int height, int x, int y, bool anchored)
 {

@@ -7,6 +7,7 @@
   <combo_box name="lighting" left="300" top="8" width="110" height="26" layout="topleft" tool_tip="Change the lighting of the preview mesh" />
   <text name="background_label" left="419" top="15" width="74" height="18" layout="topleft" text_color="AurexaText">Background</text>
   <combo_box name="background" left="495" top="8" width="112" height="26" layout="topleft" tool_tip="Choose a background for the preview" />
+  <button name="fit_model" left="616" top="8" width="98" height="26" layout="topleft" label="Fit model" tool_tip="Center and zoom to the imported mesh" />
   <button name="focus" left="833" top="8" width="98" height="26" layout="topleft" label="Focus view" tool_tip="Toggle the Objects, Rig, and Motion panels" />
 
   <panel name="left_panel" left="12" top="48" width="170" height="394" layout="topleft" background_visible="false">

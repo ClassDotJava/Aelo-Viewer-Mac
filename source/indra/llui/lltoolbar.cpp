@@ -1093,7 +1093,12 @@ void LLToolBarButton::draw()
         mImageOverlayColor = AeloAppearance::tokens.ink;
         mImageOverlaySelectedColor = AeloAppearance::tokens.onAccent;
     }
-    if (mDockStyle && mDockGlyphArt && mDockColorArt && !AeloAppearance::enabled())
+    if (mDockStyle && AurexaGlass::drawPackDockKey && mDockGlyphArt && AurexaGlass::enabled(this))
+    {
+        mImageOverlay = mDockGlyphArt;
+        mImageOverlayColor = mImageOverlaySelectedColor = AurexaGlass::packInk;
+    }
+    else if (mDockStyle && mDockGlyphArt && mDockColorArt && !AeloAppearance::enabled())
     {
         const bool decorative = AurexaGlass::decorative();
         const bool character = AurexaGlass::kitty() || AurexaGlass::kuromi();

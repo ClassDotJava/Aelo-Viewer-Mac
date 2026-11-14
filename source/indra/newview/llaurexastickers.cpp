@@ -1,6 +1,8 @@
 /** Entitlements come from shop responses; edits are local until saved. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexastickers.h"
+#include "llaelohudpack.h"
+#include "llaurexaprofiledraw.h"
 #include "llaurexastickergrid.h"
 #include "llaurexastickerhistory.h"
 #include "llaurexathemepalette.h"
@@ -65,8 +67,9 @@ void AurexaStickers::registerItems(const LLSD& entries){
   const auto id=row["id"].asString();if(row["kind"].asString()!="sticker"||!safe(id))continue;
   if(local.count(id)){metadata[id]=local[id];metadata[id]["name"]=row["name"];continue;}
   const auto hash=row["asset"].asString();
-  const bool arcade=id.starts_with("arcade_cabinet_sticker_") && row["premium"].asBoolean();
-  if((!id.starts_with("custom_")&&!arcade)||hash.size()!=64||hash.find_first_not_of("0123456789abcdef")!=std::string::npos)continue;
+  const auto collection=row["collection"].asString();
+  const bool themed=AeloHudPack::remoteCollection(collection) && id.starts_with(collection+"_sticker_") && row["premium"].asBoolean();
+  if((!id.starts_with("custom_")&&!themed)||hash.size()!=64||hash.find_first_not_of("0123456789abcdef")!=std::string::npos)continue;
   const int frames=row["frames"].asInteger();if(frames<1||frames>16||!std::isfinite(row["fps"].asReal())||row["fps"].asReal()<1||row["fps"].asReal()>12)continue;
   if(metadata.size()<2048||metadata.count(id))metadata[id]=row;
  }
@@ -82,7 +85,10 @@ LLUIImagePtr AurexaStickers::image(const std::string& id,bool animate,int varian
  const bool motion=animate&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
   (!item["premium"].asBoolean()||gSavedSettings.getBOOL("AurexaPremiumMotion"));
  const int frame=motion?int(std::fmod(now*llclamp(item["fps"].asReal(),1.,12.),F64(frames))):0;
- const int cell=llclamp(variant,0,variants-1)*frames+frame;const F32 w=v.clip.getWidth()/cols,h=v.clip.getHeight()/rows;v.image->setClipRegion(LLRectf(v.clip.mLeft+(cell%cols)*w,v.clip.mTop-(cell/cols)*h,v.clip.mLeft+(cell%cols+1)*w,v.clip.mTop-(cell/cols+1)*h));
+ const int cell=llclamp(variant,0,variants-1)*frames+frame;const F32 w=v.clip.getWidth()/cols,h=v.clip.getHeight()/rows;
+ const F32 dx=llmin(w*.125f,.5f/llmax(1,v.image->getTextureWidth()));
+ const F32 dy=llmin(h*.125f,.5f/llmax(1,v.image->getTextureHeight()));
+ v.image->setClipRegion(LLRectf(v.clip.mLeft+(cell%cols)*w+dx,v.clip.mTop-(cell/cols)*h-dy,v.clip.mLeft+(cell%cols+1)*w-dx,v.clip.mTop-(cell/cols+1)*h+dy));
  if(now>=v.stats){v.stats=now+.5;if(auto* texture=dynamic_cast<LLViewerFetchedTexture*>(static_cast<LLTexture*>(v.image->getImage())))texture->addTextureStats(F32(cols*rows)*256.f*256.f);}
  return v.image;
 }
@@ -158,7 +164,22 @@ void AurexaStickers::draw(const LLUUID& avatar,LLView* panel){
  if(!panel||avatar.isNull()||!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;const bool own=avatar==gAgent.getID()&&current();if(own)profileView=panel->getHandle();auto entries=own?draft:AurexaShop::profileStickers(avatar);if(!layoutValid(entries))return;const auto box=panel->getLocalRect();LLLocalClipRect clip(box);
  if(own&&ghost.isMap())entries.append(ghost);
  for(S32 i=0;i<entries.size()&&i<(own?13:12);++i){const auto& row=entries[i];const auto art=image(row["item"].asString(),true,row["variant"].asInteger());if(!art)continue;const S32 size=llclamp(row["size"].asInteger(),16,128);const F32 x=F32(llclamp(row["x"].asReal(),0.,1.))*box.getWidth(),y=F32(llclamp(row["y"].asReal(),0.,1.))*box.getHeight();
-  gGL.pushMatrix();gGL.translatef(x,y,0);gGL.rotatef(F32(llclamp(row["rotation"].asReal(),-180.,180.)),0,0,1);gGL.pushMatrix();gGL.scalef(row["flip_x"].asBoolean()?-1.f:1.f,row["flip_y"].asBoolean()?-1.f:1.f,1);art->draw(LLRect(-size/2,size/2,size/2,-size/2),LLColor4::white%(i>=draft.size()&&own?.55f:1.f));gGL.popMatrix();
+  const auto scale=LLUI::getScaleFactor();
+  const auto origin=gGL.getUITranslation();
+  const auto snap=[](F32 position,F32 offset,F32 f){return std::round((position+offset)*f)/f-offset;};
+  gGL.pushMatrix();gGL.translatef(snap(x,origin.mV[VX],scale.mV[VX]),snap(y,origin.mV[VY],scale.mV[VY]),0);
+  gGL.rotatef(F32(llclamp(row["rotation"].asReal(),-180.,180.)),0,0,1);gGL.pushMatrix();gGL.scalef(row["flip_x"].asBoolean()?-1.f:1.f,row["flip_y"].asBoolean()?-1.f:1.f,1);
+  const LLRect target(-size/2,size/2,size/2,-size/2);
+  static LLCachedControl<bool> sharp(gSavedSettings,"AeloSafeThemeFrames",true);
+  if(!sharp||AurexaProfileDraw::densityFits(target,art->getWidth(),art->getHeight()))
+   art->draw(target,LLColor4::white%(i>=draft.size()&&own?.55f:1.f));
+  else if(art->getWidth()>0&&art->getHeight()>0){
+   const auto& theme=AurexaThemePalette::current();
+   AurexaProfileDraw::rounded(target,8.f,AurexaProfileDraw::mix(theme.surface,theme.frame,.3f),theme.surface);
+   gl_line_2d(-size/4,0,size/4,0,theme.accent);
+   gl_line_2d(0,-size/4,0,size/4,theme.accent);
+  }
+  gGL.popMatrix();
   if(own&&chosenRow(row)){const auto color=AurexaThemePalette::current().accent;gl_rect_2d(-size/2-2,size/2+2,size/2+2,-size/2-2,color,false);gl_rect_2d(size/2-4,size/2+4,size/2+4,size/2-4,color);gl_line_2d(0,size/2,0,size/2+16,color);gGL.color4fv(color.mV);gl_circle_2d(0,F32(size/2+16),4,12,true);}
   gGL.popMatrix();
  }

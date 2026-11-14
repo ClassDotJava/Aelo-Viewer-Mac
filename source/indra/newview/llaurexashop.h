@@ -32,6 +32,8 @@ void acceptThemeAccount(const LLSD& account);
 LLUIImagePtr chatImage();
 LLColor4 chatInk();
 void drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha=1.f);
+void drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha,bool topCap,bool bottomCap);
+bool chatUsesHostedFrame();
 bool chatStyled();
 LLColor4 chatSurface(bool mine=false);
 LLColor4 chatText(bool mine,F32 age);

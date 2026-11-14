@@ -389,10 +389,11 @@ void LLToolTip::draw()
     else
     {
         static LLUICachedControl<bool> reduced("AurexaReducedMotion", false);
-        if (!reduced)
+        static LLUICachedControl<bool> motion("AeloPortraitSpring",true);
+        if (motion)
         {
-            const F32 remaining = 1.f - llclamp(getVisibleTime() / .14f, 0.f, 1.f);
-            alpha = 1.f - remaining * remaining;
+            const F32 duration = reduced ? AeloAppearance::popoverReducedSeconds : AeloAppearance::popoverOpenSeconds;
+            alpha = AeloAppearance::popoverEase(getVisibleTime()/duration);
         }
     }
 

@@ -14,6 +14,11 @@
         </layout_panel>
       </layout_stack>
       <panel bottom="-1" follows="all" layout="topleft" name="conversations_list_panel" left="5" right="-1" top="104" />
+      <scroll_list name="aelo_conversation_results" left="9" right="-9" top="104" bottom="-10" follows="all"
+                   layout="topleft" visible="false" draw_heading="false" multi_select="false"
+                   no_items_text="No conversations match your search">
+        <column name="conversation" dynamic_width="true" />
+      </scroll_list>
       <panel name="aurexa_directory" class="panel_people" filename="panel_people.xml" left="5" right="-5" top="104" bottom="-1" follows="all" visible="false" layout="topleft" />
       <panel name="aurexa_social_nav" left="5" top="34" right="-5" height="64" layout="topleft" follows="left|right|top" background_visible="false">
         <button name="aurexa_chats" label="Chats" left="0" top="0" width="98" height="28" is_toggle="true" layout="topleft" />
@@ -21,9 +26,11 @@
         <button name="aurexa_groups" label="Groups" left="208" top="0" width="98" height="28" is_toggle="true" layout="topleft" />
         <button name="aurexa_find" label="Find people" left="0" top="34" width="150" height="28" tool_tip="Search all residents by name or UUID and start a message" layout="topleft" />
         <button name="aurexa_offer_tp" label="Offer teleport" left="156" top="34" width="150" height="28" tool_tip="Search for any resident and offer a teleport; friendship is not required" layout="topleft" />
+        <line_editor name="aelo_conversation_search" label="Find a conversation…" left="0" right="-9" top="34"
+                     height="28" layout="topleft" follows="left|right|top" max_length_bytes="160" visible="false" />
       </panel>
     </layout_panel>
-    <layout_panel auto_resize="true" user_resize="true" name="messages_layout_panel" expanded_min_dim="212">
+    <layout_panel auto_resize="true" user_resize="true" name="messages_layout_panel" expanded_min_dim="350">
       <panel_container bottom="-1" follows="all" layout="topleft" left="0" name="im_box_tab_container" right="-1" top="0">
         <panel bottom="-1" follows="all" layout="topleft" name="stub_panel" top_pad="0" left="0" right="-1">
           <button follows="right|top" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_toolbar_collapse" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" top="1" right="-10" name="stub_collapse_btn" tool_tip="Collapse this pane" width="31" label_shadow="false" draw_focus_border="true" />

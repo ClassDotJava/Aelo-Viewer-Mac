@@ -27,7 +27,7 @@ public:
         {
             auto* panel = tabs->getPanelByIndex(index);
             if (panel && panel->getName() != "aurexa_inventory")
-                AeloFormLayout::makeScrollable(*panel, "preference_panel");
+                AeloFormLayout::makeScrollable(*panel, "preference_panel", 12);
         }
         reset->setCommitCallback([tabs](LLUICtrl*, const LLSD&)
         {

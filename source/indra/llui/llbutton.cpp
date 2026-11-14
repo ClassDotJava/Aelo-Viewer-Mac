@@ -1066,7 +1066,10 @@ void LLButton::draw()
         !character_buttons && AurexaGlass::orbitChrome() && !AurexaGlass::loginView(this);
     const bool title_glyph = appearance_role == AeloAppearance::Role::Icon &&
         mAeloGlyph > S32(AeloAppearance::Glyph::None) && mAeloGlyph <= S32(AeloAppearance::Glyph::Help);
-    const bool custom_chrome = title_glyph || modern || check || radio || theme_chrome || premium_chrome || orbit_chrome;
+    const bool pack_dock_key = shared_pack && appearance_role == AeloAppearance::Role::Toolbar &&
+        AurexaGlass::drawPackDockKey;
+    const bool custom_chrome = title_glyph || modern || check || radio || theme_chrome || premium_chrome ||
+        orbit_chrome || pack_dock_key;
     const bool focused = hasFocus() && mDrawFocusBorder;
     LLRect themed_art_rect;
     if (fit_themed_art)
@@ -1107,28 +1110,23 @@ void LLButton::draw()
 
     // Draw button image, if available.
     // Otherwise draw basic rectangular button.
-    if (title_glyph)
+    if (pack_dock_key && AurexaGlass::drawPackDockKey(getLocalRect(), alpha * (enabled ? 1.f : .48f),
+        emphasis, selected || focused, pressed, 0.f))
+    {
+        label_color = AurexaGlass::packInk % (enabled ? 1.f : .65f);
+    }
+    else if (title_glyph)
     {
         using namespace AeloAppearance;
         const auto mark = Glyph(mAeloGlyph);
         const auto box = getLocalRect();
         LLRect face(box);
         face.stretch(-2);
-        const bool traffic = AurexaGlass::macOS() &&
+        const bool packed = AurexaGlass::enabled(this) && AurexaGlass::drawPackSurface;
+        const bool traffic = !packed && AurexaGlass::macOS() &&
             (mark == Glyph::Close || mark == Glyph::Minimize || mark == Glyph::Restore);
         const F32 radius = llmin(face.getWidth(), face.getHeight()) * .5f;
-        if (AurexaGlass::enabled(this) && AurexaGlass::packSurface(
-                pressed || focused ? AurexaGlass::PackSurface::Selected : emphasis > .15f ?
-                AurexaGlass::PackSurface::Hover : AurexaGlass::PackSurface::Button, face, alpha))
-        {
-            glyph(mark, box, LLColor4::white % (alpha * (enabled ? .98f : .48f)));
-        }
-        else if (const auto scene = AurexaGlass::premiumScene(); scene != AeloPremiumScenes::Style::None)
-        {
-            AeloPremiumScenes::button(face, scene, alpha, selected, pressed, focused ? 1.f : emphasis, true);
-            glyph(mark, box, AeloPremiumScenes::materials(scene).ink % (alpha * (enabled ? .98f : .48f)));
-        }
-        else if (traffic)
+        if (traffic)
         {
             const LLColor4 paint = mark == Glyph::Close ? rgb(0xFA695F) :
                 mark == Glyph::Minimize ? rgb(0xEDB844) : rgb(0x5CC766);
@@ -1136,7 +1134,7 @@ void LLButton::draw()
                 paint % alpha, Shape::Rounded);
             glyph(mark, face, rgb(0x24212B) % (alpha * (.20f + .80f * emphasis)));
         }
-        else if (AurexaGlass::windows11())
+        else if (!packed && AurexaGlass::windows11())
         {
             const bool close = mark == Glyph::Close;
             if (emphasis > .01f || focused || pressed)
@@ -1146,28 +1144,86 @@ void LLButton::draw()
         }
         else
         {
-            if (emphasis > .01f || focused || pressed)
-                shape(face, radius, tokens.edge % (alpha * (pressed || focused ? .55f : .40f * emphasis)));
-            glyph(mark, box, tokens.ink % (alpha * (enabled ? .92f : .45f)));
+            const auto id = packed ? AurexaGlass::packTheme : AurexaGlass::presentation();
+            const auto* collection = findTheme(collectionThemes, id);
+            const auto& theme = collection ? *collection : standardTheme(id);
+            const auto scene = packed ? AeloPremiumScenes::Style::None : AurexaGlass::premiumScene();
+            auto ink = packed ? AurexaGlass::packInk : scene != AeloPremiumScenes::Style::None
+                ? AeloPremiumScenes::materials(scene).ink : tokens.ink;
+            const auto accent = packed ? AurexaGlass::packAccent : tokens.accent;
+            const auto edge = packed ? AurexaGlass::packEdge : tokens.edge;
+            const auto base = packed ? AurexaGlass::packRaisedColor : tokens.surface;
+            const F32 active = pressed || focused ? 1.f : emphasis;
+            const F32 opacity = alpha * (enabled ? 1.f : .55f);
+            const auto mix = AurexaProfileDraw::mix;
+            auto form = packed ? AurexaGlass::packControlShape : theme.shape;
+            auto motif = theme.motif;
+            F32 corner = radius * (packed ? AurexaGlass::packControlRoundness : .67f);
+            if (id == "dashboard") { form = Shape::Rounded; corner = 2.f; }
+            else if (id == "white_matte") { form = Shape::Bevel; corner = 3.f; }
+            else if (id == "modern") { form = Shape::Squircle; corner = radius * .78f; }
+            else if (id == "night_drive") { motif = Motif::Horizon; corner = radius; }
+            else if (id == "porcelain") { motif = Motif::Prism; corner = radius * .50f; }
+            else if (id == "glass") { motif = Motif::Ice; corner = radius; }
+            else if (id == "glasshouse") { motif = Motif::Sprout; corner = radius; }
+            else if (id == "deep_current") { motif = Motif::Tide; corner = radius; }
+            else if (id == "seaside_reverie") { motif = Motif::Tide; corner = radius * .58f; }
+            else if (id == "velvet_senpai") { motif = Motif::Ribbon; corner = radius * .76f; }
+            else if (id == "arcade_cabinet") { form = Shape::Bevel; motif = Motif::Circuit; corner = radius * .43f; }
+            else if (id == "paper_district") { form = Shape::Bevel; motif = Motif::Paper; corner = 3.f; }
+            else if (id == "sample_room") { form = Shape::Compact; motif = Motif::Film; corner = 2.f; }
+            else if (id == "night_service") { form = Shape::Capsule; motif = Motif::Signal; corner = radius; }
+            else if (id == "kitty_hotline") { form = Shape::Squircle; motif = Motif::Paw; corner = radius * .82f; }
+            const bool matte = id == "dashboard" || id == "white_matte";
+            const auto fill = mix(base, accent, (matte ? .025f : .12f) + .16f * active);
+            if (contrast(ink, fill) < 4.5f)
+                ink = contrast(LLColor4::white, fill) >= contrast(LLColor4::black, fill) ?
+                    LLColor4::white : LLColor4::black;
+            if (face.getWidth() > 4 && face.getHeight() > 4)
+            {
+                const auto border = mix(edge, accent, .30f + .55f * active);
+                plate(face, corner, border % opacity, mix(border, base, .25f) % opacity, form);
+                LLRect inner(face);
+                inner.stretch(-1);
+                const auto gloss = mix(fill, ink, matte ? .0f : .055f + .05f * active);
+                plate(inner, llmax(0.f,corner-1.f), gloss % opacity, fill % opacity, form);
+                if (!matte && face.getWidth() >= 11 && face.getHeight() >= 11)
+                {
+                    const LLRect detail(face.mLeft+1, face.mTop-1, face.mLeft+5, face.mTop-5);
+                    emblem(detail, motif, mix(accent, ink, .28f) % (opacity * (.62f + .38f * active)));
+                }
+            }
+            LLRect markBox(box);
+            markBox.stretch(-2);
+            glyph(mark, markBox, ink % opacity);
         }
     }
     else if (modern)
     {
+        bool pack_drawn = false;
         if (appearance_role != AeloAppearance::Role::HitOnly && appearance_role != AeloAppearance::Role::Compass)
-            AeloAppearance::button(getLocalRect(), appearance_role, alpha, selected, pressed, focused, emphasis, enabled);
+        {
+            pack_drawn = !check && !radio && AurexaGlass::packSurface(
+                selected || pressed || focused ? AurexaGlass::PackSurface::Selected :
+                emphasis > .15f ? AurexaGlass::PackSurface::Hover : AurexaGlass::PackSurface::Button,
+                getLocalRect(), alpha * (enabled ? 1.f : .55f));
+            if (!pack_drawn)
+                AeloAppearance::button(getLocalRect(), appearance_role, alpha, selected, pressed, focused, emphasis, enabled);
+        }
+        const auto ink = pack_drawn ? AurexaGlass::packInk % (enabled ? 1.f : .65f) :
+            AeloAppearance::buttonInk(appearance_role, selected, enabled);
         if (!ll::ui::SearchableControl::getHighlighted())
-            label_color = AeloAppearance::buttonInk(appearance_role, selected, enabled);
+            label_color = ink;
         if (mAeloGlyph)
         {
             const bool title = AeloAppearance::Glyph(mAeloGlyph) <= AeloAppearance::Glyph::Help;
-            const auto color = AeloAppearance::buttonInk(appearance_role, selected, enabled);
             if (title && emphasis < .1f && !pressed && !hasFocus())
             {
                 LLRect dash = getLocalRect();
                 dash.stretch(-llmax(1, llmin(dash.getWidth(), dash.getHeight()) / 3));
                 AeloAppearance::shape(dash, 2.f, AeloAppearance::tokens.muted % (.52f * alpha));
             }
-            else AeloAppearance::glyph(AeloAppearance::Glyph(mAeloGlyph), getLocalRect(), color % alpha);
+            else AeloAppearance::glyph(AeloAppearance::Glyph(mAeloGlyph), getLocalRect(), ink % alpha);
         }
     }
     else if (check || radio)
@@ -1278,7 +1334,7 @@ void LLButton::draw()
             (alpha * emphasis * llclamp(F32(strength) * 3.f, 0.f, 1.f)));
     }
 
-    if (!modern_ui && !AurexaGlass::artStyle().empty() && enabled && imagep &&
+    if (!modern_ui && getCurrentLabel().empty() && !AurexaGlass::artStyle().empty() && enabled && imagep &&
         AurexaGlass::buttonSurface(imagep->getName()) && getRect().getWidth()>24)
     {
         static LLCachedControl<bool> motion(*LLUI::getInstance()->mSettingGroups["config"], "AurexaPremiumMotion", true);
@@ -1286,7 +1342,9 @@ void LLButton::draw()
         AurexaPremium::buttonAccent(AurexaGlass::artStyle(),getLocalRect(),phase,!reduced_motion && motion,alpha);
     }
 
-    if (!modern_ui && !AurexaGlass::artStyle().empty() && native_image && AurexaGlass::buttonSurface(native_image->getName()) && AurexaGlass::enabled(this))
+    if (shared_pack && !ll::ui::SearchableControl::getHighlighted())
+        label_color = AurexaGlass::ink(label_color, this);
+    else if (!modern_ui && !AurexaGlass::artStyle().empty() && native_image && AurexaGlass::buttonSurface(native_image->getName()) && AurexaGlass::enabled(this))
         label_color = AurexaAtelier::controlInk(AurexaGlass::artStyle()) % (enabled?1.f:.5f);
 
     // let overlay image and text play well together
@@ -1302,6 +1360,15 @@ void LLButton::draw()
         S32 overlay_height;
 
         getOverlayImageSize(overlay_width, overlay_height);
+        if (!getCurrentLabel().empty())
+        {
+            const S32 slot = llmin(18, llmax(0, text_width / 3));
+            if (overlay_width > slot)
+            {
+                overlay_height = ll_round(F32(overlay_height) * F32(slot) / F32(overlay_width));
+                overlay_width = slot;
+            }
+        }
 
         S32 center_x = getLocalRect().getCenterX();
         S32 center_y = getLocalRect().getCenterY();
@@ -1334,11 +1401,16 @@ void LLButton::draw()
             else if (AurexaGlass::desktopStyle() || AurexaGlass::dashboard() || AurexaGlass::modern()) overlay_color=aurexa_ink.get();
             else if (AurexaGlass::lofi()) overlay_color=LLColor4(.27f,.17f,.12f,1.f);
         }
+        if (shared_pack) overlay_color = AurexaGlass::ink(overlay_color, this);
         overlay_color.mV[VALPHA] *= alpha;
 
+        const bool labeled = !getCurrentLabel().empty();
         if (mImageOverlayRightDelta > 0)
         {
-            mImageOverlay->draw(getRect().getWidth() - overlay_width - mImageOverlayRightDelta,
+            const S32 overlay_x = getRect().getWidth() - overlay_width - mImageOverlayRightDelta;
+            if (labeled)
+                text_right = llmin(text_right, overlay_x - mImgOverlayLabelSpace);
+            mImageOverlay->draw(overlay_x,
                             center_y - (overlay_height / 2),
                             overlay_width,
                             overlay_height,
@@ -1360,8 +1432,10 @@ void LLButton::draw()
                 overlay_color);
             break;
         case LLFontGL::HCENTER:
+            if (labeled)
+                text_left += overlay_width + mImgOverlayLabelSpace;
             mImageOverlay->draw(
-                center_x - (overlay_width / 2),
+                labeled ? mLeftHPad : center_x - (overlay_width / 2),
                 center_y - (overlay_height / 2),
                 overlay_width,
                 overlay_height,
@@ -1384,8 +1458,9 @@ void LLButton::draw()
         }
     }
 
+    text_width = llmax(0, text_right - text_left);
     // Draw label
-    if( !getCurrentLabel().empty() )    // Unselected label assignments
+    if (text_width > 0 && !getCurrentLabel().empty())
     {
         LLWString label = getCurrentLabel();
         LLWStringUtil::trim(label);

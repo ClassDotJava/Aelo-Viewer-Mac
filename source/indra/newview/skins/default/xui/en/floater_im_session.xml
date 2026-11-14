@@ -20,6 +20,8 @@
   <view follows="all" layout="topleft" name="contents_view" top="0" left="0" right="-1" bottom="-1">
     <layout_stack animate="false" bottom="-1" default_tab_group="2" follows="all" left="3" layout="topleft" name="main_stack" right="-3" orientation="vertical" tab_group="1" top="0">
       <layout_panel auto_resize="false" name="toolbar_panel" height="90">
+        <text name="aelo_session_title" left="146" right="-107" top="4" height="21" layout="topleft"
+              follows="left|right|top" font="SansSerifSmallBold" use_ellipses="true" visible="false" mouse_opaque="false" />
         <menu_button menu_filename="menu_im_session_showmodes.xml" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_toolbar_sort" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" left="5" name="view_options_btn" tool_tip="View/sort options" top="1" width="31" label_shadow="false" draw_focus_border="true" />
         <menu_button menu_filename="menu_im_conversation.xml" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="OptionsMenu_Off" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" top="1" left_pad="2" name="gear_btn" visible="false" tool_tip="Actions on selected person" width="31" label_shadow="false" draw_focus_border="true" />
         <button enabled="false" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_toolbar_add_person" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" top="1" left_pad="2" name="add_btn" tool_tip="Add someone to this conversation" width="31" label_shadow="false" draw_focus_border="true" />
@@ -31,6 +33,8 @@
         <button name="aurexa_find" label="Find" left="181" top="32" width="44" height="25" layout="topleft" tool_tip="Find next match, including copied message text" />
         <button name="aurexa_latest" label="Latest ↓" left="229" top="32" width="64" height="25" layout="topleft" tool_tip="Jump to new messages" />
         <button name="aurexa_hub" label="Hub" left="297" top="32" width="43" height="25" layout="topleft" tool_tip="Open chat hub and appearance controls" />
+        <button name="aelo_session_profile" label="Profile" left="219" top="62" width="84" height="24" layout="topleft"
+                tool_tip="Open the resident's profile or the group's information" visible="false" />
         <line_editor name="aurexa_search" label="Find in this chat…" left="49" top="32" width="128" height="25" layout="topleft" />
         <button name="aurexa_group_tp" label="Offer teleport to chat…" tool_tip="Send a normal teleport offer to up to 20 conversation participants" left="5" top="62" width="210" height="24" layout="topleft" />
         <button name="aurexa_new_group" label="New group chat" left="5" top="62" width="160" height="24" visible="false" layout="topleft" />
@@ -58,9 +62,11 @@
             <avatar_icon follows="left|bottom" name="avatar_icon" height="20" default_icon_name="Generic_Person" layout="topleft" left="3" bottom="-4" visible="false" width="20" />
             <group_icon follows="left|bottom" name="group_chat_icon" height="20" default_icon_name="Generic_Group" layout="topleft" left="3" bottom="-4" visible="false" width="20" />
             <icon follows="left|bottom" height="20" image_name="Nearby_chat_icon" layout="topleft" left="3" bottom="-4" name="nearby_chat_icon" visible="false" width="20" />
-            <chat_editor layout="topleft" expand_lines_count="5" follows="left|right|bottom" font="SansSerifSmall" height="20" is_expandable="true" text_tentative_color="TextFgTentativeColor" bg_writeable_color="ScriptBackground" name="chat_editor" max_length="1023" spellcheck="true" tab_group="3" bottom="-3" left_pad="5" right="-70" wrap="true" />
+            <chat_editor layout="topleft" expand_lines_count="5" follows="left|right|bottom" font="SansSerifSmall" height="24" is_expandable="true" text_tentative_color="TextFgTentativeColor" bg_writeable_color="ScriptBackground" name="chat_editor" max_length="1023" spellcheck="true" tab_group="3" bottom="-3" left_pad="5" right="-70" wrap="true" />
             <button name="aelo_gif_picker" label="GIF" tool_tip="Find and send a GIF" follows="right|bottom" layout="topleft" bottom="-2" right="-28" height="25" width="38" />
             <button name="emoji_recent_panel_toggle_btn" tool_tip="Shows/hides recent emojis" follows="right|bottom" font="EmojiLarge" image_hover_unselected="Toolbar_Middle_Over" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" image_overlay="Emoji_Picker_Icon" bottom="-2" right="-1" height="25" width="25" label_shadow="false" draw_focus_border="true" />
+            <button name="aelo_send" label="Send" bottom="-2" right="-1" height="25" width="50" follows="right|bottom"
+                    layout="topleft" tool_tip="Send the message" visible="false" />
           </layout_panel>
           <layout_panel auto_resize="false" name="input_button_layout_panel" width="32">
             <button left="1" top="4" height="25" follows="left|right|top" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_expand_one_line" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" name="minz_btn" tool_tip="Shows/hides message panel" width="28" label_shadow="false" draw_focus_border="true" />

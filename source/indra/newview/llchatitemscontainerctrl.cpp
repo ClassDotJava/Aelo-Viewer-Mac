@@ -355,15 +355,15 @@ void LLFloaterIMNearbyChatToastPanel::init(LLSD& notification)
 
 void    LLFloaterIMNearbyChatToastPanel::snapToMessageHeight    ()
 {
-    S32 new_height = llmax (mMsgText->getTextPixelHeight() + 2*mMsgText->getVPad() + 2*msg_height_pad, 25);
+    const S32 new_height = llmax(mMsgText->getTextPixelHeight() + 2*mMsgText->getVPad() + 2*msg_height_pad + 4, 25);
 
     LLRect panel_rect = getRect();
 
     panel_rect.setLeftTopAndSize( panel_rect.mLeft, panel_rect.mTop, panel_rect.getWidth(), new_height);
 
-    reshape( getRect().getWidth(), getRect().getHeight(), 1);
-
-    setRect(panel_rect);
+    // Resize the text child to the measured height as well as its outer
+    // panel. Changing the rectangle alone leaves the old text clip in place.
+    setShape(panel_rect);
 
 }
 

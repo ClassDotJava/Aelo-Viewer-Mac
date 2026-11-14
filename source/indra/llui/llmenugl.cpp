@@ -3250,6 +3250,13 @@ bool LLMenuGL::handleScrollWheel( S32 x, S32 y, S32 clicks )
 
 void LLMenuGL::draw( void )
 {
+    static LLUICachedControl<bool> motion("AeloPortraitSpring",true);
+    static LLUICachedControl<bool> reduced("AurexaReducedMotion",false);
+    const bool popup = motion && !mTornOff && !mHorizontalLayout && mBgVisible;
+    const F32 duration = reduced ? AeloAppearance::popoverReducedSeconds : AeloAppearance::popoverOpenSeconds;
+    const F32 phase = popup && mFadeTimer.getStarted()
+        ? AeloAppearance::popoverEase(mFadeTimer.getElapsedTimeF32()/duration) : 1.f;
+    LLViewDrawContext fade(popup ? .45f+.55f*phase : 1.f);
     if (mNeedsArrange)
     {
         arrange();
@@ -3267,7 +3274,7 @@ void LLMenuGL::draw( void )
         if (AeloAppearance::enabled())
             AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, getCurrentTransparency());
         else if (AurexaGlass::enabled(this)) AurexaGlass::draw(getLocalRect(), getCurrentTransparency());
-        else gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0, mBackgroundColor.get() );
+        else gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0, mBackgroundColor.get() % fade.mAlpha );
     }
     LLView::draw();
 }
@@ -3286,7 +3293,7 @@ void LLMenuGL::setVisible(bool visible)
     {
         if (!visible)
         {
-            mFadeTimer.start();
+            mFadeTimer.stop();
             clearHoverItem();
             // reset last known mouse coordinates so
             // we don't spoof a mouse move next time we're opened
@@ -3296,7 +3303,7 @@ void LLMenuGL::setVisible(bool visible)
         else
         {
             mHasSelection = true;
-            mFadeTimer.stop();
+            mFadeTimer.start();
         }
 
         LLView::setVisible(visible);

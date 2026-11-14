@@ -100,12 +100,81 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloChatFrameStyle</key>
+    <map>
+      <key>Comment</key><string>Chat frame style: grouped, framed, compact, or legacy.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>String</string>
+      <key>Value</key><string>grouped</string>
+    </map>
+    <key>AeloSafeThemeFrames</key>
+    <map>
+      <key>Comment</key><string>Keep theme frame corners at their authored resolution.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloConversationLayout</key>
+    <map>
+      <key>Comment</key><string>Use the Conversations search, expanded chat rows and composer controls. Reopen Conversations after changing this setting.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloPictureNotices</key>
+    <map>
+      <key>Comment</key><string>Use pictures and category icons for Orbit notification previews.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloNoticeAttention</key>
+    <map>
+      <key>Comment</key><string>Notification ring attention: 0 Quiet, 1 Normal, 2 Lively.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>U32</string><key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloNoticePulseSeconds</key>
+    <map>
+      <key>Comment</key><string>Seconds before an unread notification ring stops pulsing.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>U32</string><key>Value</key><integer>10</integer>
+    </map>
+    <key>AeloPictureNoticeLimit</key>
+    <map>
+      <key>Comment</key><string>Number of unread picture notifications that can expand on arrival.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>S32</string><key>Value</key><integer>3</integer>
+    </map>
+    <key>AeloContextualNotices</key>
+    <map>
+      <key>Comment</key><string>Show contextual notification badges on the Orbit HUD.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
     <key>AeloChatMediaEnabled</key>
     <map>
       <key>Comment</key><string>Show media cards for supported chat links. Approved media can contact its provider.</string>
       <key>Persist</key><integer>1</integer>
       <key>Type</key><string>Boolean</string>
       <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChatGifAutoLoadConsent</key>
+    <map>
+      <key>Comment</key><string>Allow GIF preview requests to Aelo for hosted reactions and approved preview sources.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloGifAutoLoadAudience</key>
+    <map>
+      <key>Comment</key><string>Who can trigger GIF previews once consent is enabled.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>friends_groups</string>
+    </map>
+    <key>AeloKlipyGifAutoLoadConsent</key>
+    <map>
+      <key>Comment</key><string>Allow visible chat GIFs to load directly from KLIPY, subject to the sender and animation controls.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
     </map>
     <key>AeloChatMediaAutoplay</key>
     <map>
@@ -848,6 +917,41 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloBuildToolRailLayout</key>
+    <map>
+      <key>Comment</key><string>Edit Studio tool placement: left, top, or icons only.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloStableShadowFilter</key>
+    <map>
+      <key>Comment</key><string>Use revised shadow sampling and contact ambient occlusion.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloMaterialGlints</key>
+    <map>
+      <key>Comment</key><string>Strength of material highlights responding to the sun, moon, and camera.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>F32</string>
+      <key>Value</key><real>0</real>
+    </map>
+    <key>AeloLightingPreview</key>
+    <map>
+      <key>Comment</key><string>Temporary scene, shadow, or ambient occlusion view.</string>
+      <key>Persist</key><integer>0</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloThemeFavorites</key>
+    <map>
+      <key>Comment</key><string>Favorite themes in Aelo Studio.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
     </map>
     <key>AurexaGraphicsEnabled</key>
     <map>
@@ -18164,6 +18268,20 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloPortraitSpring</key>
+    <map>
+      <key>Comment</key><string>Animate Orbit drawers and their related panels.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChatDraftEffects</key>
+    <map>
+      <key>Comment</key><string>Preview your equipped text effect while drafting a chat message. Turn off for the plain composer.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
     <key>AurexaPremiumMotion</key>
     <map>
       <key>Comment</key>
@@ -18439,6 +18557,20 @@
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>Boolean</string>
         <key>Value</key><boolean>1</boolean>
+    </map>
+    <key>AeloPoseStandPreset</key>
+    <map>
+        <key>Comment</key><string>Last selected Pose Stand preset.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string>t_pose</string>
+    </map>
+    <key>AeloPoseStandLockMovement</key>
+    <map>
+        <key>Comment</key><string>Suppress avatar movement while a Pose Stand preset is active.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><boolean>0</boolean>
     </map>
     <key>RPPoserSnapAngle</key>
     <map>

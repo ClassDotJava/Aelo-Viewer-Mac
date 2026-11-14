@@ -29,6 +29,9 @@
     <menu_item_call label="Pose Studio…" name="AurexaPose">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_pose" />
     </menu_item_call>
+    <menu_item_call label="Pose Stand…" name="AeloPoseStand">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_pose_stand" />
+    </menu_item_call>
     <menu_item_call label="Cinematic Graphics…" name="AurexaGraphics">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_graphics" />
     </menu_item_call>

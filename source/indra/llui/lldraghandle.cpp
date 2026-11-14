@@ -186,8 +186,10 @@ void LLDragHandleTop::draw()
     // Colorize the text to match the frontmost state
     if (mTitleBox)
     {
-        mTitleBox->setEnabled(getForeground());
-        if (AurexaGlass::enabled(this))
+        const bool themed = AurexaGlass::drawPackSurface && AurexaGlass::enabled(this);
+        mTitleBox->setEnabled(getForeground() || themed);
+        if (themed) mTitleBox->setColor(getForeground() ? AurexaGlass::packInk : AurexaGlass::packMuted);
+        else if (AurexaGlass::enabled(this))
             mTitleBox->setColor(getForeground() ? AeloAppearance::tokens.ink : AeloAppearance::tokens.muted);
     }
 

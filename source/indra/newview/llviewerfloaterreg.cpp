@@ -121,6 +121,7 @@
 #include "llaurexatools.h"
 #include "llaurexaconversation.h"
 #include "llfloateraurexapose.h"
+#include "llaeloposestand.h"
 #include "llaurexalivepreview.h"
 #include "llaurexapacker.h"
 #include "llfloaterinventorythumbnailshelper.h"
@@ -399,6 +400,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_live_preview", "floater_aurexa_live_preview.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLivePreview>);
     LLFloaterReg::add("aurexa_alpha", "floater_aurexa_alpha.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaAlpha>);
     LLFloaterReg::add("aurexa_pose", "floater_aurexa_pose.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPose>);
+    LLFloaterReg::add("aelo_pose_stand", "floater_aelo_pose_stand.xml", &LLFloaterReg::build<LLFloaterAeloPoseStand>);
     LLFloaterReg::add("aurexa_sparkles", "floater_aurexa_sparkles.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSparkles>);
     LLFloaterReg::add("aurexa_graphics", "floater_aurexa_graphics.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaGraphics>);
     LLFloaterReg::add("aurexa_packer", "floater_aurexa_packer.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPacker>);

@@ -66,18 +66,52 @@ void color(const LLSD& value,LLColor4& out){
  for(int i=0;i<4;++i)if(!std::isfinite(value[i].asReal())||value[i].asReal()<0||value[i].asReal()>1)return;
  for(int i=0;i<4;++i)out.mV[i]=F32(value[i].asReal());
 }
+constexpr std::array<std::string_view, 5> buttonFamilies{"arcane", "holo", "soft_orb", "carbon", "paper_ink"};
+constexpr std::array<std::string_view, 10> buttonShapes{
+        "round", "capsule", "bevel", "blade", "shield", "ticket", "step", "stamp", "square", "oval"};
+
+void validateThemeTokens(const LLSD& themes)
+{
+    for (const auto& design : AeloAppearance::collectionThemes)
+    {
+        const auto id = std::string(design.id);
+        const auto theme = themes[id];
+        const auto need = [&id](bool valid, const char* token) {
+            if (!valid) LL_WARNS("AeloTheme") << id << ": missing or invalid " << token << LL_ENDL;
+        };
+        need(theme["id"].asString() == id && theme["premium"].asBoolean(), "premium theme identity");
+        const auto palette = theme["palette"];
+        for (const char* token : {"surface", "frame", "text", "accent"})
+        {
+            const auto value = palette[token];
+            bool valid = value.isArray() && value.size() == 4;
+            for (S32 i = 0; valid && i < 4; ++i)
+                valid = (value[i].isReal() || value[i].isInteger()) && std::isfinite(value[i].asReal()) &&
+                    value[i].asReal() >= 0. && value[i].asReal() <= 1.;
+            need(valid, token);
+        }
+        const auto buttons = theme["button_style"];
+        need(std::find(buttonFamilies.begin(), buttonFamilies.end(), buttons["family"].asString()) != buttonFamilies.end(),
+            "button_style.family");
+        need(std::find(buttonShapes.begin(), buttonShapes.end(), buttons["shape"].asString()) != buttonShapes.end(),
+            "button_style.shape");
+        need(buttons["detail"].isInteger() && buttons["detail"].asInteger() >= 0 &&
+            buttons["detail"].asInteger() <= 8, "button_style.detail");
+        need(!theme["login"]["poster"].asString().empty(), "login.poster");
+        need(!theme["hud"]["frame_style"].asString().empty(), "hud.frame_style");
+    }
+}
+
 U32 resolvedButtonStyle(const LLSD& theme)
 {
-    constexpr std::array<std::string_view, 5> families{"arcane", "holo", "soft_orb", "carbon", "paper_ink"};
-    constexpr std::array<std::string_view, 10> shapes{
-        "round", "capsule", "bevel", "blade", "shield", "ticket", "step", "stamp", "square", "oval"};
     const auto& style = theme["button_style"];
     const auto familyName = style["family"].asString(), shapeName = style["shape"].asString();
-    const auto family = std::find(families.begin(), families.end(), familyName);
-    const auto shape = std::find(shapes.begin(), shapes.end(), shapeName);
-    const U32 familyCode = family == families.end() ? U32(AurexaGlass::ButtonFamily::Carbon) :
-        U32(family - families.begin() + 1);
-    const U32 shapeCode = shape == shapes.end() ? U32(AurexaProfileDraw::Shape::Bevel) : U32(shape - shapes.begin());
+    const auto family = std::find(buttonFamilies.begin(), buttonFamilies.end(), familyName);
+    const auto shape = std::find(buttonShapes.begin(), buttonShapes.end(), shapeName);
+    const U32 familyCode = family == buttonFamilies.end() ? U32(AurexaGlass::ButtonFamily::Carbon) :
+        U32(family - buttonFamilies.begin() + 1);
+    const U32 shapeCode = shape == buttonShapes.end() ? U32(AurexaProfileDraw::Shape::Bevel) :
+        U32(shape - buttonShapes.begin());
     const U32 detail = U32(llclamp(style["detail"].asInteger(), 0, 8));
     const U32 motion = theme["premium"].asBoolean() ? 1u << 12 : 0u;
     return familyCode | (shapeCode << 4) | (detail << 8) | motion;
@@ -86,10 +120,17 @@ void ensure(){
  if(loaded||pending)return;
  auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");if(!main||!worker)return;
  const auto path=gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"aurexa_theme_manifests.json");pending=true;
- if(!main->postTo(worker,[path](){return AurexaRP::readJSON(path,512*1024);},[](const LLSD& data){pending=false;loaded=true;if(data["schema_version"].asInteger()==1&&data["themes"].isMap())manifests=data["themes"];AurexaThemePalette::refresh();}))pending=false;
+ if(!main->postTo(worker,[path](){return AurexaRP::readJSON(path,512*1024);},[](const LLSD& data){
+    pending=false;
+    loaded=true;
+    if(data["schema_version"].asInteger()==1&&data["themes"].isMap())manifests=data["themes"];
+    validateThemeTokens(manifests);
+    AurexaThemePalette::refresh();
+ }))pending=false;
 }
 }
 std::string AurexaThemePalette::key(){
+ if(!AurexaGlass::previewTheme.empty())return AurexaGlass::previewTheme;
  const auto decorative=AurexaGlass::decorativeStyle();if(!decorative.empty())return decorative;
  if(gSavedSettings.getBOOL("AurexaWhiteMatte"))return "white_matte";
  if(!gSavedSettings.getBOOL("AurexaDashboardTheme")&&!gSavedSettings.getBOOL("AurexaGlassTheme"))return "modern";
@@ -98,10 +139,11 @@ std::string AurexaThemePalette::key(){
 }
 void AurexaThemePalette::updateEnvironment()
 {
-    static bool arcade = false;
-    if (arcade != AeloHudPack::arcadeCursor())
+    const auto pack = AeloHudPack::artworkRevision();
+    static unsigned previousPack = 0;
+    if (previousPack != pack)
     {
-        arcade = AeloHudPack::arcadeCursor();
+        previousPack = pack;
         refresh();
     }
     const F64 now = LLFrameTimer::getTotalSeconds();
@@ -152,16 +194,28 @@ void AurexaThemePalette::refresh(){
  shared.muted = palette.muted;
  shared.accent = palette.accent;
  shared.edge = palette.frame;
+ if (const auto* art = AeloHudPack::active(); art && AurexaGlass::drawPackSurface)
+ {
+     shared.glassBackdrop = false;
+     shared.dark = luminance(art->surface) < luminance(art->text);
+     shared.surface = art->surface;
+     shared.ink = art->text;
+     shared.muted = AurexaProfileDraw::mix(art->text, art->surface, .30f);
+     shared.accent = art->accent;
+     shared.edge = art->edge;
+ }
  shared.onAccent = contrast(LLColor4::white, shared.accent) > contrast(LLColor4::black, shared.accent)
      ? LLColor4::white : LLColor4::black;
- const auto& base = shared.premium ? standardTheme("glass") : standardTheme(theme);
+ const auto* premiumDesign = findTheme(collectionThemes, theme);
+ const auto& base = premiumDesign ? *premiumDesign : standardTheme(theme);
  shared.radius = base.radius;
- shared.finish = shared.glassBackdrop ? Finish::Glass : Finish::Solid;
+ shared.finish = shared.glassBackdrop ? Finish::Glass : base.finish;
  shared.themeShape = base.shape;
  shared.motif = base.motif;
  shared.shape = Shape(llclamp(gSavedSettings.getS32("AeloAppearanceShape"), 0, 3));
+ const auto pack = AeloHudPack::activeId();
  AeloCursors::style = AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
-     AeloHudPack::arcadeCursor() ? "arcade_cabinet" : theme);
+     AeloHudPack::remoteCollection(pack) ? pack : std::string_view(theme));
  auto& colors = LLUIColorTable::instance();
  colors.setColor("AurexaOrbitSurface", palette.surface);
  colors.setColor("AurexaOrbitFrame", palette.frame);

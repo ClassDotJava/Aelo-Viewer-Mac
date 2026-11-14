@@ -1,6 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd>
   <map>
+    <key>AeloPictureNoticeSources</key>
+    <map>
+      <key>Comment</key><string>Private picture notification overrides for contacts and groups.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
+    </map>
     <key>AeloDownloadedHudPacks</key>
     <map>
       <key>Comment</key><string>Local list of shop HUD themes successfully downloaded by this account.</string>
@@ -93,6 +100,16 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloFavoriteChatGifs</key>
+    <map>
+      <key>Comment</key><string>GIF links saved from the chat transcript.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array />
+    </map>
+    <key>AeloHiddenMediaSenders</key>
+    <map>
+      <key>Comment</key><string>Senders whose media previews are hidden locally.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map />
     </map>
     <key>AurexaPinnedConversations</key>
     <map>

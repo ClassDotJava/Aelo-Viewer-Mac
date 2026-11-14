@@ -288,6 +288,7 @@ set(viewer_SOURCE_FILES
     llaurexapacker.cpp
     llaurexalivepreview.cpp
     llaurexapose.cpp
+    llaeloposestand.cpp
     llfloateraurexapose.cpp
     llaurexatools.cpp
     llaurexaexperience.cpp
@@ -1055,6 +1056,7 @@ set(viewer_HEADER_FILES
     llaurexalivepreview.h
     llaurexaliveprotocol.h
     llaurexapose.h
+    llaeloposestand.h
     llaurexaalpha.h
     llfloateraurexapose.h
     rpsocial.h

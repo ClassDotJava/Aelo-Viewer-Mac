@@ -97,6 +97,7 @@ class LLChatHistory : public LLUICtrl
         void onClickMoreText();
 
     private:
+        LLHandle<LLView> mPreviousBubble;
         /**
          * Builds a message header.
          * @return pointer to LLView header object.

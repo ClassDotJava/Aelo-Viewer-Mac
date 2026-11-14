@@ -31,6 +31,7 @@
 #include "llagent.h"
 #include "llaurexaao.h"
 #include "llaurexapose.h"
+#include "llaeloposestand.h"
 #include "llaeloflycam.h"
 
 #include "pipeline.h"
@@ -680,7 +681,7 @@ void LLAgent::ageChat()
 //-----------------------------------------------------------------------------
 void LLAgent::moveAt(S32 direction, bool reset)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     LLUIUsage::instance().logCommand("Agent.MoveAt");
 
     mMoveTimer.reset();
@@ -711,7 +712,7 @@ void LLAgent::moveAt(S32 direction, bool reset)
 //-----------------------------------------------------------------------------
 void LLAgent::moveAtNudge(S32 direction)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     mMoveTimer.reset();
     LLFirstUse::notMoving(false);
 
@@ -737,7 +738,7 @@ void LLAgent::moveAtNudge(S32 direction)
 //-----------------------------------------------------------------------------
 void LLAgent::moveLeft(S32 direction)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     mMoveTimer.reset();
     LLFirstUse::notMoving(false);
 
@@ -763,7 +764,7 @@ void LLAgent::moveLeft(S32 direction)
 //-----------------------------------------------------------------------------
 void LLAgent::moveLeftNudge(S32 direction)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     mMoveTimer.reset();
     LLFirstUse::notMoving(false);
 
@@ -789,7 +790,7 @@ void LLAgent::moveLeftNudge(S32 direction)
 //-----------------------------------------------------------------------------
 void LLAgent::moveUp(S32 direction)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     mMoveTimer.reset();
     LLFirstUse::notMoving(false);
 
@@ -823,7 +824,7 @@ void LLAgent::moveUp(S32 direction)
 //-----------------------------------------------------------------------------
 void LLAgent::moveYaw(F32 mag, bool reset_view)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     gAgentCamera.setYawKey(mag);
 
     if (mag > 0)
@@ -855,7 +856,7 @@ void LLAgent::moveYaw(F32 mag, bool reset_view)
 //-----------------------------------------------------------------------------
 void LLAgent::movePitch(F32 mag)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     gAgentCamera.setPitchKey(mag);
 
     if (mag > 0)
@@ -903,7 +904,7 @@ bool LLAgent::getFlying() const
 //-----------------------------------------------------------------------------
 void LLAgent::setFlying(bool fly, bool fail_sound)
 {
-    if (fly && (AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if (fly && (AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     if (fly && AurexaRLV::blocked("fly")) return;
     if (isAgentAvatarValid())
     {
@@ -962,7 +963,7 @@ void LLAgent::setFlying(bool fly, bool fail_sound)
 // static
 void LLAgent::toggleFlying()
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     if ( gAgent.mAutoPilot )
     {
         LLToolPie::instance().stopClickToWalk();
@@ -1043,6 +1044,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
     llassert(regionp);
     if (mRegionp != regionp)
     {
+        AeloPoseStand::stop();
 
         LL_INFOS("AgentLocation","Teleport") << "Moving agent into region: handle " << regionp->getHandle()
                                              << " id " << regionp->getRegionID()
@@ -1493,7 +1495,7 @@ LLVector3 LLAgent::getReferenceUpVector()
 //-----------------------------------------------------------------------------
 void LLAgent::pitch(F32 angle)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     // don't let user pitch if pointed almost all the way down or up
 
     // A dot B = mag(A) * mag(B) * cos(angle between A and B)
@@ -1532,7 +1534,7 @@ void LLAgent::pitch(F32 angle)
 //-----------------------------------------------------------------------------
 void LLAgent::roll(F32 angle)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     mFrameAgent.roll(angle);
 }
 
@@ -1541,7 +1543,7 @@ void LLAgent::roll(F32 angle)
 //-----------------------------------------------------------------------------
 void LLAgent::yaw(F32 angle)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) return;
     if (!rotateGrabbed())
     {
         mFrameAgent.rotate(angle, getReferenceUpVector());
@@ -1578,7 +1580,7 @@ U32 poseMovementMask()
 }
 U32 LLAgent::getControlFlags()
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active()))
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active()))
     {
         // Remove queued movement as well as new input. Preserve flying/sitting state.
         mControlFlags = (mControlFlags & ~poseMovementMask()) | AGENT_CONTROL_STOP;
@@ -1591,7 +1593,7 @@ U32 LLAgent::getControlFlags()
 //-----------------------------------------------------------------------------
 void LLAgent::setControlFlags(U32 mask)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active()))
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active()))
     {
         mControlFlags &= ~poseMovementMask();
         mask = (mask & ~poseMovementMask()) | AGENT_CONTROL_STOP;
@@ -1893,7 +1895,7 @@ void LLAgent::stopAutoPilot(bool user_cancel)
 //-----------------------------------------------------------------------------
 void LLAgent::autoPilot(F32 *delta_yaw)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active()))
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active()))
     {
         *delta_yaw = 0.f;
         if (mAutoPilot) stopAutoPilot(true);
@@ -2086,7 +2088,8 @@ void LLAgent::autoPilot(F32 *delta_yaw)
 //-----------------------------------------------------------------------------
 void LLAgent::propagate(const F32 dt)
 {
-    if ((AurexaPose::movementLocked() || AeloFlycam::active())) gAgentCamera.clearGeneralKeys();
+    AeloPoseStand::update();
+    if ((AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) gAgentCamera.clearGeneralKeys();
     // Update UI based on agent motion
     LLFloaterMove *floater_move = LLFloaterReg::findTypedInstance<LLFloaterMove>("moveview");
     if (floater_move)
@@ -2152,7 +2155,7 @@ void LLAgent::updateAgentPosition(const F32 dt, const F32 yaw_radians, const S32
 
     // static S32 cameraUpdateCount = 0;
 
-    if (!(AurexaPose::movementLocked() || AeloFlycam::active())) rotate(yaw_radians, 0, 0, 1);
+    if (!(AurexaPose::movementLocked() || AeloPoseStand::movementLocked() || AeloFlycam::active())) rotate(yaw_radians, 0, 0, 1);
 
     //
     // Check for water and land collision, set underwater flag
@@ -4625,6 +4628,7 @@ void LLAgent::setTeleportState(ETeleportState state)
                           << " Previous state: "
                           << teleportStateName(mTeleportState) << "(" << mTeleportState << ")"
                           << LL_ENDL;
+    if (state != TELEPORT_NONE) AeloPoseStand::stop();
     mTeleportState = state;
     if (mTeleportState > TELEPORT_NONE && gSavedSettings.getBOOL("FreezeTime"))
     {
@@ -4712,6 +4716,15 @@ void LLAgent::stopCurrentAnimations()
 
 void LLAgent::fidget()
 {
+    if (LLAurexaAO::instanceExists() && LLAurexaAO::instance().suppressDefaultFidgets())
+    {
+        if (mCurrentFidget != 0)
+        {
+            mCurrentFidget = 0;
+            stopFidget();
+        }
+        return;
+    }
     if (!getAFK())
     {
         F32 curTime = mFidgetTimer.getElapsedTimeF32();
@@ -5141,7 +5154,7 @@ void LLAgent::updateGameControlMode()
 void LLAgent::applyExternalActions(const LLGameControl::AgentActions& actions)
 {
     llassert(LLCoros::on_main_thread_main_coro());
-    if (AeloFlycam::active() || AurexaPose::movementLocked())
+    if (AeloFlycam::active() || AurexaPose::movementLocked() || AeloPoseStand::movementLocked())
     {
         return;
     }

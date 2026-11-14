@@ -29,6 +29,8 @@
 
 #include "llchathistory.h"
 #include "llaelochatmedia.h"
+#include "llaelohudpack.h"
+#include "llaeloframepolicy.h"
 #include "llchatentry.h"
 #include "llaelophotostudio.h"
 #include "llaurexachatfont.h"
@@ -39,11 +41,13 @@
 #include "llaurexaglass.h"
 #include "llaurexaoverhead.h"
 #include "llaurexasocial.h"
+#include "llaurexathemepalette.h"
 #include "llcallingcard.h"
 
 #include <boost/signals2.hpp>
 #include <mutex>
 #include <optional>
+#include <list>
 
 #include "llavatarnamecache.h"
 #include "llinstantmessage.h"
@@ -87,6 +91,8 @@
 #include "lluri.h"
 #include "llviewercontrol.h"
 #include "llviewermenu.h"
+#include "llclipboard.h"
+#include "llcombobox.h"
 #include "llviewerobjectlist.h"
 #include "llviewertexture.h"
 #include "workqueue.h"
@@ -1310,6 +1316,7 @@ void LLChatHistory::onClickMoreText()
 void LLChatHistory::clear()
 {
     mLastFromName.clear();
+    mPreviousBubble = LLHandle<LLView>();
 
     // Inline views die on the mortician pass. Detach this transcript's current
     // views now so a synchronous replay cannot draw old and replacement panels together.
@@ -1332,6 +1339,13 @@ bool chatMediaSenderAllowed(const LLUUID& sender)
     return sender.notNull() && !LLMuteList::getInstance()->isMuted(sender) &&
         (!gSavedSettings.getBOOL("AeloChatMediaFriendsOnly") || sender == gAgent.getID() ||
          LLAvatarTracker::instance().isBuddy(sender));
+}
+
+bool chatGifAudienceAllows(const LLUUID& sender, const LLUUID& session)
+{
+    if (gSavedSettings.getString("AeloGifAutoLoadAudience") != "friends_groups") return true;
+    return sender == gAgent.getID() || LLAvatarTracker::instance().isBuddy(sender) ||
+        (session.notNull() && gAgent.isInGroup(session));
 }
 
 class AeloChatMediaPlayer final : public LLFloater
@@ -1402,6 +1416,18 @@ public:
         mBrowser->setTrustedContent(false);
         mBrowser->setFrequentUpdates(true);
         mBrowser->addObserver(this);
+        getChild<LLButton>("aelo_send_saved_gif")->setClickedCallback([this](LLUICtrl*,const LLSD&) {
+            if (mAccount!=gAgent.getID()) return;
+            const auto selected=getChild<LLComboBox>("aelo_saved_gifs")->getValue().asString();
+            const auto link=AeloChatMedia::classify(selected,mOrigin);
+            auto* editor=dynamic_cast<LLChatEntry*>(mEditor.get());
+            if (!editor || !editor->getEnabled() || !link.isGif()) return;
+            const auto draft=editor->getText();
+            editor->setText(draft.empty() ? link.source : draft+" "+link.source);
+            editor->setFocus(true);
+            editor->endOfDoc();
+            closeFloater();
+        });
         return LLFloater::postBuild();
     }
 
@@ -1416,6 +1442,17 @@ public:
         mAccount = gAgent.getID();
         mNonce.generate();
         mOrigin = origin;
+        auto* saved = getChild<LLComboBox>("aelo_saved_gifs");
+        saved->removeall();
+        S32 number = 0;
+        for (const auto& item : llsd::inArray(gSavedPerAccountSettings.getLLSD("AeloFavoriteChatGifs")))
+        {
+            const auto link = AeloChatMedia::classify(item.asString(), origin);
+            if (link.isGif())
+                saved->add("Saved GIF " + std::to_string(++number) + " · " + link.host, LLSD(link.source));
+        }
+        if (number) saved->setCurrentByIndex(0);
+        getChild<LLButton>("aelo_send_saved_gif")->setEnabled(number>0);
         mPage = origin + "/chat-gifs?v=4#" + mNonce.asString();
         mBrowser->unloadMediaSource();
         mBrowser->navigateTo(mPage, "text/html");
@@ -1514,6 +1551,47 @@ struct AeloGifFrames
     F32 aspect = 1.f;
 };
 
+class AeloGifCache
+{
+public:
+    std::shared_ptr<const AeloGifFrames> get(const std::string& url)
+    {
+        const auto found = std::find_if(mEntries.begin(),mEntries.end(),
+            [&](const Entry& item){return item.url==url;});
+        if (found==mEntries.end()) return {};
+        mEntries.splice(mEntries.begin(),mEntries,found);
+        return mEntries.front().frames;
+    }
+
+    std::shared_ptr<const AeloGifFrames> insert(const std::string& url,AeloGifFrames frames)
+    {
+        if (auto existing=get(url)) return existing;
+        auto added=std::make_shared<AeloGifFrames>(std::move(frames));
+        size_t bytes=0;
+        for (const auto& image : added->images)
+            bytes+=size_t(image->getWidth())*image->getHeight()*4;
+        constexpr size_t maxBytes=32u*1024u*1024u;
+        if (bytes > maxBytes) return added;
+        while (!mEntries.empty() && (mBytes+bytes>maxBytes || mEntries.size()>=12))
+        {
+            mBytes-=mEntries.back().bytes;
+            mEntries.pop_back();
+        }
+        mEntries.push_front({url, added, bytes});
+        mBytes+=bytes;
+        return added;
+    }
+private:
+    struct Entry
+    {
+        std::string url;
+        std::shared_ptr<const AeloGifFrames> frames;
+        size_t bytes;
+    };
+    std::list<Entry> mEntries;
+    size_t mBytes=0;
+};
+
 AeloGifFrames decodeChatGif(const LLSD::Binary& bytes)
 {
     // Validate frame rectangles and allocation sizes before handing remote bytes to stb.
@@ -1600,16 +1678,25 @@ public:
     static constexpr S32 HEIGHT = 32;
     static constexpr S32 IMAGE_HEIGHT = 152;
 
-    AeloChatMediaCard(AeloChatMedia::Link link, const LLUUID& sender, LLTextEditor& editor)
-    : LLPanel(LLPanel::Params()), mLink(std::move(link)), mSender(sender), mAccount(gAgent.getID()), mEditor(editor)
+    AeloChatMediaCard(AeloChatMedia::Link link, const LLUUID& sender, const LLUUID& session, LLTextEditor& editor)
+    : LLPanel(LLPanel::Params()), mLink(std::move(link)), mSender(sender), mSession(session), mAccount(gAgent.getID()), mEditor(editor)
     {
+        mInlineGifUrl = AeloChatMedia::inlineGifUrl(mLink.source, gSavedSettings.getString("AeloChatMediaOrigin"));
         LLButton::Params params;
         params.name = "aelo_chat_open_media";
-        params.label = isImage() ? "Open GIF" : "Pop out";
+        params.label = isGif() ? "Load GIF" : "Pop out";
         mOpen = LLUICtrlFactory::create<LLButton>(params);
         addChild(mOpen);
-        mOpen->setClickedCallback([this](LLUICtrl*, const LLSD&) { openPlayer(); });
-        mOpen->setToolTip("Open media from " + mLink.host + " in a separate viewer window");
+        mOpen->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+            if (canPreviewGif() && !mGifFailed && !mGifTexture && !mBrowser)
+            {
+                mManuallyRequested = true;
+                if (!mGifRequested && inViewport()) startMedia(false);
+            }
+            else if (!isKlipyGif()) openPlayer();
+        });
+        mOpen->setToolTip(!mInlineGifUrl.empty() ? std::string("Load GIF through Aelo") :
+            "Open media from " + mLink.host + " in a separate window. The provider may receive your IP address.");
         if (mLink.isGif())
         {
             if (mLink.host == "fonts.gstatic.com") setToolTip(std::string("Google Noto Emoji · CC BY 4.0"));
@@ -1626,10 +1713,15 @@ public:
         }
     }
 
-    ~AeloChatMediaCard() override { releaseSlot(); }
+    ~AeloChatMediaCard() override
+    {
+        if (auto* menu = mActions.get()) menu->die();
+        releaseSlot();
+    }
 
     bool isImage() const { return mLink.kind == AeloChatMedia::Kind::Image; }
     bool isGif() const { return mLink.isGif(); }
+    bool isKlipyGif() const { return isGif() && AeloChatMedia::klipyMedia(mLink.host); }
     S32 preferredHeight() const
     {
         if (isImage()) return IMAGE_HEIGHT;
@@ -1647,23 +1739,30 @@ public:
         }
         else mOpen->setShape(LLRect(width - openWidth, HEIGHT - 3, width, 1));
         if (mPlay) mPlay->setShape(LLRect(0, HEIGHT - 3, width - openWidth - 4, 1));
-        if (mBrowser) mBrowser->setShape(LLRect(0, height, width, mUseBrowserGif ? 0 : HEIGHT));
+        if (mBrowser) mBrowser->setShape(browserRect());
     }
 
     void draw() override
     {
         const bool allowed = mayUseMedia();
-        if (allowed && !mBrowser && !mGifRequested && !mGifFailed && mayDisplay()) startMedia(false);
-        if (mLink.isGif()) mOpen->setVisible(!mGifTexture && !mBrowser);
-        mOpen->setEnabled(allowed);
+        const bool display = allowed && mayDisplay();
+        if (display && !mBrowser && !mGifRequested && !mGifFailed) startMedia(false);
+        const bool ready = display && bool(mGifTexture);
+        const bool embeddedGif = display && isKlipyGif() && mBrowser;
+        const bool loading = display && mGifRequested && !ready && !mGifFailed;
+        if (isGif() && !embeddedGif)
+            layoutGifButton(ready, loading);
+        mOpen->setVisible(!embeddedGif);
+        mOpen->setEnabled(allowed && !loading);
         if (mPlay) mPlay->setEnabled(allowed);
+        if (ready) drawGif();
         LLPanel::draw();
-        if (allowed && mGifTexture) drawGif();
     }
 
     bool handleMouseDown(S32 x, S32 y, MASK mask) override
     {
-        if (((mPlay && !mPlaying && y >= HEIGHT && mBrowser) || mGifTexture) && mayUseMedia())
+        if (((mPlay && !mPlaying && y >= HEIGHT && mBrowser) ||
+            (mGifTexture && !mOpen->getRect().pointInRect(x,y))) && mayUseMedia())
         {
             gFocusMgr.setMouseCapture(this);
             return true;
@@ -1677,9 +1776,66 @@ public:
         gFocusMgr.setMouseCapture(nullptr);
         if (getLocalRect().pointInRect(x, y))
         {
-            if (mGifTexture) mGifPlayback = !mGifPlayback.value_or(automaticGif());
+            if (mGifTexture) openPlayer();
             else if (y >= HEIGHT) toggleVideo();
         }
+        return true;
+    }
+
+    bool handleRightMouseDown(S32 x, S32 y, MASK mask) override
+    {
+        if (!mayUseMedia() || !gMenuHolder || !getLocalRect().pointInRect(x,y))
+            return LLPanel::handleRightMouseDown(x,y,mask);
+        auto* menu = dynamic_cast<LLMenuGL*>(mActions.get());
+        if (!menu)
+        {
+            LLMenuGL::Params params;
+            params.name = "Chat media actions";
+            params.visible = false;
+            menu = LLUICtrlFactory::create<LLMenuGL>(params);
+            gMenuHolder->addChild(menu);
+            mActions = menu->getHandle();
+            const auto add = [this, menu](const char* label, auto action) {
+                LLMenuItemCallGL::Params item;
+                item.name = label;
+                item.label = label;
+                auto* entry = LLUICtrlFactory::create<LLMenuItemCallGL>(item);
+                entry->setClickCallback([this, action](LLUICtrl*, const LLSD&) {
+                    if (mAccount==gAgent.getID()) action();
+                });
+                menu->addChild(entry);
+            };
+            add("Copy link", [this] {
+                const auto link = utf8str_to_wstring(mLink.source);
+                LLClipboard::instance().copyToClipboard(link,0,static_cast<S32>(link.size()));
+            });
+            if (isGif())
+            {
+                add("Save GIF to favorites", [this] {
+                    auto favorites = gSavedPerAccountSettings.getLLSD("AeloFavoriteChatGifs");
+                    for (const LLSD& entry : llsd::inArray(favorites))
+                        if (entry.asString()==mLink.source) return;
+                    if (favorites.size()>=100) favorites.erase(0);
+                    favorites.append(mLink.source);
+                    gSavedPerAccountSettings.setLLSD("AeloFavoriteChatGifs",favorites);
+                });
+            }
+            add("Hide this media", [this] { mHidden=true;stopBrowser(); });
+            add("Hide media from this sender", [this] {
+                auto senders = gSavedPerAccountSettings.getLLSD("AeloHiddenMediaSenders");
+                senders[mSender.asString()] = true;
+                gSavedPerAccountSettings.setLLSD("AeloHiddenMediaSenders",senders);
+                stopBrowser();
+            });
+            add("Report sender", [this] {
+                LLAvatarName name;
+                if (LLAvatarNameCache::get(mSender,&name))
+                    LLFloaterReporter::showFromAvatar(mSender,name.getDisplayName());
+                else
+                    LLFloaterReporter::showFromAvatar(mSender,"Resident");
+            });
+        }
+        LLMenuGL::showPopup(this,menu,x,y);
         return true;
     }
 
@@ -1696,18 +1852,40 @@ private:
     };
     static Player& player() { static Player active; return active; }
 
+    void layoutGifButton(bool ready, bool loading)
+    {
+        const S32 label = ready ? 3 : loading ? 1 : isKlipyGif() ? 4 :
+            (canPreviewGif() && !mGifFailed ? 0 : 2);
+        if (mGifLabel != label)
+        {
+            mGifLabel = label;
+            constexpr const char* labels[]{"Load GIF", "Loading GIF…", "Open in player", "GIF ↗",
+                "Load KLIPY GIF"};
+            mOpen->setLabel(labels[label]);
+            if (label == 4)
+                mOpen->setToolTip(LLStringExplicit("Load this GIF in chat. KLIPY may receive your IP address."));
+            else if (label == 2)
+                mOpen->setToolTip(LLStringExplicit("Open in the media player. The provider may receive your IP address."));
+        }
+        const auto width = getRect().getWidth(), height = getRect().getHeight();
+        const S32 center = width / 2, half = llmin(74, center);
+        LLRect button(center - half, height / 2 + 13, center + half, height / 2 - 13);
+        if (ready) button.set(llmax(0, width - 60), height - 3, width - 3, height - 25);
+        if (mOpen->getRect() != button) mOpen->setShape(button);
+    }
+
     bool mayUseMedia() const
     {
-        return gSavedSettings.getBOOL("AeloChatMediaEnabled") && gAgent.getRegion() &&
+        static LLCachedControl<LLSD> hidden(gSavedPerAccountSettings,"AeloHiddenMediaSenders",LLSD::emptyMap());
+        return !mHidden && !hidden().has(mSender.asString()) &&
+            gSavedSettings.getBOOL("AeloChatMediaEnabled") && gAgent.getRegion() &&
             mAccount == gAgent.getID() && !AeloPhoto::cameraMode() && !gAgent.isDoNotDisturb() &&
             chatMediaSenderAllowed(mSender);
     }
 
-    bool mayDisplay() const
+    bool inViewport() const
     {
         if (!mayUseMedia() || !gFocusMgr.getAppHasFocus() || !isInVisibleChain())
-            return false;
-        if (isImage() && (!mLink.isGif() || mUseBrowserGif) && !automaticGif())
             return false;
         // Unrated Wikimedia files remain click-to-view outside Adult regions.
         if (mLink.host == "upload.wikimedia.org" &&
@@ -1717,6 +1895,23 @@ private:
         mEditor.localRectToScreen(mEditor.getVisibleTextRect(), &viewport);
         const LLRect box = calcScreenRect();
         return viewport.overlaps(box) && (mLink.isGif() || viewport.mTop >= box.mBottom + HEIGHT + 12);
+    }
+
+    bool canPreviewGif() const
+    {
+        return isGif() && (!mInlineGifUrl.empty() || isKlipyGif());
+    }
+
+    bool mayDisplay() const
+    {
+        if (!inViewport()) return false;
+        if (!isImage()) return true;
+        if (!canPreviewGif()) return false;
+        if (mManuallyRequested) return true;
+        if (!chatGifAudienceAllows(mSender, mSession)) return false;
+        if (isKlipyGif())
+            return gSavedSettings.getBOOL("AeloKlipyGifAutoLoadConsent") && automaticGif();
+        return gSavedSettings.getBOOL("AeloChatGifAutoLoadConsent");
     }
 
     static void installWatch()
@@ -1746,7 +1941,8 @@ private:
     {
         const auto origin = gSavedSettings.getString("AeloChatMediaOrigin");
         if (!AeloChatMedia::approvedOrigin(origin)) return {};
-        return origin + "/chat-player#" + LLURI::escape(mLink.source,
+        const auto& source=mInlineGifUrl.empty() || mGifFailed ? mLink.source : mInlineGifUrl;
+        return origin + "/chat-player#" + LLURI::escape(source,
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~");
     }
 
@@ -1756,6 +1952,7 @@ private:
         const auto url = playerURL();
         if (url.empty()) return;
         installWatch();
+        const AeloAppearance::ScopedWindowOrigin origin(calcScreenRect());
         if (auto* window = LLFloaterReg::showTypedInstance<AeloChatMediaPlayer>("aelo_chat_media_player", LLSD(), true))
         {
             if (mPlaying && mBrowser)
@@ -1810,9 +2007,14 @@ private:
     void loadGif()
     {
         mGifRequested = true;
+        if (auto existing=gifCache().get(mInlineGifUrl))
+        {
+            useGif(std::move(existing));
+            return;
+        }
         const auto generation = ++mGifGeneration;
         const auto handle = getHandle();
-        LLCoros::instance().launch("AeloChatGif", [handle, generation, url = mLink.source] {
+        LLCoros::instance().launch("AeloChatGif", [handle, generation, url = mInlineGifUrl] {
             auto options = std::make_shared<LLCore::HttpOptions>();
             options->setTimeout(6);
             options->setTransferTimeout(12);
@@ -1844,18 +2046,22 @@ private:
 
     void setGif(AeloGifFrames frames)
     {
-        if (!frames.images.empty())
-            mGifTexture = LLViewerTextureManager::getLocalTexture(frames.images.front().get(), false);
+        if (frames.images.empty()) useGif({});
+        else useGif(gifCache().insert(mInlineGifUrl,std::move(frames)));
+    }
+
+    static AeloGifCache& gifCache()
+    {
+        static AeloGifCache cache;
+        return cache;
+    }
+
+    void useGif(std::shared_ptr<const AeloGifFrames> frames)
+    {
+        if (frames)
+            mGifTexture = LLViewerTextureManager::getLocalTexture(frames->images.front().get(), false);
         if (!mGifTexture)
         {
-            if (AeloChatMedia::klipyMedia(mLink.host))
-            {
-                mUseBrowserGif = true;
-                mGifRequested = false;
-                if (mayDisplay() && startBrowserSurface(false)) return;
-                releaseSlot();
-                return;
-            }
             mGifFailed = true;
             releaseSlot();
             return;
@@ -1866,27 +2072,31 @@ private:
 
     void drawGif()
     {
-        if (mGifPlayback.value_or(automaticGif()) && mGif.ends.size() > 1)
+        if (automaticGif() && gFocusMgr.getAppHasFocus() && mGif->ends.size() > 1)
         {
-            const F64 elapsed = std::fmod(LLFrameTimer::getElapsedSeconds() - mGifStarted, mGif.ends.back());
-            const size_t frame = std::upper_bound(mGif.ends.begin(), mGif.ends.end(), elapsed) - mGif.ends.begin();
-            if (frame != mGifFrame && frame < mGif.images.size())
+            const F64 elapsed = std::fmod(LLFrameTimer::getElapsedSeconds() - mGifStarted, mGif->ends.back());
+            const size_t frame = std::upper_bound(mGif->ends.begin(), mGif->ends.end(), elapsed) - mGif->ends.begin();
+            if (frame != mGifFrame && frame < mGif->images.size())
             {
-                const auto* raw = mGif.images[frame].get();
+                const auto* raw = mGif->images[frame].get();
                 if (mGifTexture->setSubImage(raw, 0, 0, raw->getWidth(), raw->getHeight()))
                     mGifFrame = frame;
             }
         }
-        const S32 height = llmin(getRect().getHeight(), ll_round(getRect().getWidth() / mGif.aspect));
-        const S32 width = llmin(getRect().getWidth(), ll_round(height * mGif.aspect));
-        gl_draw_scaled_image(0, (getRect().getHeight() - height) / 2, width, height,
-            mGifTexture, LLColor4::white % getDrawContext().mAlpha);
+        const S32 height = llmin(getRect().getHeight(), ll_round(getRect().getWidth() / mGif->aspect));
+        const S32 width = llmin(getRect().getWidth(), ll_round(height * mGif->aspect));
+        const S32 left=(getRect().getWidth()-width)/2, bottom=(getRect().getHeight()-height)/2;
+        const LLRect image(left,bottom+height,left+width,bottom);
+        const LLColor4 tint=LLColor4::white % getDrawContext().mAlpha;
+        AurexaProfileDraw::rounded(image,8.f,tint,tint,mGifTexture.get(),LLRectf(0.f,1.f,1.f,0.f));
     }
 
     void startMedia(bool playing)
     {
         if (isImage() && std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
-            { return card && card->isImage(); }) >= 3) return;
+            { return card && card->isImage(); }) >= 4) return;
+        if (isKlipyGif() && std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
+            { return card && card->isKlipyGif(); }) >= 2) return;
         auto free = std::find(slots().begin(), slots().end(), nullptr);
         if (playing && free == slots().end())
         {
@@ -1894,14 +2104,20 @@ private:
             (*free)->stopBrowser();
         }
         if (free == slots().end()) return;
-        if (mLink.isGif() && !mUseBrowserGif)
+        if (isGif() && !isKlipyGif())
         {
+            if (mInlineGifUrl.empty()) return;
             *free = this;
             installWatch();
             loadGif();
             return;
         }
         if (startBrowserSurface(playing)) *free = this;
+    }
+
+    LLRect browserRect() const
+    {
+        return LLRect(0, getRect().getHeight(), getRect().getWidth(), isKlipyGif() ? 0 : HEIGHT);
     }
 
     bool startBrowserSurface(bool playing)
@@ -1911,12 +2127,13 @@ private:
         installWatch();
         LLMediaCtrl::Params params;
         params.name = "aelo_chat_media_card_browser";
-        params.rect = LLRect(0, getRect().getHeight(), getRect().getWidth(), mUseBrowserGif ? 0 : HEIGHT);
+        params.rect = browserRect();
         params.border_visible = false;
         params.trusted_content = false;
         params.focus_on_click = playing;
         mBrowser = LLUICtrlFactory::create<LLMediaCtrl>(params);
         addChild(mBrowser);
+        sendChildToFront(mOpen);
         mBrowser->setMouseOpaque(playing);
         mBrowser->setTabStop(playing);
         mBrowser->setFrequentUpdates(playing || isImage());
@@ -1954,28 +2171,41 @@ private:
     }
 
     AeloChatMedia::Link mLink;
+    std::string mInlineGifUrl;
     LLUUID mSender;
+    LLUUID mSession;
     LLUUID mAccount;
     LLTextEditor& mEditor;
     LLButton* mOpen = nullptr;
     LLButton* mPlay = nullptr;
     LLMediaCtrl* mBrowser = nullptr;
+    LLHandle<LLView> mActions;
+    bool mHidden = false;
     bool mPlaying = false;
-    bool mGifRequested = false, mGifFailed = false, mUseBrowserGif = false;
+    bool mGifRequested = false, mGifFailed = false, mManuallyRequested = false;
+    S32 mGifLabel = -1;
     U32 mGifGeneration = 0;
     size_t mGifFrame = 0;
     F64 mGifStarted = 0.;
-    std::optional<bool> mGifPlayback;
-    AeloGifFrames mGif;
+    std::shared_ptr<const AeloGifFrames> mGif;
     LLPointer<LLViewerTexture> mGifTexture;
 };
 
 class AurexaHistoryBubble final: public LLPanel {
 public:
- AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style,LLTextEditor& editor):LLPanel(LLPanel::Params()),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),mMine(chat.mFromID==gAgent.getID() && chat.mSourceType==CHAT_SOURCE_AGENT),mBirth(chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()) {
+ enum class Style { Legacy, Framed, Grouped, Compact };
+ AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style,LLTextEditor& editor,
+                     Style appearance, bool continuation):
+     LLPanel(LLPanel::Params()),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),
+     mStyle(appearance),mTopCap(!continuation),mMine(chat.mFromID==gAgent.getID() && chat.mSourceType==CHAT_SOURCE_AGENT),
+     mBirth(chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()) {
   setFollows(FOLLOWS_LEFT|FOLLOWS_RIGHT|FOLLOWS_TOP);
-  if(mHeader){mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);}
-  LLTextBox::Params p;p.name="aurexa_pack_text_message";p.wrap=true;p.read_only=true;p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.allow_scroll=false;p.max_text_length=65536;p.font=AurexaChat::font();p.text_color=style.color();p.text_readonly_color=style.readonly_color();
+  if(mHeader){
+   if(appearance==Style::Compact)
+    if(auto* panel=dynamic_cast<LLPanel*>(mHeader))panel->setBackgroundVisible(false);
+   mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);
+  }
+  LLTextBox::Params p;p.name="aurexa_pack_text_message";p.wrap=true;p.clip_partial=false;p.read_only=true;p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.allow_scroll=false;p.max_text_length=65536;p.font=AurexaChat::font();p.text_color=style.color();p.text_readonly_color=style.readonly_color();
   mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
   std::string text=chat.mText;if(text.substr(0,4)=="/me "||text.substr(0,4)=="/me'")text=chat.mFromName+text.substr(3);
   if (gSavedSettings.getBOOL("AeloChatMediaEnabled") &&
@@ -1986,7 +2216,7 @@ public:
       if (link.kind != AeloChatMedia::Kind::None)
       {
           if (link.isGif()) text = AeloChatMedia::withoutMediaLink(std::move(text), link);
-          mMedia = new AeloChatMediaCard(std::move(link), mSender, editor);
+          mMedia = new AeloChatMediaCard(std::move(link), mSender, chat.mSessionID, editor);
           addChild(mMedia);
       }
   }
@@ -1995,24 +2225,33 @@ public:
   mBody->setVisible(mHasBody);
   setToolTip(chat.mFromName + " · " + chat.mTimeStr);
  }
+ bool joinNext(Style style) {
+  if(mStyle!=style || mMedia || (style!=Style::Grouped && style!=Style::Framed)) return false;
+  mBottomCap=false; return true;
+ }
  void reshape(S32 width,S32 height,bool called_from_parent=true) override {
   (void)height;
   const bool orbit = RPTopBar::enabled();
   const S32 shift = orbit ? (width > 260 ? 18 : 8) : (width > 260 ? 32 : 12);
-  const bool compact = AurexaConversation::compactRows();
-  const S32 inset = compact ? 10 : 14;
-  const S32 minBody = compact ? 16 : 20;
-  const S32 bodyWidth = llmax(40, width - shift - (orbit ? 2 * inset : 76));
-  if (orbit && gFloaterView)
-      if (const auto* parent = gFloaterView->getParentFloater(this))
-          mBody->setFont(LLFontGL::scaledWindowFont(AurexaChat::font(), parent->getAurexaViewScale()));
+  const bool legacy=mStyle==Style::Legacy;
+  const bool compact=mStyle==Style::Compact || (legacy && AurexaConversation::compactRows());
+  mInset=llclamp(legacy?(compact?10:14):compact?8:AeloHudPack::chatInset(),6,llmax(6,(width-shift-40)/2));
+  mBottom=legacy?(compact?7:14):compact?3:mInset;
+  const S32 bodyWidth=llmax(1,width-shift-2*mInset);
+  const auto* parent = gFloaterView ? gFloaterView->getParentFloater(this) : nullptr;
+  const auto* font = parent ? LLFontGL::scaledWindowFont(AurexaChat::font(), parent->getAurexaViewScale()) : mBody->getFont();
+  mBody->setFont(font);
+  const S32 minBody=llmax(compact?16:20,font->getLineHeight()+4);
   mBody->reshape(bodyWidth, minBody);
-  const S32 bodyHeight = mHasBody ? llmax(minBody, mBody->getTextPixelHeight()) : 0;
+  const S32 bodyHeight = mHasBody ? llmax(minBody, mBody->getTextPixelHeight()+2) : 0;
   const S32 mediaHeight = mMedia ? mMedia->preferredHeight() : 0;
-  LLPanel::reshape(width, bodyHeight + mediaHeight + mHeaderHeight + (compact ? 14 : 28), called_from_parent);
+  const S32 gap = mHeader && (mHasBody || mMedia) ? 5 : 0;
+  if (mHeader)
+      mHeaderHeight = llmax(mHeaderHeight, font->getLineHeight()+10);
+  LLPanel::reshape(width, bodyHeight + mediaHeight + mHeaderHeight + gap + 2*mBottom, called_from_parent);
   mBody->reshape(bodyWidth, bodyHeight);
-  const S32 x = (mMine ? shift : 0) + inset;
-  const S32 bottom = compact ? 7 : 14;
+  const S32 x = (mMine ? shift : 0) + mInset;
+  const S32 bottom = mBottom;
   mBody->setOrigin(x, bottom + mediaHeight);
   if (mMedia)
   {
@@ -2022,17 +2261,18 @@ public:
   if (mHeader)
   {
       mHeader->reshape(bodyWidth, mHeaderHeight);
-      mHeader->setOrigin(x, bodyHeight + mediaHeight + (compact ? 8 : 16));
+      mHeader->setOrigin(x, bodyHeight + mediaHeight + mBottom + gap);
   }
  }
  void draw() override {
   const bool orbit = RPTopBar::enabled();
-  const bool compact = AurexaConversation::compactRows();
   const S32 pad = orbit ? (getRect().getWidth() > 260 ? 18 : 8) : (getRect().getWidth() > 260 ? 32 : 12);
   LLRect box=getLocalRect();if(mMine)box.mLeft+=pad;else box.mRight-=pad;
   const F32 age=F32(LLFrameTimer::getTotalSeconds()-mBirth);
   const bool modern = AeloAppearance::enabled();
-  const bool animated = !modern || !AeloAppearance::tokens.reduceMotion;
+  static LLCachedControl<bool> conversationLayout(gSavedSettings,"AeloConversationLayout",true);
+  const bool animated=(conversationLayout || mStyle==Style::Legacy) &&
+      mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
   LLViewDrawContext arrival_context(animated ? AurexaShop::chatFade(age) : 1.f);
   LLUI::pushMatrix();
   if (animated) LLUI::translate(0.f, -AurexaShop::chatArrival(age));
@@ -2040,7 +2280,29 @@ public:
   const bool gifOnly = !mHasBody && mMedia && mMedia->isGif();
   if (!gifOnly)
   {
-      if (decorated) AurexaShop::drawChatBubble(box,age,mMine,getDrawContext().mAlpha);
+      if(mStyle==Style::Compact)
+      {
+          const auto& theme=AurexaThemePalette::current();
+          gl_rect_2d(box,theme.surface % (.94f*getDrawContext().mAlpha));
+          if (box.getWidth() > 2*mInset)
+              gl_line_2d(box.mLeft+mInset,box.mBottom,box.mRight-mInset,box.mBottom,
+                         theme.text % (.22f*getDrawContext().mAlpha));
+      }
+      else if(mStyle!=Style::Legacy)
+      {
+          const auto& theme=AurexaThemePalette::current();
+          const auto fill=decorated?AurexaShop::chatSurface(mMine):
+              AurexaProfileDraw::mix(theme.surface,theme.accent,mMine?.13f:.045f);
+          if(mTopCap && mBottomCap)
+              AurexaProfileDraw::rounded(box,8.f,fill % getDrawContext().mAlpha,fill % getDrawContext().mAlpha);
+          else
+              gl_rect_2d(box,fill % getDrawContext().mAlpha);
+          if(decorated && ((mTopCap && mBottomCap) || AurexaShop::chatUsesHostedFrame()))
+              AurexaShop::drawChatBubble(box,age,mMine,getDrawContext().mAlpha,mTopCap,mBottomCap);
+          else
+              AeloHudPack::drawChat(box,getDrawContext().mAlpha,mTopCap,mBottomCap);
+      }
+      else if (decorated) AurexaShop::drawChatBubble(box,age,mMine,getDrawContext().mAlpha);
       else if (modern)
       {
           const auto& token = AeloAppearance::tokens;
@@ -2055,17 +2317,20 @@ public:
           if (image) image->draw(box, (!solid && mMine ? LLColor4(.66f,.82f,1.f,1.f) : LLColor4::white) % getDrawContext().mAlpha);
       }
   }
-  const LLColor4 ink = modern && !decorated ? AeloAppearance::tokens.ink
+  const LLColor4 ink = mStyle==Style::Compact ? AurexaThemePalette::current().text :
+      modern && !decorated ? AeloAppearance::tokens.ink
       : orbit && !decorated ? AurexaConversation::messageInk() : AurexaShop::chatText(mMine,age);
   if(ink!=mInk){mInk=ink;mBody->setColor(ink);mBody->setReadOnlyColor(ink);}
-  const S32 x = (mMine ? pad : 0) + (compact ? 10 : 14);
-  const S32 y = (compact ? 7 : 14) + (mMedia ? mMedia->preferredHeight() : 0) +
+  const S32 x = (mMine ? pad : 0) + mInset;
+  const S32 y = mBottom + (mMedia ? mMedia->preferredHeight() : 0) +
       (animated ? ll_round(AurexaShop::chatTextShift(mMine,age)) : 0);
   if (mBody->getRect().mLeft != x || mBody->getRect().mBottom != y) mBody->setOrigin(x, y);
   AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mSender,AurexaShop::chatStyled()?AurexaShop::chatSurface(mMine).mV[0]<.5f:!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
         LLPanel::draw();LLUI::popMatrix();
  }
-private:LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;S32 mHeaderHeight=0;LLUUID mSender;bool mMine=false,mHasBody=true;F64 mBirth=0.;
+private:LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
+ S32 mHeaderHeight=0,mInset=10,mBottom=7;LLUUID mSender;Style mStyle;
+ bool mTopCap=true,mBottomCap=true,mMine=false,mHasBody=true;F64 mBirth=0.;
 };
 }
 
@@ -2093,7 +2358,7 @@ void AeloChatMedia::chooseGif(LLChatEntry& editor)
         picker->choose(editor, origin);
 }
 
-void LLChatHistory::appendMessage(const LLChat& chat, const LLSD &args, const LLStyle::Params& input_append_params)
+void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, const LLStyle::Params& input_append_params)
 {
     LL_RECORD_BLOCK_TIME(FTM_APPEND_MESSAGE);
     bool use_plain_text_chat_history = args["use_plain_text_chat_history"].asBoolean();
@@ -2103,6 +2368,15 @@ void LLChatHistory::appendMessage(const LLChat& chat, const LLSD &args, const LL
     if (!mEditor)
         return;
 
+    std::optional<LLChat> display;
+    if (incoming.mSourceType != CHAT_SOURCE_AGENT &&
+        (AeloFramePolicy::containsID(incoming.mFromName) || AeloFramePolicy::containsID(incoming.mText)))
+    {
+        display = incoming;
+        display->mText = AeloFramePolicy::systemDisplay(incoming.mText, !use_plain_text_chat_history);
+        display->mFromName = AeloFramePolicy::systemDisplay(incoming.mFromName);
+    }
+    const LLChat& chat = display ? *display : incoming;
     bool from_me = chat.mFromID == gAgent.getID();
     mEditor->setPlainText(use_plain_text_chat_history);
 
@@ -2195,17 +2469,38 @@ void LLChatHistory::appendMessage(const LLChat& chat, const LLSD &args, const LL
 
     bool prependNewLineState = mEditor->getText().size() != 0;
 
-    if(gSavedSettings.getBOOL("AurexaModernChat") && !use_plain_text_chat_history && chat.mNotifId.isNull() && !teleport_separator) {
+    using BubbleStyle = AurexaHistoryBubble::Style;
+    const auto mode=gSavedSettings.getString("AeloChatFrameStyle");
+    const bool system=chat.mSourceType==CHAT_SOURCE_SYSTEM || chat.mSourceType==CHAT_SOURCE_REGION || teleport_separator;
+    const auto style=mode=="legacy"?BubbleStyle::Legacy:system || mode=="compact"?BubbleStyle::Compact:
+        mode=="framed"?BubbleStyle::Framed:BubbleStyle::Grouped;
+    if(gSavedSettings.getBOOL("AurexaModernChat") && !use_plain_text_chat_history &&
+        chat.mNotifId.isNull() && (!teleport_separator || style!=BubbleStyle::Legacy)) {
         const LLDate now=LLDate::now();
-        const bool grouped=mLastFromID==chat.mFromID && mLastFromName==chat.mFromName && mLastMessageTime.notNull() && now.secondsSinceEpoch()-mLastMessageTime.secondsSinceEpoch()<60. && mIsLastMessageFromLog==message_from_log;
-        LLView* header=grouped?nullptr:getHeader(chat,name_params,args);
-        auto* bubble=new AurexaHistoryBubble(chat,header,body_message_params,*mEditor);
-        bubble->reshape(llmax(100,mEditor->getDocumentView()->getRect().getWidth()-mLeftWidgetPad-mRightWidgetPad-mEditor->getHPad()),40);
-        LLInlineViewSegment::Params p;p.view=bubble;p.force_newline=true;p.left_pad=mLeftWidgetPad;p.right_pad=mRightWidgetPad;p.top_pad=grouped?3:9;p.bottom_pad=3;
+        const bool sameSource=!teleport_separator && mLastFromID==chat.mFromID &&
+            mLastFromName==chat.mFromName && mLastMessageTime.notNull() &&
+            now.secondsSinceEpoch()-mLastMessageTime.secondsSinceEpoch()<(style==BubbleStyle::Framed?20.:60.) &&
+            mIsLastMessageFromLog==message_from_log;
+        auto* previous=dynamic_cast<AurexaHistoryBubble*>(mPreviousBubble.get());
+        const bool hasInlineMedia=gSavedSettings.getBOOL("AeloChatMediaEnabled") &&
+            AeloChatMedia::classifyMessage(chat.mText,gSavedSettings.getString("AeloChatMediaOrigin")).kind!=AeloChatMedia::Kind::None;
+        const bool joined=sameSource && !hasInlineMedia && previous && previous->joinNext(style);
+        const bool grouped=joined || (sameSource && (style==BubbleStyle::Legacy || style==BubbleStyle::Compact));
+        // Location and short system text use the same row. Keep the location
+        // header itself because it owns the existing interaction.
+        LLView* header=grouped || (style==BubbleStyle::Compact && system && !teleport_separator)
+            ? nullptr : getHeader(chat,name_params,args);
+        auto* bubble=new AurexaHistoryBubble(chat,header,body_message_params,*mEditor,style,joined);
+        mPreviousBubble=teleport_separator?LLHandle<LLView>():bubble->getHandle();
+        bubble->reshape(llmax(1,mEditor->getDocumentView()->getRect().getWidth()-mLeftWidgetPad-mRightWidgetPad-mEditor->getHPad()),40);
+        LLInlineViewSegment::Params p;p.view=bubble;p.force_newline=true;p.left_pad=mLeftWidgetPad;p.right_pad=mRightWidgetPad;
+        p.top_pad=style==BubbleStyle::Legacy?(grouped?3:9):joined||style==BubbleStyle::Compact?0:5;
+        p.bottom_pad=style==BubbleStyle::Legacy?3:0;
         mEditor->appendWidget(p,"\n["+chat.mTimeStr+"] "+chat.mFromName+delimiter+chat.mText,false);
         mLastFromName=chat.mFromName;mLastFromID=chat.mFromID;mLastMessageTime=now;mIsLastMessageFromLog=message_from_log;
         mEditor->blockUndo();if(from_me)mEditor->setCursorAndScrollToEnd();return;
     }
+    mPreviousBubble=LLHandle<LLView>();
 
     // compact mode: show a timestamp and name
     if (use_plain_text_chat_history)

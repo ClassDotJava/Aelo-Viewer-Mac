@@ -93,6 +93,8 @@ uniform vec4 waterPlane;
 uniform int cube_snapshot;
 
 uniform float sky_hdr_scale;
+uniform int aelo_stable_shadow_filter;
+uniform float aelo_material_glints;
 
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 void calcDiffuseSpecular(vec3 baseColor, float metallic, inout vec3 diffuseColor, inout vec3 specularColor);
@@ -122,9 +124,17 @@ void adjustIrradiance(inout vec3 irradiance, float ambocc)
     //irradiance = max(amblit_linear, irradiance);
 
 #if defined(HAS_SSAO)
+    if (aelo_stable_shadow_filter != 0)
+    {
+        irradiance *= mix(0.30, 1.0, ambocc);
+        return;
+    }
     irradiance = mix(ssao_effect_mat * min(irradiance.rgb*ssao_irradiance_scale, vec3(ssao_irradiance_max)), irradiance.rgb, ambocc);
 #endif
 }
+
+vec3 materialGlint(vec3 n, vec3 v, vec3 lightDir, vec3 incident,
+    vec3 specular, float gloss, float visibility, float footprint);
 
 void main()
 {
@@ -186,7 +196,14 @@ void main()
         vec3  irradiance = amblit_linear;
 
         // PBR IBL
-        float gloss      = 1.0 - perceptualRoughness;
+        float authoredGloss = 1.0 - perceptualRoughness;
+        if (aelo_material_glints > 0.0)
+        {
+            float squaredRoughness = perceptualRoughness * perceptualRoughness;
+            perceptualRoughness = sqrt(sqrt(min(1.0, squaredRoughness * squaredRoughness +
+                min(gemFootprint * gemFootprint * 0.65, 0.04))));
+        }
+        float gloss = 1.0 - perceptualRoughness;
 
         sampleReflectionProbes(irradiance, radiance, tc, pos.xyz, gb.normal, gloss, false, amblit_linear);
 
@@ -197,7 +214,14 @@ void main()
         calcDiffuseSpecular(baseColor.rgb, metallic, diffuseColor, specularColor);
 
         vec3 v = -normalize(pos.xyz);
+        if (aelo_stable_shadow_filter != 0)
+        {
+            float specularOcclusion = mix(0.48, 1.0, ambocc);
+            radiance *= mix(1.0, specularOcclusion, smoothstep(0.03, 0.75, perceptualRoughness));
+        }
         color = pbrBaseLight(diffuseColor, specularColor, metallic, v, gb.normal, perceptualRoughness, light_dir, sunlit_linear, scol, radiance, irradiance, colorEmissive, ao, additive, atten);
+        color += materialGlint(gb.normal, v, light_dir, sunlit_linear, specularColor,
+            authoredGloss, gemVisibility, gemFootprint);
     }
     else if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_HAS_HDRI))
     {
@@ -231,6 +255,11 @@ void main()
         sampleReflectionProbesLegacy(irradiance, glossenv, legacyenv, tc, pos.xyz, gb.normal, spec.a, envIntensity, false, amblit_linear);
 
         adjustIrradiance(irradiance, ambocc);
+        if (aelo_stable_shadow_filter != 0)
+        {
+            glossenv *= mix(0.55, 1.0, ambocc);
+            legacyenv *= mix(0.60, 1.0, ambocc);
+        }
 
         // apply lambertian IBL only (see pbrIbl)
         color.rgb = irradiance;
@@ -291,6 +320,9 @@ void main()
         }
         aurexaLegacyHighlights(color, legacyDirectSpecular, spec, envIntensity, baseColor.a);
         aurexaLegacyFacetGlints(color, gb.normal, pos.xyz, light_dir, sunlit_linear, spec, gemVisibility, baseColor.a, gemFootprint);
+        if (aelo_material_glints > 0.0 && baseColor.a < 0.95)
+            color += materialGlint(gb.normal, -normalize(pos.xyz), light_dir, sunlit_linear,
+                spec.rgb, spec.a, gemVisibility * (1.0 - baseColor.a), gemFootprint);
         if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_AUREXA_GEM))
         {
             vec3 gem = aurexaGemLighting(gb.normal, pos.xyz, light_dir, sunlit_linear,

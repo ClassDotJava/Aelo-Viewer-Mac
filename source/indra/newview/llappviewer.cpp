@@ -36,6 +36,7 @@
 
 #include "llappviewer.h"
 #include "llaurexaao.h"
+#include "llaeloposestand.h"
 
 // Viewer includes
 #include "llversioninfo.h"
@@ -5960,6 +5961,7 @@ void LLAppViewer::idleShutdown()
 
 void LLAppViewer::sendLogoutRequest()
 {
+    AeloPoseStand::stop();
     AurexaRP::shutdown();
     AurexaShopAccount::shutdown();
     AurexaShopService::shutdown();
@@ -6021,6 +6023,7 @@ void LLAppViewer::sendLogoutRequest()
 
 void LLAppViewer::sendSimpleLogoutRequest()
 {
+    AeloPoseStand::stop();
     if (!mLogoutRequestSent && gMessageSystem)
     {
         gLogoutInProgress = true;
@@ -6338,6 +6341,7 @@ void LLAppViewer::idleNetwork()
 
 void LLAppViewer::disconnectViewer()
 {
+    AeloPoseStand::stop();
     if (LLAurexaAO::instanceExists()) LLAurexaAO::instance().shutdown();
     // This is idempotent and also covers disconnect paths that bypass the normal logout request.
     LLChatServiceHistory::stop();

@@ -1,0 +1,102 @@
+name: Theme quality
+
+on:
+  schedule:
+    - cron: '20 6 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'source/indra/llui/llaeloframepolicy.h'
+      - 'source/indra/newview/**'
+      - 'design/premium-hud-packs/**'
+      - 'Decoration-Shop/theme*.py'
+      - 'Decoration-Shop/hud_packs.py'
+      - '.github/workflows/theme-quality.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'Pillow>=11.3,<13'
+      - name: Check native frame and notification geometry
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror -Isource/indra/llui -Isource/indra/newview tests/theme_quality_policy.cpp -o /tmp/theme-quality-policy
+          /tmp/theme-quality-policy
+      - name: Check locally available theme artwork
+        run: |
+          shopt -s nullglob
+          entries=(design/premium-hud-packs/*.zip)
+          for theme in chromaforge lumen_grove sunstone_relay; do
+            if [ -f "design/premium-hud-packs/$theme/theme.json" ]; then
+              entries+=("design/premium-hud-packs/$theme")
+            fi
+          done
+          python Decoration-Shop/theme_visual_fixtures.py "${entries[@]}" --output theme-results
+      - name: Theme matrix summary
+        if: always()
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          result = Path('theme-results/matrix.json')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('## Theme component fixtures\n')
+              if not result.exists():
+                  summary.write('The renderer stopped before writing its report. See the job log.\n')
+              else:
+                  for row in json.loads(result.read_text()):
+                      summary.write(f"- **{row['name']}** — {row['status']}\n")
+                      for problem in row['errors'] + row['warnings']:
+                          summary.write(f"  - {problem}\n")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: theme-validation
+          path: theme-results/
+          if-no-files-found: warn
+
+  hosted-status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record private job status in the team report
+        env:
+          HOSTED_THEME_REPORT_URL: ${{ vars.HOSTED_THEME_REPORT_URL }}
+          HOSTED_THEME_REPORT_TOKEN: ${{ secrets.HOSTED_THEME_REPORT_TOKEN }}
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from urllib.request import Request, urlopen
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('## Private shop validation\n')
+              url, token = os.environ['HOSTED_THEME_REPORT_URL'], os.environ['HOSTED_THEME_REPORT_TOKEN']
+              if not url or not token:
+                  summary.write('Hosted report credentials are not configured.\n')
+                  raise SystemExit(0)
+              if urlsplit(url).scheme != 'https':
+                  raise SystemExit('The hosted report URL must use HTTPS.')
+              with urlopen(Request(url, headers={'Authorization': 'Bearer '+token}), timeout=20) as response:
+                  raw = response.read(2 * 1024 * 1024 + 1)
+                  if len(raw) > 2 * 1024 * 1024:
+                      raise SystemExit('Hosted theme report is too large.')
+                  report = json.loads(raw)
+              Path('hosted-theme-report.json').write_text(json.dumps(report, indent=2)+'\n')
+              failed = False
+              for row in report['items']:
+                  summary.write(f"- **{row['theme']}** — {row['status']}\n")
+                  failed |= row['status'] == 'fail'
+              raise SystemExit(int(failed))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: private-hosted-validation
+          path: hosted-theme-report.json
+          if-no-files-found: ignore

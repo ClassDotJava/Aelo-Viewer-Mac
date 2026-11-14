@@ -519,6 +519,8 @@ private:
     LLRect          mOpenMotionAnchor;
     S32             mAeloTitleLayout = -1;
     F64             mAeloCloseStart = -1.;
+    F32             mAeloMotionFrom = 0.f;
+    F32             mAeloMotionProgress = 0.f;
     bool            mAeloAttachedSheet = false;
     F32             mAurexaEffectiveScale = 1.f;
     U32             mAurexaDisplayRevision = 0;

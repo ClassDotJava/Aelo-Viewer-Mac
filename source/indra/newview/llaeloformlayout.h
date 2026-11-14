@@ -9,13 +9,14 @@ namespace AeloFormLayout
 {
 inline constexpr S32 scrollbar_width = 16;
 
-inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name)
+inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name, S32 bottom_padding)
 {
     const auto children = *panel.getChildList();
     if (children.empty()) return nullptr;
 
     LLRect content_rect = panel.getLocalRect();
     for (const LLView* child : children) content_rect.unionWith(child->getRect());
+    content_rect.mBottom -= bottom_padding;
 
     LLPanel::Params content_params;
     content_params.name(std::string(name) + "_content");
@@ -42,6 +43,11 @@ inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name)
     scroll->addChild(content);
     panel.addChild(scroll);
     return scroll;
+}
+
+inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name)
+{
+    return makeScrollable(panel, name, 0);
 }
 }
 

@@ -17,7 +17,10 @@ struct RecordingHash {
 };
 int main(int argc,char** argv){
  assert(argc==2);std::string prefix=argv[1];
- const char* files[]={"1/deferred/aurexaGemF.glsl","3/deferred/softenLightF.glsl","3/deferred/materialF.glsl","1/deferred/postDeferredTonemap.glsl"};
+ const char* files[]={"1/deferred/aurexaGemF.glsl","3/deferred/softenLightF.glsl","3/deferred/materialF.glsl",
+  "1/deferred/shadowUtil.glsl","1/deferred/aoUtil.glsl","1/deferred/blurLightF.glsl","1/deferred/deferredUtil.glsl",
+  "3/deferred/pointLightF.glsl","3/deferred/multiPointLightF.glsl","3/deferred/spotLightF.glsl",
+  "1/deferred/postDeferredVisualizeBuffers.glsl","1/deferred/postDeferredTonemap.glsl"};
  for(auto f:files){std::filesystem::create_directories(std::filesystem::path(prefix+f).parent_path());std::ofstream(prefix+f)<<"shader v1";}
  RecordingHash a,b;a.update("same viewer version");b.update("same viewer version");
  assert(AurexaShaderCache::appendFacetSources(a,prefix));

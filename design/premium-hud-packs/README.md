@@ -1,4 +1,4 @@
-# Orbit HUD packs
+# Downloadable themes
 
 The pack loader supports local files and downloads from the Decoration Shop.
 A viewer with the pack loader can add, replace, and switch packs at runtime.
@@ -9,12 +9,11 @@ through the Decoration Shop.
 ## Try a pack
 
 1. Build or install Aelo once with the HUD pack loader.
-2. Open **Aelo Studio → HUD packs**. Click **Copy folder path** and paste it into
+2. Open **Aelo Studio → Themes**. Click **Copy themes folder** and paste it into
    Explorer or Finder. On Windows the default folder is
    `%APPDATA%\SecondLife\user_settings\aelo_hud_packs`.
 3. Copy a pack's directory into that folder, keeping its `theme.json` beside its PNG files.
-4. Click **Refresh packs**, then choose a pack. Selecting a pack turns on Orbit.
-   **Follow current theme** restores the usual Orbit artwork and placement.
+4. Click **Refresh**, then choose the theme. Its menu has **Use previous theme**.
 
 | Pack | HUD and motion | Matching decoration direction |
 | --- | --- | --- |
@@ -22,11 +21,19 @@ through the Decoration Shop.
 | Lumen Grove | Raised crystal arc, curved compass, orchid sparks | Faceted crystal frame, violet cave banner, animated shard stickers |
 | Sunstone Relay | Lower-right console, upper-left compass, warm copper and ceramic, ripple along the trim | Etched compass nameplate, sandstone sunset banner, copper ticket stickers |
 | Arcade Cabinet | Chrome control deck, illuminated keys, CRT scoreboard, animated window trim, arcade hall wallpaper and a pixel cursor | Eight profile and chat pieces plus six animated profile stickers |
+| Paper District | Folded cardstock tabs, pop-up skyline compass, origami cursor | Cut-paper profile and chat collection with six animated stickers |
+| Sample Room | Stitched woven controls, measuring-tape compass, chalk cursor | Denim profile and chat collection with six animated stickers |
+| Night Service | Brushed-steel controls, enamel sign compass, moving elevated train | Subway tile portrait border, street sign name tag, and six looping stickers |
 
 The first three examples contain HUD artwork. Arcade Cabinet’s decorations are
 in the Decoration Shop catalog. See [Arcade Cabinet](Arcade-Cabinet.md).
+See [Paper District and Sample Room](Paper-District-and-Sample-Room.md) for their packs and collections.
+See [Night Service](Night-Service.md) for its theme ZIP and matching decorations.
 
 ## Author a pack
+
+Use the [Theme Fix Playbook](../../docs/theme-fix-playbook.md) for manifest quality fields,
+frame setup, the validation CLI, and the release checklist.
 
 Use one subfolder per pack. Its name must match `id`. Keep `schema` at `1`;
 start by copying an example. The five RGB colors are required and the text must
@@ -39,7 +46,9 @@ user toolbar order, or avatar HUD attachments.
 
 Optional PNGs are applied over native surfaces. The supported roles
 are `dock`, `button`, `hover`, `selected`, `compass`, `drawer`, `status`,
-`window`, and `wallpaper`. Keep the center of the trim readable. Asset filenames are lowercase
+`window`, `wallpaper`, and `motion_art`. Use a 256 or 512 pixel square PNG for `motion_art`.
+Lay out 16 transparent frames in a 4 by 4 grid, starting at the upper left. Frame one is also used
+with Reduce Motion. Keep the center of the trim readable. Asset filenames are lowercase
 ASCII with digits, hyphens or underscores. The loader accepts local PNGs only,
 up to 4 MiB and 2048 pixels per side each, with a 4-megapixel total per pack
 after resizing to the nearest supported texture sizes.
@@ -49,8 +58,8 @@ An invalid artwork update leaves the last usable pack visible during the session
 
 To publish Arcade Cabinet, use the ready-made `Arcade-Cabinet.zip` in this folder.
 For another pack, ZIP its folder. Open **Decoration Shop →
-Owner Studio → Uploads**. Select **Free** or **Premium**, enter a price for a
+Owner Studio → Uploads → Themes**. Select **Free** or **Premium**, enter a price for a
 premium pack, and choose **Upload and publish**. Players download through
-**Aelo Studio → HUD packs**. Premium downloads require an owned pack and a
+**Aelo Studio → Themes**. Premium downloads require an owned theme and a
 connected shop account. The viewer restores the selected online pack from the
 shop on login. Creator stores have no HUD pack upload route in this release.

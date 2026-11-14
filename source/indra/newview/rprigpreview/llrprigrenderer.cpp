@@ -41,7 +41,10 @@ bool bodyJoint(std::string_view name)
 
 bool Renderer::setModel(const ImportedModel& model)
 {
-    return prepare(model, mSurfaces);
+    if (!prepare(model, mSurfaces)) return false;
+    mModelCenter = (model.boundsMin + model.boundsMax) * .5f;
+    mModelRadius = glm::length(model.boundsMax - model.boundsMin) * .5f;
+    return true;
 }
 
 bool Renderer::setBody(const ImportedModel& body)
@@ -107,6 +110,8 @@ bool Renderer::prepare(const ImportedModel& model, std::vector<DrawSurface>& des
 void Renderer::clearModel()
 {
     mSurfaces.clear();
+    mFitModel = false;
+    mModelRadius = 0.f;
     invalidate();
 }
 
@@ -121,6 +126,7 @@ void Renderer::release()
 void Renderer::setView(View view)
 {
     mView = view;
+    mFitModel = false;
     mPan = glm::vec3(0.f);
     mYaw = 0.f;
     mPitch = 0.07f;
@@ -146,6 +152,14 @@ void Renderer::setView(View view)
     invalidate();
 }
 
+void Renderer::fitModel()
+{
+    if (mSurfaces.empty()) return;
+    setView(View::Front);
+    mFitModel = true;
+    invalidate();
+}
+
 void Renderer::orbit(float x, float y)
 {
     mYaw = std::remainder(mYaw - x * 0.01f, F_TWO_PI);
@@ -163,7 +177,7 @@ void Renderer::pan(float x, float y)
 
 void Renderer::zoom(int clicks)
 {
-    mDistance = llclamp(mDistance * std::pow(1.12f, static_cast<float>(clicks)), 0.17f, 20.f);
+    mDistance = llclamp(mDistance * std::pow(1.12f, static_cast<float>(clicks)), mFitModel ? .55f : .17f, 20.f);
     invalidate();
 }
 
@@ -273,11 +287,17 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
             const int finger = rig.find(mView == View::LeftHand ? "mHandMiddle3Left" : "mHandMiddle3Right");
             if (wrist >= 0 && finger >= 0) center = (mPose[wrist].position + mPose[finger].position) * 0.5f;
         }
-        center += mPan;
+        if (mFitModel) center = mModelCenter;
+        center += mPan * (mFitModel ? std::max(.015f, mModelRadius) : 1.f);
         const glm::vec3 direction(std::cos(mPitch) * std::cos(mYaw), std::cos(mPitch) * std::sin(mYaw), std::sin(mPitch));
         const float aspect = static_cast<float>(mWidth) / mHeight;
-        const glm::mat4 projection = glm::perspective(glm::radians(41.f), aspect, 0.015f, 80.f);
-        const float distance = mView == View::Hands ? mDistance / std::max(0.45f, std::min(1.f, aspect)) : mDistance;
+        const float radius = std::max(.015f, mModelRadius);
+        const float fitting = std::max(.1f, std::min(1.f, aspect));
+        const float distance = mFitModel ? radius * mDistance / fitting :
+            mView == View::Hands ? mDistance / std::max(.45f, std::min(1.f, aspect)) : mDistance;
+        const glm::mat4 projection = glm::perspective(glm::radians(41.f), aspect,
+            mFitModel ? std::max(.001f, distance * .001f) : .015f,
+            mFitModel ? std::max(80.f, distance + radius * 4.f) : 80.f);
         const glm::mat4 view = glm::lookAt(center + direction * distance, center, glm::vec3(0.f, 0.f, 1.f));
         gGL.matrixMode(LLRender::MM_PROJECTION); gGL.loadMatrix(glm::value_ptr(projection));
         gGL.matrixMode(LLRender::MM_MODELVIEW); gGL.loadMatrix(glm::value_ptr(view));

@@ -29,6 +29,7 @@
 #include "llaurexaglass.h"
 
 #include "lltextbase.h"
+#include "llchatentry.h"
 #include "llaurexatextfx.h"
 
 #include "llemojidictionary.h"
@@ -1595,14 +1596,11 @@ void LLTextBase::draw()
     }
 
     bool should_clip = mClip || mScroller != NULL;
-    LLRect effect_clip=text_rect;
-    if(getName().find("aurexa_pack_text")==0 && AurexaTextFX::settings().kind!=AurexaTextFX::Kind::None){
-        effect_clip.mLeft-=6;effect_clip.mRight+=6;effect_clip.mTop+=6;effect_clip.mBottom-=6;
-    }
-    // A long unwrapped line can have a document rectangle wider than its
-    // control. Clip to the allocated widget as well as the visible lines.
-    if (should_clip) effect_clip.intersectWith(getLocalRect());
-    { LLLocalClipRect clip(effect_clip, should_clip);
+    // Glyphs, links and text effects can extend outside the line's advance
+    // box. Use the control (or the scroll viewport) as the clipping boundary.
+    // This still prevents unwrapped text from covering adjacent controls.
+    LLRect text_clip = mScroller ? text_rect : getLocalRect();
+    { LLLocalClipRect clip(text_clip, should_clip);
 
         // draw document view
         if (mScroller)
@@ -1616,7 +1614,22 @@ void LLTextBase::draw()
 
         drawHighlightedBackground();
         drawSelectionBackground();
-        drawText();
+        // Only chat composers supply a draft recipe. The caret and children
+        // are drawn outside this scope, including when the IME is open.
+        if (!mReadOnly && !getWText().empty() &&
+            (getName() == "chat_editor" || getName() == "message") &&
+            dynamic_cast<const LLChatEntry*>(this))
+        {
+            const LLColor4 background = AurexaGlass::enabled(this)
+                ? LLUIColorTable::instance().getColor("AurexaOrbitSurface").get()
+                : (hasFocus() ? mFocusBgColor.get() : mWriteableBgColor.get());
+            const bool dark = AeloAppearance::contrast(LLColor4::white, background) >=
+                              AeloAppearance::contrast(LLColor4::black, background);
+            AurexaTextFX::Scope draft(AurexaTextFX::draftStyle(dark));
+            AurexaTextFX::GlyphScope use_draft(true);
+            drawText();
+        }
+        else drawText();
         drawCursor();
     }
 
@@ -2590,8 +2603,21 @@ bool LLTextBase::useLabel() const
 
 void LLTextBase::setFont(const LLFontGL* font)
 {
+    if (!font || font == mFont) return;
+    const auto* previous = mFont;
     mFont = font;
     mStyleDirty = true;
+    // Update runs that inherited the control's font. Preserve explicitly
+    // styled runs, emoji, links and their colors across a window resize.
+    for (auto segment : mSegments)
+    {
+        const auto style = segment->getStyle();
+        if (!style || style->isImage() || style->getFont() != previous) continue;
+        LLStyleSP resized = new LLStyle(*style);
+        resized->setFont(font);
+        segment->setStyle(resized);
+    }
+    needsReflow();
 }
 
 void LLTextBase::needsReflow(S32 index)
@@ -3680,7 +3706,7 @@ F32 LLNormalTextSegment::drawClippedSegment(S32 seg_start, S32 seg_end, S32 sele
     if (mEditor.getName().find("aurexa_pack_text") != 0) color = AurexaGlass::ink(color, &mEditor);
     const std::string& editor_name=mEditor.getName();
     AurexaTextFX::GlyphScope glyph_ink(!mStyle->isLink() &&
-        (editor_name=="aurexa_pack_text_message" || editor_name=="aurexa_pack_text_body" || editor_name=="aurexa_pack_text_preview"));
+        (AurexaTextFX::glyphs() || editor_name=="aurexa_pack_text_message" || editor_name=="aurexa_pack_text_body" || editor_name=="aurexa_pack_text_preview"));
     // Cached font vertices would freeze the animation on its first frame.
     bool use_font_buffers = useFontBuffers() && !AurexaTextFX::active();
 

@@ -22,6 +22,28 @@ inline bool isReaction(std::string_view name)
     return false;
 }
 
+// Only files served by our own media service are eligible for inline loading
+// until a privacy relay can verify and serve third-party renditions.
+inline bool firstPartyGif(std::string_view url, std::string_view origin)
+{
+    constexpr std::string_view prefix = "/static/chat-gifs/", suffix = ".gif";
+    if (origin.empty() || !url.starts_with(origin)) return false;
+    url.remove_prefix(origin.size());
+    if (!url.starts_with(prefix) || !url.ends_with(suffix) ||
+        url.size() <= prefix.size() + suffix.size()) return false;
+    return isReaction(url.substr(prefix.size(), url.size() - prefix.size() - suffix.size()));
+}
+
+inline std::string_view notoEmoji(std::string_view url)
+{
+    constexpr std::string_view host = "https://fonts.gstatic.com/s/e/notoemoji/latest/";
+    constexpr std::string_view suffix = "/512.gif";
+    if (!url.starts_with(host) || !url.ends_with(suffix) || url.size() <= host.size() + suffix.size()) return {};
+    const auto code = url.substr(host.size(), url.size() - host.size() - suffix.size());
+    if (code.size() > 24 || code.find_first_not_of("0123456789abcdef_") != code.npos) return {};
+    return code;
+}
+
 enum class Kind { None, Image, Video, YouTube, Twitch, Vimeo };
 
 struct Link
@@ -52,6 +74,15 @@ inline bool approvedOrigin(std::string_view value)
 {
     return value.size() <= 253 && value.substr(0, 8) == "https://" &&
         isHost(value.substr(8)) && value.back() >= 'a' && value.back() <= 'z';
+}
+
+inline std::string inlineGifUrl(std::string_view source, std::string_view origin)
+{
+    if (!approvedOrigin(origin)) return {};
+    if (firstPartyGif(source, origin)) return std::string(source);
+    const auto emoji = notoEmoji(source);
+    if (emoji.empty()) return {};
+    return std::string(origin) + "/v1/chat/emoji/" + std::string(emoji) + ".gif";
 }
 
 inline bool giphyMedia(std::string_view host)

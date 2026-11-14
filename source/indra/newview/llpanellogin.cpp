@@ -1713,7 +1713,8 @@ void LLPanelLogin::draw()
     // per-frame asset allocation. A 120-second period has no loop seam.
     const bool gothic = AurexaGlass::chromeHearts();
     const std::string style = AurexaGlass::presentation();
-    const bool illustratedScene = AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None;
+    const bool usesFormArtwork = style == "glasshouse" ||
+        AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None;
     if (mLoginTheme != style) { mLoginTheme = style; updateLoginLayout(); }
     for (const auto& entry : {std::make_pair("login_card_surface", "LoginCard"),
                              std::make_pair("username_combo_surface", "LoginField"),
@@ -1750,18 +1751,23 @@ void LLPanelLogin::draw()
     AurexaThemePalette::updateEnvironment();
     bool wallpaper = AurexaLoginBackground::draw(getRect().getWidth(), getRect().getHeight(), false) ||
         AeloHudPack::wallpaper(getLocalRect());
-    if (!wallpaper && gSavedSettings.getString("AeloActiveHudPack") == "shop:hudpack_arcade_cabinet")
+    const auto savedPack = gSavedSettings.getString("AeloActiveHudPack");
+    if (!wallpaper && savedPack.starts_with("shop:"))
     {
         // Login runs before shop entitlements are available. The public art is
         // enough for the backdrop; the paid pack still loads through the shop.
-        if (const auto poster = LLUI::getUIImage("AeloArcadeLoginBackdrop"))
+        const char* image = AeloHudPack::posterImage(savedPack);
+        if (const auto poster = image ? LLUI::getUIImage(image) : LLUIImagePtr())
         {
             const F32 aspect = 16.f / 9.f;
             const S32 width = ll_round(llmax(w, h * aspect));
             const S32 height = ll_round(llmax(h, w / aspect));
-            poster->draw((S32(w) - width) / 2, (S32(h) - height) / 2, width, height);
+            const S32 x = (S32(w) - width) / 2, y = (S32(h) - height) / 2;
+            const LLRect scene(x, y + height, x + width, y);
+            poster->draw(scene);
+            AeloHudPack::loginArtwork(savedPack, savedPack == "shop:hudpack_night_service" ? scene : getLocalRect());
             const bool animate = AurexaLoginAnimation::enabled() && gSavedSettings.getBOOL("AurexaPremiumMotion");
-            if (animate)
+            if (animate && savedPack == "shop:hudpack_arcade_cabinet")
             {
                 const F32 t = F32(std::fmod(LLFrameTimer::getElapsedSeconds(), 4.)) * .25f;
                 const S32 line = ll_round(h * (1.f - t));
@@ -1829,7 +1835,7 @@ void LLPanelLogin::draw()
                 static_cast<S32>(w*.6f),static_cast<S32>(h*.8f),LLColor4(1.f,.92f,.82f,.08f));
         }
     }
-    if(!modern && !wallpaper && motion && !illustratedScene && !AurexaGlass::premiumStyle().empty() && style!="contact_sheet") {
+    if(!modern && !wallpaper && motion && !usesFormArtwork && !AurexaGlass::premiumStyle().empty() && style!="contact_sheet") {
         const F32 age=F32(std::fmod(AurexaLoginAnimation::time(),5.8));
         AurexaPremium::ornament(AurexaGlass::premiumStyle(),LLRect(24,S32(h)-30,S32(w*.43f),48),age,.55f,true);
     }
@@ -1850,9 +1856,9 @@ void LLPanelLogin::draw()
     }
     LLPanel::draw();
     if(animatedLogo)animatedLogo->setRect(logoRect);
-    // These scenes already draw their complete card as the first child inside
-    // the form. Their Frame renderer paints a filled panel over everything.
-    if(!illustratedScene && !AurexaGlass::artStyle().empty()) {
+    // The first child draws these scenes' complete card behind the form.
+    // Their Frame renderer includes a fill, so it cannot be used as trim.
+    if(!usesFormArtwork && !AurexaGlass::artStyle().empty()) {
         for(const char* name:{"login_card_surface","news_surface"}) {
             if(auto* card=findChild<LLIconCtrl>(name)) {
                 if(card->getVisible()) {

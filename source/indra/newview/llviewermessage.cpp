@@ -4829,6 +4829,8 @@ static void process_money_balance_reply_extended(LLMessageSystem* msg)
 
         // make notification loggable
         payload["from_id"] = source_id;
+        payload["received_amount"] = amount;
+        payload["payer_is_group"] = is_name_group;
         notification = "PaymentReceived";
     }
 

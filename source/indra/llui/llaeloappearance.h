@@ -5,6 +5,7 @@
 #include "llfocusmgr.h"
 #include "llframetimer.h"
 #include <array>
+#include <cmath>
 #include <string_view>
 
 namespace AeloAppearance
@@ -142,6 +143,40 @@ struct WindowTransform
 };
 inline WindowTransform windowTransform;
 inline LLRect windowOrigin;
+inline constexpr F32 popoverOpenSeconds = .24f;
+inline constexpr F32 popoverCloseSeconds = .15f;
+inline constexpr F32 popoverReducedSeconds = .08f;
+
+inline F32 popoverEase(F32 phase)
+{
+    const F32 t = llclamp(phase, 0.f, 1.f);
+    constexpr F32 damping = 7.f;
+    const F32 rest = (1.f + damping * t) * std::exp(-damping * t);
+    const F32 finalRest = (1.f + damping) * std::exp(-damping);
+    return (1.f - rest) / (1.f - finalRest);
+}
+
+struct PopoverMotion
+{
+    F64 started = 0.;
+    F32 from = 0.f;
+    F32 to = 0.f;
+    F32 duration = 0.f;
+
+    F32 sample(F64 now) const
+    {
+        if (duration <= 0.f) return to;
+        return from + (to - from) * popoverEase(F32((now - started) / duration));
+    }
+
+    void retarget(F64 now, F32 next, F32 seconds)
+    {
+        from = sample(now);
+        to = next;
+        started = now;
+        duration = seconds;
+    }
+};
 
 class ScopedWindowOrigin
 {

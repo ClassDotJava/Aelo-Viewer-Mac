@@ -1,6 +1,7 @@
 /** Load bounded, local Orbit layouts and PNG artwork off the UI thread. */
 #include "llviewerprecompiledheaders.h"
 #include "llaelohudpack.h"
+#include "llaurexaprofiledraw.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
 #include "llaurexarp.h"
@@ -10,11 +11,13 @@
 #include "llfile.h"
 #include "llframetimer.h"
 #include "llimagepng.h"
+#include "llsdjson.h"
 #include "llsdutil.h"
 #include "lluiimage.h"
 #include "llaeloappearance.h"
 #include "llaurexaglass.h"
 #include "llviewercontrol.h"
+#include "llnotificationsutil.h"
 #include "llviewertexture.h"
 #include "lllocalcliprect.h"
 #include "llrender2dutils.h"
@@ -24,6 +27,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <system_error>
 
 namespace AeloHudPack
@@ -36,11 +40,13 @@ constexpr const char* librarySetting = "AeloDownloadedHudPacks";
 constexpr std::string_view shopPrefix = "shop:";
 constexpr std::string_view listingPrefix = "hudpack_";
 constexpr std::array roles{"dock", "button", "hover", "selected", "compass", "drawer", "status",
-    "window", "wallpaper"};
+    "window", "wallpaper", "motion_art", "scene_train", "chat"};
 constexpr size_t artCount = size_t(Art::Count);
 constexpr size_t catalogLimit = 64;
 constexpr int maxPngBytes = 4 * 1024 * 1024;
 constexpr U32 maxPixels = 4 * 1024 * 1024;
+constexpr S32 kittyDockAtlasSize = 1024;
+constexpr std::string_view kittyTheme = "kitty_hotline";
 constexpr U32 textureSide(U32 pixels)
 {
     U32 side = 1;
@@ -56,11 +62,23 @@ struct Entry
 };
 std::map<std::string, Entry> entries;
 std::vector<Listing> listings;
-Entry selected;
+struct Artwork
+{
+    Entry entry;
+    std::array<LLUIImagePtr, artCount> images;
+    LLPointer<LLViewerTexture> kittyDockKeys;
+    F32 wallpaperAspect = 0.f;
+    bool ready = false;
+    bool compatibility = false;
+};
+Artwork installed, trial;
+bool previewing = false;
+bool previewReady = false;
+unsigned previewRequest = 0;
+std::string trialSelection, trialToken, trialStatus;
 std::string requested;
-std::array<LLUIImagePtr, artCount> images;
-std::array<LLPointer<LLImageRaw>, artCount> decoded;
-bool ready = false, busy = false, scanning = false, scanned = false;
+std::string applied;
+bool busy = false, scanning = false, scanned = false;
 bool failed = false;
 unsigned serial = 0, listSerial = 0, request = 0;
 std::vector<ShopListing> shopListings;
@@ -71,7 +89,34 @@ unsigned shopSerial = 0, shopRequest = 0, shopFetch = 0;
 bool shopBusy = false, catalogBusy = false, restoreShop = false;
 bool catalogRequested = false;
 bool restoreAttempted = false;
+bool catalogCacheRequested = false;
+bool catalogOnline = false;
 F64 nextShopCheck = 0.;
+struct Thumbnail
+{
+    LLUIImagePtr image;
+    F64 retry = 0.;
+    F64 touched = 0.;
+    bool pending = false;
+};
+std::map<std::string, Thumbnail> thumbnails;
+size_t pendingThumbnails = 0;
+
+Artwork& visibleArtwork() { return previewing ? trial : installed; }
+bool safeFrames() { static LLCachedControl<bool> enabled(gSavedSettings, "AeloSafeThemeFrames", true); return enabled; }
+constexpr bool needsSlice(Art role)
+{
+    return role <= Art::Selected || role == Art::Drawer || role == Art::Status || role == Art::Window || role == Art::Chat;
+}
+bool lowDensity(const Artwork& value)
+{
+    const auto scale = LLUI::getScaleFactor();
+    for (size_t i = 0; i < artCount; ++i)
+        if (value.images[i] && needsSlice(Art(i)) &&
+            llmax(scale.mV[VX], scale.mV[VY]) > F32(value.entry.design.frames[i].tier) + .01f)
+            return true;
+    return false;
+}
 
 bool shopID(std::string_view id)
 {
@@ -225,6 +270,32 @@ bool parseManifest(const LLSD& data, Entry& out)
             out.artwork[size_t(role - roles.begin())] = file;
         }
     }
+    // Legacy manifests carry no source-pixel geometry. Keep their colors and
+    // layouts but fall back to a shape for surfaces that need slicing.
+    const auto quality = data["quality"];
+    if (quality.isMap())
+    {
+        if (!integer(quality, "chat_inset", d.chatInset, 8, 24)) d.chatInset = 10;
+        const auto frames = quality["frames"];
+        for (size_t i = 0; i < artCount; ++i)
+        {
+            const auto value = frames[roles[i]], insets = value["margins"];
+            AeloFramePolicy::Frame spec;
+            if (!value.isMap() || !insets.isArray() || insets.size() != 4 ||
+                !value["tier"].isInteger() || !value["min_aspect"].isInteger() ||
+                !value["max_aspect"].isInteger() ||
+                !integer(value, "tier", spec.tier, 1, 4) || spec.tier == 3 ||
+                !integer(value, "min_aspect", spec.minAspect, 20, 2400) ||
+                !integer(value, "max_aspect", spec.maxAspect, spec.minAspect, 2400)) continue;
+            bool valid = true;
+            for (int j = 0; j < 4; ++j)
+            {
+                spec.margins[j] = insets[j].asInteger();
+                valid = valid && insets[j].isInteger() && spec.margins[j] >= 1 && spec.margins[j] <= 256;
+            }
+            if (valid) d.frames[i] = spec;
+        }
+    }
     out.label = {id, name};
     return true;
 }
@@ -242,9 +313,13 @@ struct Loaded
 {
     bool valid = true;
     std::array<LLPointer<LLImageRaw>, artCount> artwork;
+    F32 wallpaperAspect = 0.f;
+    std::array<std::array<S32, 2>, artCount> size{};
+    LLPointer<LLImageRaw> kittyDockKeys = nullptr;
 };
 
-LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used)
+LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used, F32* aspect = nullptr,
+                                Art role = Art::Count, std::array<S32, 2>* source = nullptr)
 {
     constexpr std::array<unsigned char, 16> signature{137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
     if (bytes.size() < 24 || bytes.size() > maxPngBytes ||
@@ -257,6 +332,10 @@ LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used)
     };
     const U32 width = dimension(16), height = dimension(20);
     if (!width || width > 2048 || !height || height > 2048) return {};
+    if (role == Art::MotionArt && (width != height || (width != 256 && width != 512))) return {};
+    if (role == Art::SceneTrain && (width != 1024 || height != 128)) return {};
+    if (aspect) *aspect = F32(width) / F32(height);
+    if (source) *source = {S32(width), S32(height)};
     const U32 texWidth = textureSide(width), texHeight = textureSide(height);
     used += texWidth * texHeight;
     if (used > maxPixels) return {};
@@ -267,8 +346,76 @@ LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used)
     if (!png->updateData() || U32(png->getWidth()) != width || U32(png->getHeight()) != height) return {};
     LLPointer<LLImageRaw> raw = new LLImageRaw;
     if (!png->decode(raw.get(), 0.f) || (raw->getComponents() != 3 && raw->getComponents() != 4)) return {};
-    if ((texWidth != width || texHeight != height) && !raw->scale(S32(texWidth), S32(texHeight))) return {};
+    // Keep the original texels and pad the backing GL texture if necessary.
+    // Preview and standalone textures remain backward compatible.
+    if ((texWidth != width || texHeight != height) &&
+        !raw->scale(S32(texWidth), S32(texHeight), role == Art::Count)) return {};
     return raw;
+}
+
+LLPointer<LLImageRaw> decodeThumbnail(std::string_view bytes)
+{
+    if (bytes.size() > 1024 * 1024) return {};
+    U32 used = 0;
+    return decodePng(bytes, used);
+}
+
+std::string readPngFile(const fs::path& file)
+{
+    std::error_code error;
+    if (!plain(file, false)) return {};
+    const auto size = fs::file_size(file, error);
+    if (error || size < 24 || size > maxPngBytes) return {};
+    llifstream input(file, std::ios::binary);
+    std::string bytes(size_t(size), '\0');
+    if (!input.read(bytes.data(), std::streamsize(size))) return {};
+    return bytes;
+}
+
+LLPointer<LLImageRaw> readKittyDockKeys(const Entry& entry)
+{
+    if (entry.label.id != kittyTheme) return {};
+    const auto file = path(gDirUtilp->getExpandedFilename(LL_PATH_SKINS, "default", "textures",
+        "aurexa/kitty_hotline/dock-keys.png"));
+    U32 used = 0;
+    std::array<S32, 2> size{};
+    auto raw = decodePng(readPngFile(file), used, nullptr, Art::Count, &size);
+    if (size[0] != kittyDockAtlasSize || size[1] != kittyDockAtlasSize) return {};
+    return raw;
+}
+
+void saveThumbnail(const fs::path& file, const std::string& key, const std::string& bytes)
+{
+    static std::mutex diskMutex;
+    std::lock_guard lock(diskMutex);
+    auto temporary = file;
+    temporary += "." + LLUUID::generateNewID().asString() + ".tmp";
+    llofstream output(temporary, std::ios::binary | std::ios::trunc);
+    output.write(key.data(), std::streamsize(key.size()));
+    output.write(bytes.data(), std::streamsize(bytes.size()));
+    output.close();
+    if (!output.fail()) LLFile::rename(temporary, file);
+    std::error_code error;
+    fs::remove(temporary, error);
+}
+
+void finishThumbnail(const std::string& url, const LLPointer<LLImageRaw>& raw)
+{
+    auto& thumbnail = thumbnails.at(url);
+    thumbnail.pending = false;
+    --pendingThumbnails;
+    if (raw)
+    {
+        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), false);
+        if (texture && texture->hasGLTexture())
+        {
+            texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+            thumbnail.image = new LLUIImage(url, LLPointer<LLTexture>(texture.get()));
+            return;
+        }
+    }
+    thumbnail.retry = LLFrameTimer::getElapsedSeconds() + 60.;
+    LL_WARNS("AeloStudio") << "theme preview could not be loaded." << LL_ENDL;
 }
 
 Loaded readArtwork(const Entry& entry)
@@ -278,18 +425,14 @@ Loaded readArtwork(const Entry& entry)
     for (size_t i = 0; i < artCount; ++i)
     {
         if (entry.artwork[i].empty()) continue;
-        const auto file = entry.path / entry.artwork[i];
-        std::error_code ec;
-        if (!plain(entry.path.parent_path(), true) || !plain(entry.path, true) || !plain(file, false))
+        if (!plain(entry.path.parent_path(), true) || !plain(entry.path, true))
             return Loaded{false, {}};
-        const auto size = fs::file_size(file, ec);
-        if (ec || size < 24 || size > maxPngBytes) return Loaded{false, {}};
-        llifstream input(file, std::ios::binary);
-        std::string bytes(size_t(size), '\0');
-        if (!input.read(bytes.data(), std::streamsize(size))) return Loaded{false, {}};
-        result.artwork[i] = decodePng(bytes, used);
+        const auto bytes = readPngFile(entry.path / entry.artwork[i]);
+        result.artwork[i] = decodePng(bytes, used, i == size_t(Art::Wallpaper) ? &result.wallpaperAspect : nullptr,
+            Art(i), &result.size[i]);
         if (!result.artwork[i]) return Loaded{false, {}};
     }
+    result.kittyDockKeys = readKittyDockKeys(entry);
     return result;
 }
 
@@ -299,6 +442,8 @@ Loaded shopArtwork(const Entry& entry, const LLSD& files)
     U32 used = 0;
     size_t total = 0;
     std::map<std::string, LLPointer<LLImageRaw>> byFile;
+    std::map<std::string, F32> aspects;
+    std::map<std::string, std::array<S32, 2>> sizes;
     for (size_t i = 0; i < artCount; ++i)
     {
         const auto& name = entry.artwork[i];
@@ -306,6 +451,8 @@ Loaded shopArtwork(const Entry& entry, const LLSD& files)
         if (const auto existing = byFile.find(name); existing != byFile.end())
         {
             result.artwork[i] = existing->second;
+            result.size[i] = sizes.at(name);
+            if (i == size_t(Art::Wallpaper)) result.wallpaperAspect = aspects.at(name);
             continue;
         }
         const auto file = files[name];
@@ -313,16 +460,25 @@ Loaded shopArtwork(const Entry& entry, const LLSD& files)
         total += encoded.size();
         if (!file.isString() || encoded.empty() || encoded.size() > (maxPngBytes * 4u + 2u) / 3u + 2u ||
             total > 12u * 1024u * 1024u) return Loaded{false, {}};
-        result.artwork[i] = decodePng(LLBase64::decodeAsString(encoded), used);
+        F32 aspect = 0.f;
+        result.artwork[i] = decodePng(LLBase64::decodeAsString(encoded), used, &aspect, Art(i), &result.size[i]);
         if (!result.artwork[i]) return Loaded{false, {}};
         byFile.emplace(name, result.artwork[i]);
+        aspects.emplace(name, aspect);
+        sizes.emplace(name, result.size[i]);
+        if (i == size_t(Art::Wallpaper)) result.wallpaperAspect = aspect;
     }
-    return files.size() == S32(byFile.size()) ? result : Loaded{false, {}};
+    if (files.size() != S32(byFile.size())) return Loaded{false, {}};
+    result.kittyDockKeys = readKittyDockKeys(entry);
+    return result;
 }
+
+bool drawKittyDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bool pressed, F32 offset);
 
 bool drawShared(AurexaGlass::PackSurface kind, const LLRect& box, F32 alpha)
 {
     using Surface = AurexaGlass::PackSurface;
+    const auto& selected = visibleArtwork().entry;
     const auto& d = selected.design;
     const bool window = kind == Surface::Window || kind == Surface::Panel;
     const auto art = window ? Art::Window :
@@ -330,10 +486,12 @@ bool drawShared(AurexaGlass::PackSurface kind, const LLRect& box, F32 alpha)
         kind == Surface::Dock || kind == Surface::VerticalDock ? Art::Dock : Art::Button;
     if (box.getWidth() < 6 || box.getHeight() < 6 || selected.artwork[size_t(art)].empty()) return false;
     const F32 opacity = kind == Surface::Panel ? alpha * .86f : alpha;
-    AurexaProfileDraw::silhouette(box, AurexaProfileDraw::Shape::Step, d.edge % opacity, d.edge % opacity, 7.f);
+    const auto shape = window || art == Art::Dock ? d.dock : d.button;
+    const F32 radius = F32(d.radius);
+    AurexaProfileDraw::silhouette(box, shape, d.edge % opacity, d.edge % opacity, radius);
     LLRect inner(box);
     inner.stretch(-1);
-    AurexaProfileDraw::silhouette(inner, AurexaProfileDraw::Shape::Step, d.raised % opacity, d.surface % opacity, 7.f);
+    AurexaProfileDraw::silhouette(inner, shape, d.raised % opacity, d.surface % opacity, radius);
     if (window || art == Art::Dock || inner.getWidth() < inner.getHeight() * 2 ||
         selected.artwork[size_t(Art::Drawer)].empty())
     {
@@ -343,31 +501,91 @@ bool drawShared(AurexaGlass::PackSurface kind, const LLRect& box, F32 alpha)
     else
     {
         draw(Art::Drawer, inner, opacity);
-        drawMotion(Art::Drawer, inner, motionPhase(), opacity);
+        drawMotion(art, inner, motionPhase(), opacity);
         const auto light = art == Art::Selected ? d.text : d.accent;
-        gl_rect_2d(inner.mLeft + 4, inner.mBottom + 2, inner.mRight - 4, inner.mBottom + 1,
-            light % (opacity * (art == Art::Selected ? .9f : art == Art::Hover ? .65f : .3f)));
+        if (inner.getWidth() > 8)
+            gl_rect_2d(inner.mLeft + 4, inner.mBottom + 2, inner.mRight - 4, inner.mBottom + 1,
+                light % (opacity * (art == Art::Selected ? .9f : art == Art::Hover ? .65f : .3f)));
     }
     return true;
 }
 
-void clearArtwork()
+void artworkChanged()
 {
-    ready = false;
-    decoded = {};
-    images = {};
-    AurexaGlass::drawPackSurface = nullptr;
+    const auto& view = visibleArtwork();
+    AurexaGlass::drawPackSurface = view.ready && view.images[size_t(Art::Window)] ? drawShared : nullptr;
+    AurexaGlass::drawPackDockKey = view.ready && view.kittyDockKeys ? drawKittyDockKey : nullptr;
+    if (AurexaGlass::drawPackSurface)
+    {
+        const auto& d = view.entry.design;
+        AurexaGlass::packTheme = view.entry.label.id;
+        using Shape = AurexaProfileDraw::Shape;
+        using Control = AeloAppearance::Shape;
+        AurexaGlass::packControlShape = d.button == Shape::Oval || d.button == Shape::Capsule ? Control::Capsule :
+            d.button == Shape::Round ? Control::Squircle : Control::Bevel;
+        AurexaGlass::packControlRoundness = llclamp(d.radius / 17.f, .32f, 1.f);
+        AurexaGlass::packInk = d.text;
+        AurexaGlass::packAccent = d.accent;
+        AurexaGlass::packEdge = d.edge;
+        AurexaGlass::packSurfaceColor = d.surface;
+        AurexaGlass::packRaisedColor = d.raised;
+        const auto muted = AurexaProfileDraw::mix(d.text, d.surface, .24f);
+        AurexaGlass::packMuted = AeloAppearance::contrast(muted, d.raised) >= 4.5f &&
+            AeloAppearance::contrast(muted, d.surface) >= 4.5f ? muted : d.text;
+    }
     ++serial;
 }
 
-void activate(const Entry& candidate, Loaded result)
+void clearArtwork()
 {
-    selected = candidate;
-    decoded = std::move(result.artwork);
-    images = {};
-    ready = true;
-    AurexaGlass::drawPackSurface = candidate.artwork[size_t(Art::Window)].empty() ? nullptr : drawShared;
-    ++serial;
+    applied.clear();
+    installed = {};
+    artworkChanged();
+}
+
+bool prepare(const Entry& candidate, const Loaded& result, Artwork& target)
+{
+    if (!result.valid) return false;
+    Artwork next;
+    next.entry = candidate;
+    next.wallpaperAspect = result.wallpaperAspect;
+    for (size_t index = 0; index < artCount; ++index)
+    {
+        const auto& raw = result.artwork[index];
+        if (!raw) continue;
+        const bool slice = needsSlice(Art(index));
+        // Mipmap independent images. Atlas cells must use bilinear filtering
+        // with a sample inset until art is supplied with mip-safe gutters.
+        const bool atlas = index == size_t(Art::MotionArt);
+        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), !atlas && !slice);
+        if (!texture || !texture->hasGLTexture()) return false;
+        texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+        texture->setFilteringOption(!atlas && !slice ? LLTexUnit::TFO_TRILINEAR : LLTexUnit::TFO_BILINEAR);
+        auto image = new LLUIImage(candidate.artwork[index], LLPointer<LLTexture>(texture.get()));
+        next.images[index] = image;
+        const auto& size = result.size[index];
+        if (size[0] != raw->getWidth() || size[1] != raw->getHeight())
+            image->setClipRegion(LLRectf(0.f, F32(size[1]) / raw->getHeight(), F32(size[0]) / raw->getWidth(), 0.f));
+        if (index == size_t(Art::Window))
+            image->setScaleRegion(LLRectf(.06f, .88f, .94f, .08f));
+        if (slice && !candidate.design.frames[index].fitsSource(size[0], size[1]))
+            next.compatibility = true;
+    }
+    if (result.kittyDockKeys)
+    {
+        auto texture = LLViewerTextureManager::getLocalTexture(result.kittyDockKeys.get(), false);
+        if (texture && texture->hasGLTexture())
+        {
+            texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+            texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
+            next.kittyDockKeys = std::move(texture);
+        }
+    }
+    if (candidate.label.id == kittyTheme && !next.kittyDockKeys)
+        LL_WARNS("AeloStudio") << "Could not load Kitty Hotline dock-key artwork. Using theme buttons." << LL_ENDL;
+    next.ready = true;
+    target = std::move(next);
+    return true;
 }
 
 void load(const std::string& id)
@@ -394,12 +612,13 @@ void load(const std::string& id)
         {
             if (current != request) return;
             busy = false;
-            if (!result.valid)
+            if (!prepare(candidate, result, installed))
             {
                 failed = true;
                 return; // Keep the last good theme if a replacement is corrupt.
             }
-            activate(candidate, std::move(result));
+            applied = requested;
+            artworkChanged();
         });
     if (!busy) failed = true;
 }
@@ -453,7 +672,7 @@ const std::vector<Listing>& catalog() { return listings; }
 const std::vector<ShopListing>& shopCatalog() { return shopListings; }
 unsigned shopRevision() { return shopSerial; }
 bool downloading() { return shopBusy || catalogBusy; }
-bool canRemove() { return ready || busy || shopBusy || !gSavedSettings.getString(setting).empty(); }
+bool canRemove() { return installed.ready || busy || shopBusy || !gSavedSettings.getString(setting).empty(); }
 bool downloaded(const std::string& id)
 {
     if (shopAgent.isNull() || shopOrigin.empty() || !shopID(id)) return false;
@@ -462,16 +681,77 @@ bool downloaded(const std::string& id)
 }
 std::string previewURL(const std::string& id)
 {
-    return shopOrigin.empty() || !shopID(id) ? std::string{} : shopOrigin + "/previews/" + id + ".png";
+    if (shopOrigin.empty() || !shopID(id)) return {};
+    std::string url = shopOrigin + "/previews/" + id + ".png";
+    const auto item = std::find_if(shopListings.begin(), shopListings.end(), [&](const ShopListing& row) { return row.id == id; });
+    // Keep the final extension recognizable by the viewer's texture fetcher.
+    if (item != shopListings.end() && !item->version.empty()) url += "?v=" + item->version + ".png";
+    return url;
+}
+LLUIImagePtr thumbnail(const std::string& url)
+{
+    if (shopOrigin.empty() || !url.starts_with(shopOrigin) ||
+        !std::string_view(url).substr(shopOrigin.size()).starts_with("/previews/hudpack_")) return {};
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    auto found = thumbnails.find(url);
+    if (found == thumbnails.end() && thumbnails.size() >= catalogLimit)
+    {
+        auto oldest = thumbnails.end();
+        for (auto item = thumbnails.begin(); item != thumbnails.end(); ++item)
+            if (!item->second.pending && (oldest == thumbnails.end() || item->second.touched < oldest->second.touched))
+                oldest = item;
+        if (oldest == thumbnails.end()) return {};
+        thumbnails.erase(oldest);
+    }
+    auto& preview = thumbnails[url];
+    preview.touched = now;
+    if (preview.image || preview.pending || now < preview.retry || pendingThumbnails >= 4) return preview.image;
+    const auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    if (!main || !worker) return {};
+    const auto base = shopOrigin;
+    const auto route = url.substr(base.size());
+    const auto version = AurexaShopAPI::sha256(route);
+    const auto file = path(gDirUtilp->getExpandedFilename(LL_PATH_CACHE,
+        "aelo-hud-preview-" + AurexaShopAPI::sha256(base + route.substr(0, route.find('?'))) + ".cache"));
+    preview.pending = true;
+    ++pendingThumbnails;
+    if (!main->postTo(worker, [file, version] {
+        std::error_code error;
+        const auto size = fs::file_size(file, error);
+        if (error || size <= version.size() || size > 1024 * 1024 + version.size()) return LLPointer<LLImageRaw>();
+        llifstream input(file, std::ios::binary);
+        std::string data(size_t(size), '\0');
+        if (!input.read(data.data(), std::streamsize(data.size())) || !data.starts_with(version)) return LLPointer<LLImageRaw>();
+        return decodeThumbnail(std::string_view(data).substr(version.size()));
+    }, [main, worker, url, file, version, base, route](const LLPointer<LLImageRaw>& cached) {
+        if (cached) { finishThumbnail(url, cached); return; }
+        AurexaShopAPI::previewImage(base, route, [main, worker, url, file, version](const LLSD& response) {
+            const auto& bytes = response.asBinary();
+            if (!bytes.empty() && main->postTo(worker, [file, version, data = std::string(bytes.begin(), bytes.end())] {
+                auto decoded = decodeThumbnail(data);
+                if (decoded) saveThumbnail(file, version, data);
+                return decoded;
+            }, [url](const LLPointer<LLImageRaw>& raw) { finishThumbnail(url, raw); })) return;
+            finishThumbnail(url, {});
+        });
+    })) finishThumbnail(url, {});
+    return {};
 }
 const std::string& selection() { return requested; }
-std::string activeName() { return ready ? selected.label.name : std::string{}; }
+const std::string& appliedSelection() { return applied; }
+std::string activeName() { return installed.ready ? installed.entry.label.name : std::string{}; }
 std::string status()
 {
     if (!shopMessage.empty()) return shopMessage;
-    if (failed) return ready ? "Pack unavailable. Still using " + selected.label.name + "." :
+    if (failed) return installed.ready ? "Pack unavailable. Still using " + installed.entry.label.name + "." :
         "Pack unavailable. Using your current theme.";
-    if (ready) return "HUD: " + selected.label.name;
+    if (installed.ready)
+    {
+        const auto title = "Theme: " + installed.entry.label.name;
+        if (safeFrames() && lowDensity(installed)) return title + " · Low-resolution art; using simplified frames.";
+        if (safeFrames() && installed.compatibility) return title + " · Some frames use simplified artwork.";
+        return title;
+    }
     return "Place a pack in user_settings/aelo_hud_packs, then refresh.";
 }
 void select(const std::string& id)
@@ -507,6 +787,7 @@ void updateShop()
     shopToken.clear();
     catalogToken.clear();
     catalogRequested = false;
+    catalogCacheRequested = catalogOnline = false;
     restoreToken.clear();
     restoreAttempted = false;
     nextShopCheck = 0.;
@@ -518,11 +799,64 @@ void updateShop()
     shopMessage.clear();
     const auto saved = gSavedSettings.getString(setting);
     restoreShop = saved.starts_with(shopPrefix);
-    if (ready && selected.path.empty())
+    endPreview();
+    if (installed.ready && installed.entry.path.empty())
     {
         clearArtwork();
     }
     if (restoreShop) requested = saved;
+}
+
+namespace
+{
+std::vector<ShopListing> parseShopListings(const LLSD& items, bool verified)
+{
+    std::vector<ShopListing> result;
+    if (!items.isArray() || items.size() > S32(catalogLimit)) return result;
+    for (const auto& row : llsd::inArray(items))
+    {
+        const auto id = row["id"].asString(), name = row["name"].asString();
+        if (!shopID(id) || name.empty() || name.size() > 48 || !row["price"].isInteger() ||
+            row["price"].asInteger() < 0 || row["price"].asInteger() > 100000) continue;
+        auto version = row["version"].asString();
+        if (version.size() != 64 || version.find_first_not_of("0123456789abcdef") != std::string::npos)
+            version.clear();
+        const auto quality = row["quality_status"].asString();
+        result.push_back({id, name, std::move(version), row["price"].asInteger(), verified && row["owned"].asBoolean(),
+                          quality == "fail", quality == "warning"});
+    }
+    return result;
+}
+
+std::string shopCatalogCache(const std::string& origin)
+{
+    return gDirUtilp->getExpandedFilename(LL_PATH_CACHE, "aelo-hud-catalog-" + AurexaShopAPI::sha256(origin) + ".json");
+}
+
+void finishShopInstall(const std::string& id, const std::string& token)
+{
+    ++request;
+    busy = false;
+    failed = false;
+    requested = std::string(shopPrefix) + id;
+    applied = requested;
+    gSavedSettings.setString(setting, requested);
+    gSavedSettings.setBOOL("RPTopBarEnabled", true);
+    shopToken = token;
+    LLSD library = gSavedPerAccountSettings.getLLSD(librarySetting);
+    if (library[shopOrigin].has(id) || library[shopOrigin].size() < S32(catalogLimit))
+    {
+        library[shopOrigin][id] = true;
+        gSavedPerAccountSettings.setLLSD(librarySetting, library);
+    }
+    if (!token.empty())
+        for (auto& listing : shopListings)
+            if (listing.id == id) listing.owned = true;
+    ++shopSerial;
+    ++listSerial;
+    shopMessage.clear();
+    artworkChanged();
+}
 }
 
 void refreshShop()
@@ -530,13 +864,26 @@ void refreshShop()
     updateShop();
     if (catalogBusy || shopOrigin.empty() || shopAgent.isNull()) return;
     const auto origin = shopOrigin;
+    const auto cache = shopCatalogCache(origin);
+    auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    if (!catalogCacheRequested && main && worker)
+    {
+        const auto agent = shopAgent, session = shopSession;
+        catalogCacheRequested = main->postTo(worker, [cache] {
+            return parseShopListings(AurexaRP::readJSON(cache, 32 * 1024), false);
+        }, [origin, agent, session](std::vector<ShopListing> rows) {
+            if (shopAgent != agent || shopSession != session || shopOrigin != origin || catalogOnline || rows.empty()) return;
+            shopListings = std::move(rows);
+            ++shopSerial;
+        });
+    }
     const auto token = AurexaShopAccount::token();
     catalogToken = token;
     catalogRequested = true;
     const auto current = ++shopFetch;
     catalogBusy = true;
     if (!shopBusy) shopMessage.clear();
-    AurexaShopAPI::request(origin, "/v1/hud-packs", token, LLSD(), [current, token](LLSD response)
+    AurexaShopAPI::request(origin, "/v1/hud-packs", token, LLSD(), [current, token, cache, worker](LLSD response)
     {
         updateShop();
         if (current != shopFetch) return;
@@ -548,85 +895,230 @@ void refreshShop()
         }
         if (!response["items"].isArray() || response["items"].size() > S32(catalogLimit))
         {
-            if (!shopBusy) shopMessage = "Could not load the shop HUD packs.";
+            if (!shopBusy) shopMessage = "Could not load the shop themes.";
             return;
         }
-        std::vector<ShopListing> next;
-        for (const auto& row : llsd::inArray(response["items"]))
+        shopListings = parseShopListings(response["items"], true);
+        catalogOnline = true;
+        if (applied.starts_with(shopPrefix) && installed.ready && installed.entry.path.empty() &&
+            (shopToken.empty() || response["linked"].asBoolean()) &&
+            std::none_of(shopListings.begin(), shopListings.end(), [](const auto& listing) {
+                return std::string_view(applied).substr(shopPrefix.size()) == listing.id;
+            }))
         {
-            const auto id = row["id"].asString(), name = row["name"].asString();
-            if (!shopID(id) || name.empty() || name.size() > 48 || !row["price"].isInteger() ||
-                row["price"].asInteger() < 0 || row["price"].asInteger() > 100000) continue;
-            next.push_back({id, name, row["price"].asInteger(), row["owned"].asBoolean()});
+            select("");
+            shopMessage = "This theme is no longer available. Your viewer theme was restored.";
         }
-        shopListings = std::move(next);
+        if (worker)
+        {
+            LLSD publicRows = LLSD::emptyArray();
+            for (const auto& item : shopListings)
+            {
+                LLSD row;
+                row["id"] = item.id;
+                row["name"] = item.name;
+                row["version"] = item.version;
+                row["price"] = item.price;
+                row["quality_status"] = item.needsUpdate ? "fail" : item.artWarning ? "warning" : "unchecked";
+                publicRows.append(row);
+            }
+            worker->post([cache, body = boost::json::serialize(LlsdToJson(publicRows))] {
+                AurexaRP::writeJSONText(cache, body);
+            });
+        }
         ++shopSerial;
     });
 }
 
-void download(const std::string& id)
+namespace
+{
+void requestShopArtwork(const std::string& id, bool forPreview)
 {
     updateShop();
-    if (!shopID(id) || shopBusy || shopOrigin.empty() || shopAgent.isNull()) return;
-    restoreShop = false;
-    const auto current = ++shopRequest;
+    if (!shopID(id) || (!forPreview && shopBusy) || shopOrigin.empty() || shopAgent.isNull()) return;
+    if (!forPreview) restoreShop = false;
+    auto& revision = forPreview ? previewRequest : shopRequest;
+    const auto current = ++revision;
     const auto token = AurexaShopAccount::token();
-    shopBusy = true;
-    shopMessage = "Downloading HUD pack…";
-    AurexaShopAPI::request(shopOrigin, "/v1/hud-packs/" + id + "?artwork=2", token, LLSD(), [current, id, token](LLSD response)
+    if (!forPreview) shopBusy = true;
+    if (forPreview) trialStatus = "Loading theme preview…";
+    else shopMessage = "Downloading theme…";
+    const auto reportFailure = [forPreview](const std::string& message) {
+        if (forPreview) trialStatus = message;
+        else { shopBusy = false; shopMessage = message; }
+    };
+    const auto validRequest = [current, forPreview] {
+        return current == (forPreview ? previewRequest : shopRequest);
+    };
+    const auto receive = [validRequest, reportFailure, forPreview, id, token](LLSD response)
     {
         updateShop();
-        if (current != shopRequest) return;
+        if (!validRequest()) return;
         const LLSD& value = response;
+        if (value["http_status"].asInteger() == 409)
+        {
+            reportFailure("This theme needs an artwork update before it can be installed.");
+            return;
+        }
         Entry candidate;
         if (value["item"].asString() != id || !value["premium"].isBoolean() ||
             !parseManifest(value["manifest"], candidate) || listingID(candidate.label.id) != id ||
             !value["files"].isMap() || value["files"].size() > S32(artCount) ||
             (value["premium"].asBoolean() && token != AurexaShopAccount::token()))
         {
-            shopBusy = false;
-            shopMessage = value["error"].asString();
-            if (shopMessage.empty()) shopMessage = "Could not download this HUD pack.";
+            const auto error = value["error"].asString();
+            reportFailure(error.empty() ? "Could not download this theme." : error);
             return;
         }
         auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
         const bool premium = value["premium"].asBoolean();
         const auto files = value["files"];
         if (main && worker && main->postTo(worker, [candidate, files] { return shopArtwork(candidate, files); },
-            [candidate, current, id, token, premium](Loaded result)
+            [candidate, validRequest, reportFailure, forPreview, id, token, premium](Loaded result)
             {
                 updateShop();
-                if (current != shopRequest) return;
-                shopBusy = false;
-                if (!result.valid || (premium && token != AurexaShopAccount::token()))
+                if (!validRequest()) return;
+                if (!forPreview) shopBusy = false;
+                if ((premium && token != AurexaShopAccount::token()) || !prepare(candidate, result, forPreview ? trial : installed))
                 {
-                    shopMessage = "Could not apply this HUD pack. Refresh and try again.";
+                    reportFailure("Could not load this theme. Refresh and try again.");
                     return;
                 }
-                ++request;
-                busy = false;
-                failed = false;
-                requested = std::string(shopPrefix) + id;
-                gSavedSettings.setString(setting, requested);
-                gSavedSettings.setBOOL("RPTopBarEnabled", true);
-                activate(candidate, std::move(result));
-                shopToken = premium ? token : std::string{};
-                LLSD library = gSavedPerAccountSettings.getLLSD(librarySetting);
-                if (library[shopOrigin].has(id) || library[shopOrigin].size() < S32(catalogLimit))
+                if (forPreview)
                 {
-                    library[shopOrigin][id] = true;
-                    gSavedPerAccountSettings.setLLSD(librarySetting, library);
+                    previewReady = true;
+                    trialSelection = std::string(shopPrefix) + id;
+                    trialToken = premium ? token : std::string{};
+                    return;
                 }
-                if (premium)
-                    for (auto& listing : shopListings)
-                        if (listing.id == id) listing.owned = true;
-                ++shopSerial;
-                shopMessage = "HUD: " + candidate.label.name;
-                ++listSerial;
+                finishShopInstall(id, premium ? token : std::string{});
             })) return;
-        shopBusy = false;
-        shopMessage = "Could not prepare this HUD pack. Try again.";
+        reportFailure("Could not prepare this theme. Try again.");
+    };
+    const std::string route = "/v1/hud-packs/" + id;
+    AurexaShopAPI::request(shopOrigin, route + "?artwork=5", token, LLSD(),
+        [receive, validRequest, route, token, id](LLSD response)
+    {
+        updateShop();
+        if (!validRequest()) return;
+        const LLSD& value = response;
+        if (value["item"].asString() != id || value["artwork_version"].asInteger() >= 5)
+        {
+            receive(std::move(response));
+            return;
+        }
+        AurexaShopAPI::request(shopOrigin, route + "?artwork=4", token, LLSD(),
+            [receive, validRequest, route, token, id](LLSD previous)
+        {
+            updateShop();
+            if (!validRequest()) return;
+            const LLSD& pack = previous;
+            if (pack["item"].asString() != id || pack["artwork_version"].asInteger() >= 4)
+            {
+                receive(std::move(previous));
+                return;
+            }
+            AurexaShopAPI::request(shopOrigin, route + "?artwork=3", token, LLSD(),
+                [receive, validRequest, route, token, id](LLSD legacy)
+            {
+                updateShop();
+                if (!validRequest()) return;
+                const LLSD& value = legacy;
+                if (!value.has("artwork_version") && value["item"].asString() == id)
+                    AurexaShopAPI::request(shopOrigin, route + "?artwork=2", token, LLSD(), receive);
+                else receive(std::move(legacy));
+            });
+        });
     });
+}
+}
+
+void download(const std::string& id)
+{
+    requestShopArtwork(id, false);
+}
+
+bool preview(const std::string& id)
+{
+    endPreview();
+    if (id.empty())
+    {
+        previewing = true;
+        artworkChanged();
+        return true;
+    }
+    if (id.starts_with(shopPrefix))
+    {
+        updateShop();
+        if (shopOrigin.empty() || shopAgent.isNull() || !shopID(id.substr(shopPrefix.size()))) return false;
+        requestShopArtwork(id.substr(shopPrefix.size()), true);
+        return true;
+    }
+    const auto found = entries.find(id);
+    auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    if (found == entries.end() || !main || !worker) return false;
+    const Entry candidate = found->second;
+    const unsigned current = ++previewRequest;
+    trialStatus = "Loading theme preview…";
+    return main->postTo(worker, [candidate] { return readArtwork(candidate); }, [candidate, current, id](Loaded result) {
+        if (current != previewRequest) return;
+        if (!prepare(candidate, result, trial))
+        {
+            trialStatus = "Could not load this theme preview.";
+            return;
+        }
+        previewReady = true;
+        trialSelection = id;
+    });
+}
+
+void showPreview()
+{
+    if (!previewReady) return;
+    previewing = true;
+    artworkChanged();
+}
+
+void endPreview()
+{
+    ++previewRequest;
+    trialStatus.clear();
+    if (!previewing && !previewReady) return;
+    previewing = previewReady = false;
+    trial = {};
+    trialSelection.clear();
+    trialToken.clear();
+    artworkChanged();
+}
+
+bool previewActive() { return previewReady; }
+const std::string& previewStatus() { return trialStatus; }
+
+bool applyPreview()
+{
+    updateShop();
+    if (!previewReady || !trial.ready) return false;
+    const bool shop = trialSelection.starts_with(shopPrefix);
+    const std::string id = shop ? trialSelection.substr(shopPrefix.size()) : trialSelection;
+    const auto token = trialToken;
+    if (!token.empty() && (token != AurexaShopAccount::token() ||
+        (AurexaShopAccount::linked() && !AurexaShopAccount::owns(id)))) return false;
+    ++shopRequest;
+    shopBusy = restoreShop = restoreAttempted = false;
+    installed = std::move(trial);
+    endPreview();
+    if (shop) finishShopInstall(id, token);
+    else
+    {
+        ++request;
+        busy = failed = false;
+        shopMessage.clear();
+        shopToken.clear();
+        applied = requested = id;
+        gSavedSettings.setString(setting, id);
+        gSavedSettings.setBOOL("RPTopBarEnabled", true);
+    }
+    return true;
 }
 
 unsigned revision()
@@ -637,15 +1129,30 @@ unsigned revision()
         nextShopCheck = now + 1.;
         if (catalogRequested && !catalogBusy && catalogToken != AurexaShopAccount::token())
             refreshShop();
+        if (previewReady && !trialToken.empty() && (trialToken != AurexaShopAccount::token() ||
+            (AurexaShopAccount::linked() && !AurexaShopAccount::owns(trialSelection.substr(shopPrefix.size())))))
+            endPreview();
         const auto saved = gSavedSettings.getString(setting);
         if (saved.starts_with(shopPrefix) && !shopAgent.isNull())
         {
             const auto token = AurexaShopAccount::token();
-            if (ready && selected.path.empty() && !shopToken.empty() && token != shopToken)
+            if (installed.ready && installed.entry.path.empty() && !shopToken.empty() && token != shopToken)
             {
                 clearArtwork();
                 shopToken.clear();
                 restoreShop = true;
+            }
+            if (installed.ready && applied == saved && !shopToken.empty() && AurexaShopAccount::linked() &&
+                !AurexaShopAccount::owns(saved.substr(shopPrefix.size())))
+            {
+                // Only verified ownership can remove a licensed pack. A stalled
+                // refresh leaves the last verified account and design in place.
+                select("");
+                shopMessage = "This theme is no longer owned. Your viewer theme was restored.";
+                LLSD args;
+                args["MESSAGE"] = shopMessage;
+                LLNotificationsUtil::add("GenericAlertOK", args);
+                return serial;
             }
             if (restoreShop && !shopBusy && !shopOrigin.empty() && (!restoreAttempted || restoreToken != token))
             {
@@ -659,30 +1166,82 @@ unsigned revision()
     if (!scanned && !scanning && !gSavedSettings.getString(setting).empty()) scan();
     return serial;
 }
-const Design* active() { return ready ? &selected.design : nullptr; }
-bool arcadeCursor() { return ready && selected.label.id == "arcade_cabinet"; }
+const Design* active()
+{
+    const auto& view = visibleArtwork();
+    return view.ready ? &view.entry.design : nullptr;
+}
+unsigned artworkRevision() { return serial; }
+std::string_view activeId()
+{
+    return active() ? std::string_view(visibleArtwork().entry.label.id) : std::string_view{};
+}
+
+const char* posterImage(std::string_view id)
+{
+    for (const auto prefix : {std::string_view("shop:"), std::string_view("local:"), std::string_view("hudpack_")})
+        if (id.starts_with(prefix)) id.remove_prefix(prefix.size());
+    if (id == "arcade_cabinet") return "AeloArcadeLoginBackdrop";
+    if (id == "paper_district") return "AeloPaperDistrictLoginBackdrop";
+    if (id == "sample_room") return "AeloSampleRoomLoginBackdrop";
+    if (id == "night_service") return "AeloNightServiceLoginBackdrop";
+    if (id == "kitty_hotline") return "AeloKittyHotlineLoginBackdrop";
+    return nullptr;
+}
+
+bool remoteCollection(std::string_view id)
+{
+    return id == "arcade_cabinet" || id == "paper_district" || id == "sample_room" || id == "night_service" || id == "kitty_hotline";
+}
 
 bool draw(Art role, const LLRect& box, F32 alpha, bool vertical)
 {
-    if (!ready || box.getWidth() < 1 || box.getHeight() < 1 || role == Art::Count) return false;
+    if (!active() || box.getWidth() < 1 || box.getHeight() < 1 || role == Art::Count) return false;
     const size_t index = size_t(role);
-    auto& image = images[index];
-    auto& raw = decoded[index];
-    if (!image && raw)
-    {
-        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), false);
-        if (texture && texture->hasGLTexture())
-        {
-            texture->setAddressMode(LLTexUnit::TAM_CLAMP);
-            image = new LLUIImage(selected.artwork[index], LLPointer<LLTexture>(texture.get()));
-            if (role == Art::Window)
-                image->setScaleRegion(LLRectf(.06f, .88f, .94f, .08f));
-        }
-        raw = nullptr;
-    }
+    const auto& image = visibleArtwork().images[index];
     if (!image) return false;
     const auto tint = LLColor4::white % alpha;
-    if (!vertical) image->draw(box, tint);
+    if (safeFrames() && needsSlice(role))
+    {
+        const auto& value = visibleArtwork();
+        const auto& spec = value.entry.design.frames[index];
+        if (!vertical && AurexaProfileDraw::frame(box, image->getImage(), image->getClipRegion(),
+                image->getWidth(), image->getHeight(), spec, alpha)) return true;
+        // Keep the vertical rail's backing shape and tokens. Its old rotation
+        // was applied to the entire stretched bitmap.
+        const auto& d = value.entry.design;
+        AurexaProfileDraw::silhouette(box, role == Art::Window || role == Art::Dock ? d.dock : d.button,
+            d.raised % alpha, d.surface % alpha, F32(d.radius));
+        if (!vertical && role != Art::Chat && image->getWidth() > 0 && image->getHeight() > 0)
+        {
+            const F32 sourceAspect = F32(image->getWidth()) / F32(image->getHeight());
+            const F32 destAspect = F32(box.getWidth()) / F32(box.getHeight());
+            // Preserve legacy artwork on matching shapes, such as square
+            // button faces. Don't stretch it over unlike aspect ratios.
+            if (destAspect >= sourceAspect * .9f && destAspect <= sourceAspect * 1.1f &&
+                AurexaProfileDraw::densityFits(box, image->getWidth(), image->getHeight()))
+            {
+                const S32 width = llmin(box.getWidth(), ll_round(box.getHeight() * sourceAspect));
+                const S32 height = llmin(box.getHeight(), ll_round(width / sourceAspect));
+                image->draw(box.getCenterX()-width/2, box.getCenterY()-height/2, width, height, tint);
+            }
+        }
+        return true;
+    }
+    if (!vertical)
+    {
+        if (safeFrames() && role == Art::Compass && image->getWidth() > 0 && image->getHeight() > 0)
+        {
+            const F32 ratio = llmin(F32(box.getWidth()) / image->getWidth(),
+                                  F32(box.getHeight()) / image->getHeight());
+            const S32 width = ll_round(ratio * image->getWidth()), height = ll_round(ratio * image->getHeight());
+            const LLRect contained(box.getCenterX() - width / 2, box.getCenterY() - height / 2 + height,
+                                   box.getCenterX() - width / 2 + width, box.getCenterY() - height / 2);
+            if (!AurexaProfileDraw::densityFits(contained, image->getWidth(), image->getHeight())) return false;
+            image->draw(contained, tint);
+        }
+        else image->draw(box, tint);
+    }
     else
     {
         gGL.pushMatrix();
@@ -692,6 +1251,28 @@ bool draw(Art role, const LLRect& box, F32 alpha, bool vertical)
         gGL.popMatrix();
     }
     return true;
+}
+
+bool drawChat(const LLRect& box, F32 alpha, bool topCap, bool bottomCap)
+{
+    if (!safeFrames() || !active()) return false;
+    const auto& value = visibleArtwork();
+    const size_t index = size_t(Art::Chat);
+    const auto& image = value.images[index];
+    return image && AurexaProfileDraw::frame(box, image->getImage(), image->getClipRegion(),
+        image->getWidth(), image->getHeight(), value.entry.design.frames[index], alpha, topCap, bottomCap);
+}
+
+int chatInset()
+{
+    const auto* d = active();
+    if (!safeFrames() || !d) return 10;
+    const auto& frame = d->frames[size_t(Art::Chat)];
+    const auto scale = LLUI::getScaleFactor();
+    const F32 density = llmin(scale.mV[VX], scale.mV[VY]);
+    const int padding = density > 0.f && llmax(scale.mV[VX], scale.mV[VY]) <= frame.tier + .01f ?
+        S32(std::ceil(*std::max_element(frame.margins.begin(), frame.margins.end()) / density)) : 0;
+    return llclamp(d->chatInset + padding, 8, maxChatInset);
 }
 
 bool reduceDockMotion()
@@ -704,17 +1285,188 @@ bool reduceDockMotion()
 F32 motionPhase()
 {
     static LLCachedControl<bool> motion(gSavedSettings, "AurexaPremiumMotion", true);
-    if (!ready || selected.design.motion == Motion::None || !motion || reduceDockMotion()) return -1.f;
-    return F32(std::fmod(LLFrameTimer::getElapsedSeconds(), F64(selected.design.period))) /
-        F32(selected.design.period);
+    const auto* design = active();
+    if (!design || design->motion == Motion::None || !motion || reduceDockMotion()) return -1.f;
+    const F64 time = std::floor(LLFrameTimer::getElapsedSeconds() * 12.) / 12.;
+    return F32(std::fmod(time, F64(design->period))) / F32(design->period);
+}
+
+namespace
+{
+bool drawKittyDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bool pressed, F32 offset)
+{
+    constexpr S32 columns = 8, frames = 32;
+    if (alpha <= 0.f || box.getWidth() < 12 || box.getHeight() < 12) return false;
+    const auto* design = active();
+    const auto& atlas = visibleArtwork().kittyDockKeys;
+    if (!design || !atlas || !atlas->hasGLTexture()) return false;
+
+    static LLCachedControl<bool> premiumMotion(gSavedSettings, "AurexaPremiumMotion", true);
+    const bool animate = premiumMotion && !reduceDockMotion();
+    // The top 32 cells are idle keys. The bottom 32 are the backlit keys
+    // used for active tools and presses. Each row has eight 128px cells.
+    constexpr F64 loopSeconds = 1.85;
+    const F64 phase = animate ? std::fmod(LLFrameTimer::getElapsedSeconds() / loopSeconds + offset, 1.) : 0.;
+    const S32 frame = llclamp(S32(phase * frames), 0, frames - 1) + (selected || pressed ? frames : 0);
+    constexpr F32 cell = 1.f / columns, inset = .5f / kittyDockAtlasSize;
+    const F32 u = F32(frame % columns) * cell;
+    const F32 v = 1.f - F32(frame / columns) * cell;
+
+    const bool labeled = box.getWidth() > box.getHeight();
+    if (labeled)
+    {
+        const auto edge = AurexaProfileDraw::mix(design->edge, design->accent, hover);
+        const auto fill = AurexaProfileDraw::mix(design->raised, design->accent, selected ? .20f : .10f * hover);
+        AurexaProfileDraw::rounded(box, box.getHeight() * .35f, edge % alpha, fill % alpha);
+    }
+    const S32 diameter = llmin(box.getWidth(), box.getHeight());
+    const S32 size = diameter - (pressed ? llmax(2, diameter / 12) : 0);
+    const S32 left = box.mLeft + (diameter - size) / 2;
+    const S32 bottom = box.mBottom + (diameter - size) / 2 - (pressed ? 1 : 0);
+    const auto color = AurexaProfileDraw::mix(LLColor4(.96f,.86f,.93f,1.f), LLColor4::white, hover);
+    gl_draw_scaled_image(left, bottom, size, size, atlas.get(), color % alpha,
+        LLRectf(u+inset, v-inset, u+cell-inset, v-cell+inset));
+    return true;
+}
+
+void drawMotif(const LLUIImagePtr& atlas, const LLRect& box, F32 phase, F32 alpha)
+{
+    if (!atlas || box.isEmpty() || alpha <= 0.f) return;
+    auto texture = atlas->getImage();
+    if (!texture || atlas->getTextureWidth() <= 0 || atlas->getTextureHeight() <= 0) return;
+    const S32 frame = llclamp(S32(phase * 16.f), 0, 15);
+    const F32 x = F32(frame % 4) * .25f, y = 1.f - F32(frame / 4) * .25f;
+    const F32 dx = .5f / llmax(4, atlas->getTextureWidth()), dy = .5f / llmax(4, atlas->getTextureHeight());
+    if (safeFrames() && !AurexaProfileDraw::densityFits(box, atlas->getTextureWidth()/4, atlas->getTextureHeight()/4))
+        return;
+    gl_draw_scaled_image(box.mLeft, box.mBottom, box.getWidth(), box.getHeight(), texture.get(),
+        LLColor4::white % alpha, LLRectf(x+dx, y-dy, x+.25f-dx, y-.25f+dy));
+}
+
+void wallpaperMotif(const LLUIImagePtr& atlas, const LLRect& box, F32 phase, F32 alpha, bool paper)
+{
+    const F32 angle = llmax(0.f, phase) * F_TWO_PI;
+    const S32 size = llmax(14, ll_round(llmin(box.getWidth(), box.getHeight()) * (paper ? .20f : .17f)));
+    const S32 x = box.mLeft + ll_round(F32(box.getWidth()) * (.84f + (paper ? .06f : .018f) * std::sin(angle)));
+    const S32 y = box.mBottom + ll_round(F32(box.getHeight()) * (.77f + .03f * std::sin(angle * 2.f)));
+    drawMotif(atlas, LLRect(x-size/2, y+size/2, x+size/2, y-size/2), phase, alpha);
+}
+
+void trainScene(const LLUIImagePtr& art, const LLRect& box, F32 phase, F32 opacity, F32 scrim = 0.f)
+{
+    if (!art || box.isEmpty() || opacity <= 0.f) return;
+    const auto texture = art->getImage();
+    if (!texture || art->getTextureWidth() <= 0) return;
+
+    // The lower edge follows the station rails in the 16:9 wallpaper.
+    const F32 travel = phase < 0.f ? .67f : phase;
+    const F32 left = -.27f + 1.29f * travel;
+    const F32 length = .43f, height = .094f;
+    const F32 alpha = opacity * llclamp((left + length - .29f) / .17f, 0.f, 1.f);
+    if (alpha <= 0.f || left >= 1.f) return;
+    const auto rail = [](F32 x) { return .38f - .215f * x; };
+    const auto quad = [&](F32 start, F32 end, F32 leftBottom, F32 rightBottom, F32 tall,
+                          const LLColor4& bottom, const LLColor4& top, bool flipped)
+    {
+        gGL.getTexUnit(0)->bind(texture.get());
+        gGL.begin(LLRender::TRIANGLES);
+        const auto vertex = [&](F32 x, F32 y, F32 s, F32 t, const LLColor4& color)
+        {
+            gGL.color4fv(color.mV);
+            gGL.texCoord2f(s, flipped ? 1.f - t : t);
+            gGL.vertex2f(F32(box.mLeft) + x * F32(box.getWidth()), F32(box.mTop) - y * F32(box.getHeight()));
+        };
+        vertex(start, leftBottom, 0.f, 0.f, bottom);
+        vertex(end, rightBottom, 1.f, 0.f, bottom);
+        vertex(end, rightBottom - tall, 1.f, 1.f, top);
+        vertex(start, leftBottom, 0.f, 0.f, bottom);
+        vertex(end, rightBottom - tall, 1.f, 1.f, top);
+        vertex(start, leftBottom - tall, 0.f, 1.f, top);
+        gGL.end();
+    };
+    const F32 visibility = 1.f - .65f * scrim;
+    const F32 start = left + .18f;
+    const LLColor4 reflection(1.f, .72f, .36f, alpha * visibility * .22f);
+    quad(start, start + length * .83f, .96f, .98f, .16f, reflection % 0.f, reflection, true);
+    const auto tint = LLColor4::white % (alpha * visibility);
+    quad(left, left + length, rail(left), rail(left + length), height, tint, tint, false);
+    gGL.color4f(1.f, 1.f, 1.f, 1.f);
+}
+}
+
+void loginArtwork(std::string_view id, const LLRect& box, F32 alpha)
+{
+    const bool paper = id == "shop:hudpack_paper_district";
+    const bool night = id == "shop:hudpack_night_service";
+    const bool kitty = id == "shop:hudpack_kitty_hotline";
+    if (!paper && !night && !kitty && id != "shop:hudpack_sample_room") return;
+    static LLCachedControl<bool> lowPower(gSavedSettings, "AurexaLoginLowPower", false);
+    static LLCachedControl<bool> motion(gSavedSettings, "AurexaPremiumMotion", true);
+    const F64 period = night ? 12. : paper ? 4. : 3.;
+    const F32 phase = motion && !lowPower && !reduceDockMotion() ?
+        F32(std::fmod(LLFrameTimer::getElapsedSeconds(), period) / period) : -1.f;
+    if (night) trainScene(LLUI::getUIImage("AeloNightServiceTrain"), box, phase, alpha);
+    else wallpaperMotif(LLUI::getUIImage(paper ? "AeloPaperDistrictMotion" :
+        kitty ? "AeloKittyHotlineMotion" : "AeloSampleRoomMotion"), box,
+        llmax(0.f, phase), alpha, paper);
 }
 
 void drawMotion(Art role, const LLRect& box, F32 phase, F32 alpha, bool vertical, bool lightweight)
 {
-    if (!ready || phase < 0.f || alpha <= 0.f || box.getWidth() < 12 || box.getHeight() < 12) return;
-    const auto& d = selected.design;
+    const auto* design = active();
+    if (!design || alpha <= 0.f || box.getWidth() < 12 || box.getHeight() < 12) return;
+    const auto& d = *design;
+    const auto id = activeId();
+    const bool paper = id == "paper_district", cloth = id == "sample_room";
+    const auto& atlas = visibleArtwork().images[size_t(Art::MotionArt)];
+    if (atlas && role != Art::MotionArt)
+    {
+        const F32 cycle = phase < 0.f ? 0.f : std::fmod(phase * 2.f, 1.f);
+        if (role == Art::Wallpaper) wallpaperMotif(atlas, box, cycle, alpha, paper);
+        else
+        {
+            const S32 width = box.getWidth(), height = box.getHeight();
+            const bool wide = width >= height * 2;
+            const bool trim = role == Art::Window || role == Art::Dock || role == Art::Compass || role == Art::Drawer;
+            const S32 size = llclamp(role == Art::Window ? llmin(width, height) / 9 :
+                ll_round(F32(vertical ? width : height) * (wide || trim ? .61f : .45f)), 7, 48);
+            const S32 drift = ll_round(std::sin(cycle * F_TWO_PI) * (paper ? 3.f : 1.5f));
+            const S32 x = vertical ? box.getCenterX() : box.mRight - size / 2 - (wide || trim ? 6 : 1);
+            const S32 y = vertical || role == Art::Window ? box.mBottom + size / 2 + 4 :
+                wide || trim ? box.getCenterY() : box.mBottom + size / 2 + 1;
+            const S32 cx = llclamp(x + drift, box.mLeft + size / 2, box.mRight - (size+1) / 2);
+            const S32 cy = llclamp(y, box.mBottom + size / 2, box.mTop - (size+1) / 2);
+            if (size <= llmin(width, height))
+                drawMotif(atlas, LLRect(cx-size/2, cy+(size+1)/2, cx+(size+1)/2, cy-size/2), cycle,
+                    alpha * (trim || wide ? .90f : .67f));
+        }
+        return;
+    }
+    if (phase < 0.f) return;
     if (role == Art::Wallpaper)
     {
+        if (paper || cloth)
+        {
+            const F32 angle = phase * F_TWO_PI;
+            const F32 width = F32(box.getWidth()), height = F32(box.getHeight());
+            // Keep ambient detail over the artwork, away from the login form.
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            gGL.begin(LLRender::TRIANGLES);
+            for (S32 i = 0; i < 5; ++i)
+            {
+                const F32 travel = angle + F32(i) * 1.7f;
+                const F32 x = F32(box.mLeft) + width * (.61f + .066f * F32(i) + .017f * std::cos(travel));
+                const F32 y = F32(box.mBottom) + height * (.44f + .11f * std::sin(travel));
+                const F32 size = paper ? 4.f : 2.f;
+                gGL.color4fv((d.accent % (alpha * (.14f + .20f * std::cos(travel) * std::cos(travel)))).mV);
+                gGL.vertex2f(x-size,y-size*.5f);
+                gGL.vertex2f(x+size,y);
+                gGL.vertex2f(x-size*.4f,y+size*.6f);
+            }
+            gGL.end();
+            gGL.color4f(1.f, 1.f, 1.f, 1.f);
+            return;
+        }
         const S32 y = box.mTop - ll_round(F32(box.getHeight() - 1) * phase);
         gl_rect_2d(box.mLeft, y + 3, box.mRight, y - 3, d.accent % (alpha * .08f));
         gl_rect_2d(box.mLeft, y + 1, box.mRight, y - 1, d.accent % (alpha * .24f));
@@ -729,7 +1481,7 @@ void drawMotion(Art role, const LLRect& box, F32 phase, F32 alpha, bool vertical
     const F32 span = length - 2.f * margin;
     const F32 edge = llclamp(depth * .18f, 3.f, 10.f);
     const F32 trail = llclamp(span * .22f, 3.f, longTrim ? 48.f : 10.f);
-    const LLColor4 alternate = arcadeCursor() ? LLColor4(.98f, .28f, .70f, 1.f) : d.text;
+    const LLColor4 alternate = id == "arcade_cabinet" ? LLColor4(.98f, .28f, .70f, 1.f) : d.text;
     const auto wave = [](F32 t) { return .5f - .5f * std::cos(t * 6.2831853f); };
 
     // Feathered quads keep the light sweep smooth between whole UI pixels.
@@ -760,7 +1512,31 @@ void drawMotion(Art role, const LLRect& box, F32 phase, F32 alpha, bool vertical
         band(start, center, across, halfWidth, color % 0.f, color % strength);
         band(center, end, across, halfWidth, color % strength, color % 0.f);
     };
-    if (d.motion == Motion::Embers)
+    if (paper)
+    {
+        const F32 x = margin + span * wave(phase);
+        const F32 y = role == Art::Compass ? depth - edge * .55f : edge * .7f;
+        const F32 size = longTrim ? 3.5f : 1.8f;
+        const auto ink = d.accent % (alpha * .9f);
+        vertex(x - size, y, ink);
+        vertex(x, y + size, ink);
+        vertex(x + size, y, ink);
+        vertex(x - size, y, ink);
+        vertex(x + size, y, ink);
+        vertex(x, y - size, ink);
+    }
+    else if (cloth)
+    {
+        const int stitches = longTrim && !lightweight ? 9 : 3;
+        for (int i = 0; i < stitches; ++i)
+        {
+            const F32 x = margin + span * (F32(i) + .5f) / F32(stitches);
+            const F32 glow = .22f + .68f * wave(phase - .075f * F32(i));
+            const auto thread = d.accent % (alpha * glow);
+            band(x - 1.6f, x + 1.6f, edge * .7f, .6f, thread, thread);
+        }
+    }
+    else if (d.motion == Motion::Embers)
     {
         for (int i = 0; i < (longTrim && !lightweight ? 4 : 2); ++i)
         {
@@ -787,22 +1563,27 @@ void drawMotion(Art role, const LLRect& box, F32 phase, F32 alpha, bool vertical
     gGL.color4f(1.f, 1.f, 1.f, 1.f);
 }
 
-bool wallpaper(const LLRect& box, F32 alpha)
+bool wallpaper(const LLRect& box, F32 alpha, F32 scrim)
 {
-    if (!ready || selected.artwork[size_t(Art::Wallpaper)].empty() || box.isEmpty()) return false;
+    const auto& image = visibleArtwork().images[size_t(Art::Wallpaper)];
+    const auto* design = active();
+    if (!design || !image || box.isEmpty()) return false;
     const F32 width = F32(box.getWidth());
     const F32 height = F32(box.getHeight());
-    const auto& image = images[size_t(Art::Wallpaper)];
-    const auto& raw = decoded[size_t(Art::Wallpaper)];
-    const F32 aspect = image ? F32(image->getWidth()) / llmax(1, image->getHeight()) :
-        raw ? F32(raw->getWidth()) / llmax(1, raw->getHeight()) : 2.f;
+    const F32 aspect = visibleArtwork().wallpaperAspect;
+    if (aspect <= 0.f) return false;
     const S32 w = ll_round(llmax(width, height * aspect));
     const S32 h = ll_round(llmax(height, width / aspect));
     const LLLocalClipRect clip(box);
     const S32 x = box.getCenterX() - w / 2, y = box.getCenterY() - h / 2;
-    if (!draw(Art::Wallpaper, LLRect(x, y + h, x + w, y), alpha)) return false;
+    const LLRect scene(x, y + h, x + w, y);
+    if (!draw(Art::Wallpaper, scene, alpha)) return false;
+    if (scrim > 0.f) gl_rect_2d(box, design->surface % (alpha * scrim));
     static LLCachedControl<bool> lowPower(gSavedSettings, "AurexaLoginLowPower", false);
-    if (!lowPower) drawMotion(Art::Wallpaper, box, motionPhase(), alpha);
+    const F32 phase = lowPower ? -1.f : motionPhase();
+    if (const auto& train = visibleArtwork().images[size_t(Art::SceneTrain)])
+        trainScene(train, scene, phase, alpha, scrim);
+    else drawMotion(Art::Wallpaper, box, phase, alpha);
     return true;
 }
 }

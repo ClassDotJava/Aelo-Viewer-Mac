@@ -635,6 +635,7 @@ void LLFloater::setVisible( bool visible )
         mOpenMotionStart = -1.;
         mOpenMotionAnchor = {};
         mAeloCloseStart = -1.;
+        mAeloMotionFrom = mAeloMotionProgress = 0.f;
         mAeloAttachedSheet = false;
     }
     LLPanel::setVisible(visible); // calls onVisibilityChange()
@@ -1771,7 +1772,10 @@ bool LLFloater::handleScrollWheel(S32 x, S32 y, S32 clicks)
 bool LLFloater::supportsAurexaView() const
 {
     static LLUICachedControl<bool> orbit("RPTopBarEnabled", false);
-    return orbit && !mHostHandle.get() && !mRectControl.empty() &&
+    static LLUICachedControl<bool> buildStudio("AeloScrollableBuildTools", false);
+    if (mHostHandle.get() || mRectControl.empty()) return false;
+    if (mInstanceName == "build") return buildStudio;
+    return orbit &&
         (mInstanceName == "im_container" || mInstanceName == "nearby_chat" ||
          mInstanceName == "aurexa_nearby" || mInstanceName == "aurexa_rp_inventory" ||
          mInstanceName == "aurexa_inventory" || mInstanceName == "inventory" || mInstanceName == "impanel");
@@ -2066,13 +2070,21 @@ void LLFloater::goneFromFront()
 void LLFloater::setVisibleAndFrontmost(bool take_focus,const LLSD& key)
 {
     LLUIUsage::instance().logFloater(getInstanceName());
+    const auto capture_anchor = [](LLFloater& window) {
+        if (window.mAeloCloseStart < 0.)
+        {
+            window.mOpenMotionAnchor = AeloAppearance::windowOrigin;
+            window.mAeloMotionProgress = 0.f;
+        }
+        window.mAeloMotionFrom = window.mAeloMotionProgress;
+        window.mOpenMotionStart = 0.;
+    };
     LLMultiFloater* hostp = getHost();
     if (hostp)
     {
         if (!hostp->getVisible() || hostp->mAeloCloseStart >= 0.)
         {
-            hostp->mOpenMotionStart = 0.;
-            hostp->mOpenMotionAnchor = AeloAppearance::windowOrigin;
+            capture_anchor(*hostp);
         }
         hostp->mAeloCloseStart = -1.;
         hostp->setVisible(true);
@@ -2082,8 +2094,7 @@ void LLFloater::setVisibleAndFrontmost(bool take_focus,const LLSD& key)
     {
         if (!getVisible() || mAeloCloseStart >= 0.)
         {
-            mOpenMotionStart = 0.;
-            mOpenMotionAnchor = AeloAppearance::windowOrigin;
+            capture_anchor(*this);
         }
         mAeloCloseStart = -1.;
         setVisible(true);
@@ -2271,10 +2282,18 @@ namespace
 constexpr F32 windowOpenSeconds = .28f;
 constexpr F32 windowCloseSeconds = .19f;
 
+bool usePopoverSpring(LLFloater& floater)
+{
+    static LLUICachedControl<bool> enabled("AeloPortraitSpring", true);
+    const auto& name = floater.getInstanceName();
+    return enabled && (name == "aelo_switch_accounts" || name == "rp_activity" || name == "profile" ||
+        name == "aelo_chat_media_player");
+}
+
 bool windowMotionEnabled()
 {
     static LLUICachedControl<bool> reduced("AurexaReducedMotion", false);
-    return !reduced && gFocusMgr.getAppHasFocus();
+    return !reduced && !AeloAppearance::tokens.reduceMotion && gFocusMgr.getAppHasFocus();
 }
 }
 
@@ -2288,10 +2307,13 @@ bool LLFloater::startCloseMotion(CloseAction action)
 
     const auto handle = getHandle();
     const F64 start = LLFrameTimer::getElapsedSeconds();
+    mAeloMotionFrom = mOpenMotionStart < 0. ? 1.f : mAeloMotionProgress;
     mAeloCloseStart = start;
     mOpenMotionStart = -1.;
     dirtyRect();
-    LLEventTimer::run_after(windowCloseSeconds, [handle, start, action]
+    const F32 seconds = usePopoverSpring(*this) && !mOpenMotionAnchor.isEmpty()
+        ? AeloAppearance::popoverCloseSeconds : windowCloseSeconds;
+    LLEventTimer::run_after(seconds, [handle, start, action]
     {
         if (auto* window = handle.get(); window && window->mAeloCloseStart == start)
         {
@@ -2385,7 +2407,15 @@ void LLFloater::draw()
             overlay_color = getTransparentImageOverlay();
         }
 
-        if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
+        if (AurexaGlass::enabled(this) &&
+            AurexaGlass::packSurface(AurexaGlass::PackSurface::Window, getLocalRect(), alpha))
+        {
+            // Keep the title clear of bright highlights in a theme's window frame.
+            if (!getIsChrome() && !getCurrentTitle().empty())
+                gl_rect_2d(2, top, right, llmax(bottom, getRect().getHeight() - mHeaderHeight),
+                    AurexaGlass::packSurfaceColor % (.96f * alpha));
+        }
+        else if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
         {
             AeloAppearance::surface(getLocalRect(), dynamic_cast<LLModalDialog*>(this)
                 ? AeloAppearance::Material::Sheet : AeloAppearance::Material::Window, alpha, hasFocus());
@@ -3442,7 +3472,8 @@ void LLFloaterView::drawWindow(LLView* child)
     }
 
     const bool closing = window->mAeloCloseStart >= 0.;
-    const bool anchored = !closing && !window->mOpenMotionAnchor.isEmpty();
+    const bool spring = usePopoverSpring(*window) && !window->mOpenMotionAnchor.isEmpty();
+    const bool anchored = !window->mOpenMotionAnchor.isEmpty();
     const bool camera = window->getInstanceName() == "camera";
     if (!windowMotionEnabled() || mFocusCycleMode || !window->isBackgroundVisible() ||
         (window->getIsChrome() && !camera && !anchored) || window->isMinimized() ||
@@ -3451,6 +3482,7 @@ void LLFloaterView::drawWindow(LLView* child)
         (dynamic_cast<LLModalDialog*>(window) && !window->mAeloAttachedSheet))
     {
         window->mOpenMotionStart = -1.;
+        window->mAeloMotionProgress = 1.f;
         child->draw();
         return;
     }
@@ -3458,31 +3490,38 @@ void LLFloaterView::drawWindow(LLView* child)
     const F64 now = LLFrameTimer::getElapsedSeconds();
     if (!closing && window->mOpenMotionStart == 0.) window->mOpenMotionStart = now;
     const F64 start = closing ? window->mAeloCloseStart : window->mOpenMotionStart;
-    const F32 duration = closing ? windowCloseSeconds : windowOpenSeconds;
+    const F32 duration = spring
+        ? (closing ? AeloAppearance::popoverCloseSeconds : AeloAppearance::popoverOpenSeconds)
+        : (closing ? windowCloseSeconds : windowOpenSeconds);
     const F32 t = llclamp(F32((now - start) / duration), 0.f, 1.f);
     if (t >= 1.f && !closing)
     {
         window->mOpenMotionStart = -1.;
+        window->mAeloMotionProgress = 1.f;
         child->draw();
         return;
     }
 
     const F32 rest = 1.f - t;
-    const F32 small = closing ? t * t : rest * rest * rest;
-    const F32 scale = 1.f - (anchored ? .84f : .10f) * small;
+    const F32 target = closing ? 0.f : 1.f;
+    window->mAeloMotionProgress = window->mAeloMotionFrom +
+        (target - window->mAeloMotionFrom) * AeloAppearance::popoverEase(t);
+    const F32 small = spring ? 1.f - window->mAeloMotionProgress : (closing ? t * t : rest * rest * rest);
+    const F32 scale = 1.f - (spring ? .08f : anchored ? .84f : .10f) * small;
     const auto& box = window->getRect();
     const auto origin = gGL.getUITranslation();
     const auto uiScale = LLUI::getScaleFactor();
     const F32 pivotX = origin.mV[VX] + box.getWidth() * .5f;
     const F32 pivotY = origin.mV[VY] + box.getHeight() * .5f;
     const F32 travel = (window->mAeloAttachedSheet ? 12.f : -12.f) * small;
-    const F32 shiftX = anchored ? (window->mOpenMotionAnchor.getCenterX() - pivotX) * small : 0.f;
-    const F32 shiftY = anchored ? (window->mOpenMotionAnchor.getCenterY() - pivotY) * small : travel;
+    const F32 anchorShift = spring ? .12f * small : small;
+    const F32 shiftX = anchored ? (window->mOpenMotionAnchor.getCenterX() - pivotX) * anchorShift : 0.f;
+    const F32 shiftY = anchored ? (window->mOpenMotionAnchor.getCenterY() - pivotY) * anchorShift : travel;
     const AeloAppearance::WindowTransform motion{scale, pivotX * (1.f - scale) + shiftX,
         pivotY * (1.f - scale) + shiftY};
     const auto prior = AeloAppearance::windowTransform;
     AeloAppearance::windowTransform = motion;
-    const F32 alpha = closing ? 1.f - t * t : 1.f - .85f * small;
+    const F32 alpha = spring ? window->mAeloMotionProgress : closing ? 1.f - small : 1.f - .85f * small;
     LLViewDrawContext fade(alpha);
     gGL.matrixMode(LLRender::MM_MODELVIEW);
     gGL.pushMatrix();

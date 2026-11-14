@@ -151,7 +151,9 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
                 rotation *= turn(-10.f * side, xAxis);
             else if (motion == Motion::JumpingJacks)
                 rotation *= turn((-79.f + 158.f * open) * side, xAxis);
-            else
+            else if (motion == Motion::APose)
+                rotation *= turn(-35.f * side, xAxis);
+            else if (motion != Motion::TPose)
             {
                 if (motion == Motion::Run)
                     rotation *= turn(-35.f * swing, yAxis);

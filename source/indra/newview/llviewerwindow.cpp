@@ -127,6 +127,7 @@
 #include "llfloaterpreference.h"
 #include "llfloatersnapshot.h"
 #include "llfloatertools.h"
+#include "llaelobuildtools.h"
 #include "llfloaterworldmap.h"
 #include "llfocusmgr.h"
 #include "llfontfreetype.h"
@@ -1205,11 +1206,21 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
         {
             return true;
         }
-        // Modifier orbit passes through custom overlays; native modal/capture handling stays above.
-        if(down&&clicktype==CLICK_LEFT&&(mask&MASK_ALT)&&LLModalDialog::activeCount()==0&&!AeloPhoto::cameraMode()){
-            if(AeloFlycam::navigating())return true;
-            auto* shop=LLFloaterReg::findInstance("aurexa_shop");const bool context=RPPoser::protectsScene()||AurexaVisibility::active()||AurexaRP::active()||(shop&&shop->getVisible());
-            if(AurexaVisibilityPolicy::altOrbit(true,false,context,false)){LLToolMgr::instance().setTransientTool(LLToolCamera::getInstance());is_toolmgr_action=true;return LLToolCamera::getInstance()->handleMouseDown(x,y,mask);}
+        // Modifier orbit passes through custom overlays except Edit Studio controls.
+        if (down && clicktype == CLICK_LEFT && (mask & MASK_ALT) &&
+            LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode())
+        {
+            if (AeloFlycam::navigating()) return true;
+            const auto* shop = LLFloaterReg::findInstance("aurexa_shop");
+            const bool context = RPPoser::protectsScene() || AurexaVisibility::active() || AurexaRP::active() ||
+                (shop && shop->getVisible());
+            const auto* studio = context && gFloaterView ? dynamic_cast<const LLAeloBuildTools*>(gFloaterView->getFrontmost()) : nullptr;
+            if (AurexaVisibilityPolicy::altOrbit(true, false, context, studio && studio->hasStudioControlAt(x, y)))
+            {
+                LLToolMgr::instance().setTransientTool(LLToolCamera::getInstance());
+                is_toolmgr_action = true;
+                return LLToolCamera::getInstance()->handleMouseDown(x, y, mask);
+            }
         }
         // Give the UI views a chance to process the click
 

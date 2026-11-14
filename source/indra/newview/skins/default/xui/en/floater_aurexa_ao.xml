@@ -11,7 +11,7 @@
   <combo_box name="ao_set" left="40" top="156" width="188" height="32" layout="topleft" follows="left|top">
     <combo_box.drop_down_button image_unselected="AurexaGlassLight" image_selected="AurexaGlassLight" image_pressed="AurexaGlassLight" image_pressed_selected="AurexaGlassLight" label_color="AurexaText" label_color_selected="AurexaText" pad_left="8" pad_right="22" image_disabled="AurexaGlassLight" image_overlay="AurexaChevronDown" image_overlay_alignment="right" image_overlay_color="AurexaText" image_overlay_selected_color="AurexaText" image_color="AurexaSurfaceTint" selected_image_color="AurexaSurfaceTint" label_shadow="false" />
   </combo_box>
-  <line_editor name="set_name" left="40" top="200" width="188" height="32" layout="topleft" follows="left|top" label="Name a new set" max_length="48" />
+  <line_editor name="set_name" left="40" top="200" width="188" height="32" layout="topleft" follows="left|top" label="Name a new set" max_length_chars="48" />
   <button name="new_set" left="40" top="242" width="188" height="30" layout="topleft" follows="left|top" label="Create" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_disabled="AurexaGlassDisabled" label_color="White" label_color_selected="AurexaSelectedInk" draw_focus_border="true" hover_glow_amount="0.07" tool_tip="Create" image_pressed_selected="AurexaGlassSelected" image_disabled_selected="AurexaGlassDisabled" label_color_disabled="0.75 0.77 0.80 1" label_shadow="false" image_color="AurexaControl" selected_image_color="AurexaSelected" />
   <text name="state_label" left="40" top="294" width="188" height="18" layout="topleft" follows="left|top" font="SansSerifSmall" text_color="AurexaText" font_shadow="none">MOVEMENT</text>
   <combo_box name="movement" left="40" top="320" width="188" height="32" layout="topleft" follows="left|top">
@@ -63,8 +63,7 @@
     tool_tip="Import saved sets from #Firestorm / #AO in your inventory." image_unselected="AurexaChromeNeutral"
     image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_disabled="AurexaGlassDisabled"
     label_color="AurexaText" label_color_selected="AurexaSelectedInk" label_shadow="false" image_color="AurexaControl" />
-  <text name="set_guide" left="40" top="456" width="188" height="76" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none">1. Choose or create a set.
-2. Choose a movement.
-3. Drag animations into the list.
-Turn AO on when ready.</text>
+  <button name="retry_links" left="40" top="449" width="188" height="30" layout="topleft" follows="left|top" label="Retry animation links"
+    tool_tip="Ask inventory to look up the saved animations for this movement again." />
+  <text name="set_guide" left="40" top="489" width="188" height="45" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none">Choose a movement, then drag in your animations. Sets save on this computer.</text>
 </floater>

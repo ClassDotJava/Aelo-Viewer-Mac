@@ -45,6 +45,44 @@ inline bool repeatable(const std::string& state)
 }
 inline bool recover(const std::string& state, bool owned, unsigned attempts, float elapsed)
 { return owned && repeatable(state) && attempts < 3 && elapsed >= 3.f; }
+// A successful, sustained playback resets transport backoff. A stalled asset
+// is retried indefinitely at a bounded rate, without an off/on toggle.
+struct PlaybackRecovery
+{
+    double due = 0., runningSince = -1.;
+    unsigned failures = 0;
+    bool played = false;
+
+    void start(double now)
+    {
+        *this = {};
+        due = now + 3.;
+    }
+
+    bool observe(double now, bool running, bool mayRestart, bool oneShot)
+    {
+        if (running)
+        {
+            if (runningSince < 0.) runningSince = now;
+            if (now - runningSince >= 1.) failures = 0;
+            played = true;
+            due = now + (oneShot ? .10 : .75);
+            return false;
+        }
+        runningSince = -1.;
+        if (!mayRestart || now < due) return false;
+        constexpr std::array delays{1., 3., 7., 15., 30.};
+        due = now + delays[failures];
+        if (failures < delays.size() - 1) ++failures;
+        return true;
+    }
+};
+
+inline bool holdStanding(bool wasStanding, bool signalsPresent, bool eligible, double gap)
+{
+    return wasStanding && !signalsPresent && eligible && gap < .45;
+}
+
 inline bool validState(const std::string& state)
 {
     for (const auto* value : states) if (state == value) return true;

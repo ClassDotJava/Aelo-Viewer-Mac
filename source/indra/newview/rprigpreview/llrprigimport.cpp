@@ -373,6 +373,17 @@ ImportedModel parse(std::string_view bytes, const Rig& rig, const std::atomic_bo
     };
     for (const auto& root : roots) visit(visit, number(root, nodes.size()), glm::mat4(1.f), 0);
     require(!result.surfaces.empty(), "No triangle meshes were found in this GLB scene.");
+    bool first = true;
+    for (const auto& surface : result.surfaces)
+    {
+        require(!cancelled, "Load cancelled.");
+        for (const auto& vertex : surface.vertices)
+        {
+            result.boundsMin = first ? vertex.position : glm::min(result.boundsMin, vertex.position);
+            result.boundsMax = first ? vertex.position : glm::max(result.boundsMax, vertex.position);
+            first = false;
+        }
+    }
     return result;
 }
 }

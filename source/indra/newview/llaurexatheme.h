@@ -3,6 +3,7 @@
 #define LL_AUREXA_THEME_H
 #include "llfloater.h"
 namespace AurexaTheme { void apply(); void initializeChatPreferences(); }
+class LLContextMenu;
 class LLFloaterAurexaTheme final : public LLFloater
 {
     friend class LLFloaterReg;
@@ -10,18 +11,29 @@ public:
     explicit LLFloaterAurexaTheme(const LLSD& key) : LLFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
+    void onClose(bool appQuitting) override;
     void draw() override;
     void selectTheme(const std::string& mode);
-    void openShopHudPack(const std::string& id);
+    void openShopTheme(const std::string& id);
 private:
-    bool mPremiumGallery=false;
-    bool mPackGallery=false;
-    unsigned mHudPackRevision = 0;
-    std::string mShopGallerySignature;
-    std::string mDownloadToShow;
-    S32 mPurchasedCardsInset = 0;
-    void refreshShopCards();
+    bool mGalleryDirty = true;
+    F64 mNextGallerySync = 0.;
+    U64 mGalleryState = 0;
+    std::string mGalleryActive;
+    std::string mPendingGalleryPack;
+    std::string mTrialTheme;
+    std::string mTrialName;
+    bool mTrialPack = false;
+    bool mTrialVisible = false;
+    F64 mNextTrialUpdate = 0.;
+    LLHandle<LLContextMenu> mThemeCardMenu;
+    void setupUnifiedGallery();
+    void refreshUnifiedGallery();
+    void setGalleryFilter(std::string name);
     void activateShopCard(const std::string& id);
+    void startThemeTrial(const std::string& id, const std::string& name, bool pack);
+    void stopThemeTrial();
+    void updateThemeTrial();
     void refresh() override;
 };
 class LLFloaterAurexaDock final : public LLFloater

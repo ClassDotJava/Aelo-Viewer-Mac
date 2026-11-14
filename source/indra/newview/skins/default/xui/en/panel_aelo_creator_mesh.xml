@@ -7,18 +7,19 @@
     <panel name="queue_tab" label="Queue and settings" width="900" height="390" layout="topleft">
       <scroll_container name="body_scroll" left="0" top="0" width="900" height="390" layout="topleft" opaque="false" follows="all">
         <panel name="body" width="880" height="1160" layout="topleft" background_visible="false">
-          <button name="add" left="16" top="12" width="180" height="32" layout="topleft" label="Add files…" />
-          <button name="review" left="212" top="12" width="200" height="32" layout="topleft" label="Review selected…" />
-          <button name="remove" left="428" top="12" width="160" height="32" layout="topleft" label="Remove row" />
-          <button name="retry" left="604" top="12" width="244" height="32" layout="topleft" label="Retry failed preflight" />
-          <panel name="cards_host" left="16" top="64" width="832" height="280" layout="topleft" background_visible="false" />
-          <scroll_list name="files" left="16" top="364" width="832" height="260" layout="topleft" draw_heading="true" multi_select="false">
+          <button name="add" left="16" top="12" width="144" height="32" layout="topleft" label="Add files…" />
+          <button name="review" left="172" top="12" width="158" height="32" layout="topleft" label="Review selected…" />
+          <button name="remove" left="342" top="12" width="125" height="32" layout="topleft" label="Remove row" />
+          <button name="retry" left="479" top="12" width="170" height="32" layout="topleft" label="Retry failed preflight" />
+          <button name="select_ready" left="661" top="12" width="187" height="32" layout="topleft" label="Select quoted files only" />
+          <scroll_list name="files" left="16" top="64" width="832" height="260" layout="topleft" draw_heading="true" multi_select="false">
             <scroll_list.columns name="include" label="Use" width="38" />
             <scroll_list.columns name="file" label="Mesh file" width="190" />
             <scroll_list.columns name="state" label="State" width="145" />
             <scroll_list.columns name="price" label="Grid fee" width="90" />
-            <scroll_list.columns name="detail" label="Validation / result" width="350" />
+            <scroll_list.columns name="detail" label="Validation / result" width="409" />
           </scroll_list>
+          <panel name="cards_host" left="16" top="348" width="832" height="280" layout="topleft" background_visible="false" />
           <text name="common_heading" left="16" top="646" width="832" height="28" layout="topleft" font="SansSerifBold" text_color="AurexaText">COMMON SETTINGS · Review opens each model’s native LOD and physics controls</text>
           <check_box name="textures" left="16" top="690" width="408" height="28" layout="topleft" label="Upload textures" initial_value="true" />
           <check_box name="skin" left="440" top="690" width="408" height="28" layout="topleft" label="Upload skin weights" initial_value="false" />

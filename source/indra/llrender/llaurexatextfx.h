@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <string>
+#include <string_view>
 
 // No viewer/UI dependencies. Font-atlas alpha is the mask; this only changes
 // foreground RGB, never the glyph coverage, layout, hit testing or message data.
 namespace AurexaTextFX {
 enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha, Moonveil, ContactSheet,
-    Bioluminescent, Footlights, Arcade };
+    Bioluminescent, Footlights, Arcade, Paper, Stitch, NightService, KittyHotline };
 struct Settings {
     Kind kind=Kind::None;
     float time=0.f, strength=1.f;
@@ -17,6 +17,9 @@ struct Settings {
     float phase=0.f;
 };
 inline Settings& settings(){static thread_local Settings value;return value;}
+using DraftStyle = Settings (*)(bool dark);
+inline DraftStyle draftStyleProvider = nullptr;
+inline Settings draftStyle(bool dark){return draftStyleProvider ? draftStyleProvider(dark) : Settings{};}
 inline bool& glyphs(){static thread_local bool value=false;return value;}
 struct Scope {
     Settings previous;
@@ -32,7 +35,7 @@ struct GlyphScope {
 };
 inline bool active(){return glyphs() && settings().kind!=Kind::None;}
 inline float clamp(float v){return std::max(0.f,std::min(1.f,v));}
-inline Kind kind(const std::string& style){
+inline Kind kind(std::string_view style){
     if(style=="crimson_court")return Kind::Crimson;
     if(style=="gothic_eclipse")return Kind::Eclipse;
     if(style=="lofi_afterhours")return Kind::Lofi;
@@ -46,9 +49,18 @@ inline Kind kind(const std::string& style){
     if(style=="deep_current")return Kind::Bioluminescent;
     if(style=="velvet_hour")return Kind::Footlights;
     if(style=="arcade_cabinet")return Kind::Arcade;
+    if(style=="paper_district")return Kind::Paper;
+    if(style=="sample_room")return Kind::Stitch;
+    if(style=="night_service")return Kind::NightService;
+    if(style=="kitty_hotline")return Kind::KittyHotline;
     return Kind::None;
 }
-inline Settings make(const std::string& style,float time,float strength,bool motion,bool dark){
+inline Kind equippedKind(std::string_view id){
+    constexpr std::string_view suffix="_text_effect";
+    if(id.size()<suffix.size() || id.substr(id.size()-suffix.size())!=suffix)return Kind::None;
+    return kind(id.substr(0,id.size()-suffix.size()));
+}
+inline Settings make(std::string_view style,float time,float strength,bool motion,bool dark){
     return {kind(style),time,clamp(strength),motion,dark};
 }
 inline float wave(float v){return .5f+.5f*std::sin(v);}
@@ -115,6 +127,26 @@ inline RGB ink(const Settings& s,float x,float y){
         shine=s.dark?RGB{1.f,.67f,.89f}:RGB{.44f,.08f,.31f};
         amount=.94f*peak(wave(std::floor(x/3.f)*.39f-y*.52f-t*2.5f));
         break;
+    case Kind::Paper:
+        base=s.dark?RGB{1.f,.91f,.73f}:RGB{.12f,.25f,.62f};
+        shine=s.dark?RGB{1.f,.57f,.44f}:RGB{.59f,.15f,.09f};
+        amount=peak(wave(x*.08f+y*.34f-t*1.7f));
+        break;
+    case Kind::Stitch:
+        base=s.dark?RGB{.98f,.90f,.72f}:RGB{.25f,.20f,.17f};
+        shine=s.dark?RGB{.94f,.67f,.44f}:RGB{.55f,.18f,.12f};
+        amount=.84f*peak(wave(std::floor(x/2.5f)*.64f-y*.43f-t*2.1f));
+        break;
+    case Kind::NightService:
+        base=s.dark?RGB{.98f,.94f,.84f}:RGB{.16f,.18f,.23f};
+        shine=s.dark?RGB{1.f,.76f,.34f}:RGB{.47f,.24f,.04f};
+        amount=.92f*peak(wave(x*.087f+y*.18f-t*2.6f));
+        break;
+    case Kind::KittyHotline:
+        base=s.dark?RGB{1.f,.73f,.87f}:RGB{.52f,.08f,.32f};
+        shine=s.dark?RGB{1.f,.97f,.99f}:RGB{.70f,.07f,.34f};
+        amount=clamp(.90f*peak(wave(x*.18f+y*.35f-t*2.1f))+.55f*glint(x+2.f,y,t));
+        break;
     case Kind::None:break;
     }
     amount=clamp(amount)*clamp(s.strength);
@@ -162,6 +194,11 @@ inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,flo
    triangle(cx+std::cos(a)*outer,cy+std::sin(a)*outer,cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
    triangle(cx+std::cos(b)*outer,cy+std::sin(b)*outer,cx+std::cos(b)*inner,cy+std::sin(b)*inner,cx+std::cos(a)*inner,cy+std::sin(a)*inner,alpha);
   }
+ }else if(s.kind==Kind::Paper){
+  triangle(cx-radius,cy-radius*.35f,cx+radius,cy,cx-radius*.4f,cy+radius*.6f,alpha);
+ }else if(s.kind==Kind::Stitch){
+  triangle(cx-radius,cy-.45f,cx+radius,cy+.15f,cx+radius,cy+.85f,alpha);
+  triangle(cx-radius,cy-.45f,cx+radius,cy+.85f,cx-radius,cy+.25f,alpha);
  }else if(s.kind==Kind::Static || s.kind==Kind::Mecha || s.kind==Kind::Arcade){
   const float w=s.kind==Kind::Static?radius:radius*.45f,h=s.kind==Kind::Static?.35f:radius;
   triangle(cx-w,cy-h,cx+w,cy-h,cx+w,cy+h,alpha);triangle(cx-w,cy-h,cx+w,cy+h,cx-w,cy+h,alpha);

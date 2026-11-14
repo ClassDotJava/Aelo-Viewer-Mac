@@ -3,6 +3,7 @@
 #include "llaelophotostudio.h"
 #include "llaurexatools.h"
 #include "llaurexatoolspolicy.h"
+#include "llaeloframepolicy.h"
 #include "llaurexapose.h"
 #include "llaurexashoes.h"
 #include "llagent.h"
@@ -45,6 +46,7 @@
 #include <map>
 namespace {
 LLUUID account,region;std::set<LLUUID> previous;bool baseline=false;F64 nextPeople=0.,nextEvents=0.;
+std::map<LLUUID,F64> pendingArrivals;
 std::vector<LLSD> rows(const LLSD& data){return std::vector<LLSD>(data.beginArray(),data.endArray());}
 LLSD calendar;std::string eventStatus="Refresh the catalog, or add your own private event.";bool fetching=false;unsigned generation=0,catalogRevision=0;
 struct Grid {bool valid=false;LLUUID region;LLVector3d lo,hi;};Grid grid;
@@ -53,7 +55,20 @@ void toast(const std::string& text){LLSD args;args["MESSAGE"]=text;LLNotificatio
 uuid_vec_t people(){uuid_vec_t ids,result;std::vector<LLVector3d> positions;LLWorld::getInstance()->getAvatars(&ids,&positions);auto* r=gAgent.getRegion();if(!r)return result;
  for(size_t i=0;i<ids.size()&&i<positions.size();++i){const auto p=r->getPosRegionFromGlobal(positions[i]);if(ids[i]!=gAgent.getID()&&p.mV[VX]>=0.f&&p.mV[VY]>=0.f&&p.mV[VX]<r->getWidth()&&p.mV[VY]<r->getWidth())result.push_back(ids[i]);}return result;}
 uuid_vec_t selectedIDs(LLScrollListCtrl* list){uuid_vec_t ids;for(auto* row:list->getAllSelected())ids.push_back(row->getValue().asUUID());return ids;}
-std::string name(const LLUUID& id){LLAvatarName n;return LLAvatarNameCache::get(id,&n)?n.getCompleteName():id.asString();}
+std::string name(const LLUUID& id)
+{
+    LLAvatarName cached;
+    if (!LLAvatarNameCache::get(id, &cached)) return {};
+    auto display = cached.getDisplayName();
+    return AeloFramePolicy::containsID(display) ? std::string{} : display;
+}
+void showArrival(const LLUUID& id, F64 now)
+{
+    const auto display = name(id); // On a miss, the shared name cache queues the existing async lookup.
+    if (!display.empty()) toast(display + " appeared in this region.");
+    else if (pendingArrivals.size() < 16) pendingArrivals.emplace(id, now + 5.);
+    else toast("Someone appeared in this region.");
+}
 void fetchEvents(){
  if(fetching||!gAgent.getRegion())return;std::string base=gSavedSettings.getString("AurexaShopURL");if(base.empty())base="https://decoration-shop-production-94e1.up.railway.app";while(!base.empty()&&base.back()=='/')base.pop_back();
  if(base.compare(0,8,"https://")!=0){eventStatus="Set a valid HTTPS shop address, then Refresh.";return;}
@@ -108,11 +123,22 @@ bool AurexaTools::afterAvatar(LLVOAvatar& av){
  return applied;
 }
 void AurexaTools::update(){
- if(!gAgent.getRegion())return;const F64 now=LLFrameTimer::getTotalSeconds();
- if(account!=gAgent.getID()){account=gAgent.getID();region.setNull();previous.clear();baseline=false;calendar=LLSD::emptyArray();++catalogRevision;nextPeople=nextEvents=0.;++generation;fetching=false;restored.clear();visibility.clear();}
- if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();previous.clear();baseline=false;grid.valid=false;nextPeople=0.;}
+ if(!gAgent.getRegion()){pendingArrivals.clear();return;}const F64 now=LLFrameTimer::getTotalSeconds();
+ if(account!=gAgent.getID()){account=gAgent.getID();region.setNull();previous.clear();pendingArrivals.clear();baseline=false;calendar=LLSD::emptyArray();++catalogRevision;nextPeople=nextEvents=0.;++generation;fetching=false;restored.clear();visibility.clear();}
+ if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();previous.clear();pendingArrivals.clear();baseline=false;grid.valid=false;nextPeople=0.;}
  const S32 count=gObjectList.getNumObjects();for(S32 n=0;n<llmin(count,256);++n){if(scan>=count)scan=0;auto* o=gObjectList.getObject(scan++);if(!o||o->isDead()||!o->mDrawable)continue;bool hide=hideObject(o);auto it=visibility.find(o->getID());bool before=it!=visibility.end()&&it->second;if(hide!=before)gPipeline.markRebuild(o->mDrawable,LLDrawable::REBUILD_ALL);if(hide)visibility[o->getID()]=true;else visibility.erase(o->getID());}
- if(now>=nextPeople){nextPeople=now+2.;auto ids=people();std::set<LLUUID> current(ids.begin(),ids.end());if(baseline&&gSavedSettings.getBOOL("AurexaRegionArrivals")){S32 notices=0;for(const auto& id:current)if(!previous.count(id)){if(++notices<=5)toast(name(id)+" appeared in this region.");}if(notices>5)toast(std::to_string(notices-5)+" more avatars appeared in this region.");}previous=std::move(current);baseline=true;
+ if(now>=nextPeople){nextPeople=now+2.;auto ids=people();std::set<LLUUID> current(ids.begin(),ids.end());
+ if(baseline&&gSavedSettings.getBOOL("AurexaRegionArrivals")){
+  for(auto it=pendingArrivals.begin();it!=pendingArrivals.end();){
+   if(!current.count(it->first)){it=pendingArrivals.erase(it);continue;}
+   const auto display=name(it->first);
+   if(display.empty()&&now<it->second){++it;continue;}
+   toast((display.empty()?"Someone":display)+" appeared in this region.");
+   it=pendingArrivals.erase(it);
+  }
+  S32 notices=0;for(const auto& id:current)if(!previous.count(id)){if(++notices<=5)showArrival(id,now);}if(notices>5)toast(std::to_string(notices-5)+" more avatars appeared in this region.");
+ }else pendingArrivals.clear();
+ previous=std::move(current);baseline=true;
  for(auto it=visibility.begin();it!=visibility.end();)if(!gObjectList.findObject(it->first))it=visibility.erase(it);else ++it;
  }
  if(now>=nextEvents){nextEvents=now+60.;const LLSD followed=gSavedPerAccountSettings.getLLSD("AurexaEventSubscriptions");if(followed.size()>0)fetchEvents();LLSD notified=gSavedPerAccountSettings.getLLSD("AurexaEventNotified");const F64 wall=LLDate::now().secondsSinceEpoch();
@@ -124,7 +150,7 @@ void AurexaTools::update(){
  LLSD clean=LLSD::emptyMap();for(auto i=notified.beginMap();i!=notified.endMap();++i)if(wall-i->second.asReal()<30.*86400.)clean[i->first]=i->second;gSavedPerAccountSettings.setLLSD("AurexaEventNotified",clean);}
 }
 void LLFloaterAurexaTools::notice(const std::string& s){getChild<LLTextBox>("status")->setText(s);}
-void LLFloaterAurexaTools::refreshPeople(){auto* list=getChild<LLScrollListCtrl>("people");const auto selection=selectedIDs(list);list->deleteAllItems();for(const auto& id:people()){LLSD row;row["value"]=id;row["columns"][0]["column"]="name";row["columns"][0]["value"]=name(id);list->addElement(row);}list->selectMultiple(selection);}
+void LLFloaterAurexaTools::refreshPeople(){auto* list=getChild<LLScrollListCtrl>("people");const auto selection=selectedIDs(list);list->deleteAllItems();for(const auto& id:people()){LLSD row;row["value"]=id;row["columns"][0]["column"]="name";const auto display=name(id);row["columns"][0]["value"]=display.empty()?"Loading name…":display;list->addElement(row);}list->selectMultiple(selection);}
 void LLFloaterAurexaTools::refreshEvents(){
  mRefreshing=true;mCatalogSeen=catalogRevision;
  auto* list=getChild<LLScrollListCtrl>("events");list->deleteAllItems();

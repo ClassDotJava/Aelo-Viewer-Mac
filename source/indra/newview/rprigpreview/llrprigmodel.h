@@ -12,7 +12,7 @@
 
 namespace RPRigPreview
 {
-enum class Motion { Stand, FingerWiggle, Run, JumpingJacks };
+enum class Motion { Stand, FingerWiggle, Run, JumpingJacks, TPose, APose };
 enum class Hand { Both, Left, Right };
 
 struct Joint
@@ -72,6 +72,7 @@ struct ImportedModel
 {
     std::vector<Surface> surfaces;
     std::string error;
+    glm::vec3 boundsMin{0.f}, boundsMax{0.f};
     std::size_t triangles = 0;
     std::size_t unweighted = 0;
     std::size_t normalized = 0;

@@ -85,7 +85,10 @@ int main(){
   header=(N/'llaurexashadercache.h').read_text(encoding='utf-8').replace('#include "llfile.h"','using llifstream=std::ifstream;')
   with tempfile.TemporaryDirectory() as folder:
    prefix=Path(folder).as_posix()+'/class'
-   for part in ['1/deferred/aurexaGemF.glsl','3/deferred/softenLightF.glsl','3/deferred/materialF.glsl','1/deferred/postDeferredTonemap.glsl']:
+   for part in ['1/deferred/aurexaGemF.glsl','3/deferred/softenLightF.glsl','3/deferred/materialF.glsl',
+                '1/deferred/shadowUtil.glsl','1/deferred/aoUtil.glsl','1/deferred/blurLightF.glsl','1/deferred/deferredUtil.glsl',
+                '3/deferred/pointLightF.glsl','3/deferred/multiPointLightF.glsl','3/deferred/spotLightF.glsl',
+                '1/deferred/postDeferredVisualizeBuffers.glsl','1/deferred/postDeferredTonemap.glsl']:
     p=Path(prefix+part);p.parent.mkdir(parents=True,exist_ok=True);p.write_text('original shader')
    policy('#include <fstream>\n#include <sstream>\n#include <cassert>\n'+header+r'''
 struct Hash{std::string data;void update(const std::string& s){data+=s;}void update(std::istream& stream){std::ostringstream out;out<<stream.rdbuf();data+=out.str();}};

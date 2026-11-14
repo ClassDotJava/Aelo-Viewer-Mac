@@ -64,6 +64,9 @@
 #include "llvoavatar.h"
 #include "llnearbyvoicemoderation.h"
 #include "llrptopbar.h"
+#include "llaeloframepolicy.h"
+#include "lllineeditor.h"
+#include "llscrolllistctrl.h"
 
 
 const S32 EVENTS_PER_IDLE_LOOP_CURRENT_SESSION = 80;
@@ -231,6 +234,51 @@ void LLFloaterIMContainer::showAurexaDirectory(const std::string& section)
     if(!chats)if(auto* people=dynamic_cast<LLPanelPeople*>(directory)){
         LLSD key;key["people_panel_tab_name"]=section=="groups"?"groups_panel":"friends_panel";people->onOpen(key);
     }
+    if (mConversationsRoot)
+        refreshAeloConversationSearch();
+}
+
+void LLFloaterIMContainer::refreshAeloConversationSearch()
+{
+    auto* search = getChild<LLLineEditor>("aelo_conversation_search");
+    auto* results = getChild<LLScrollListCtrl>("aelo_conversation_results");
+    const bool chats = getChild<LLButton>("aurexa_chats")->getToggleState();
+    const bool collapsed = isConversationsPaneCollapsed();
+    const bool modern = gSavedSettings.getBOOL("AeloConversationLayout");
+    search->setVisible(modern && chats && !collapsed);
+    getChild<LLButton>("aurexa_find")->setVisible(!search->getVisible());
+    getChild<LLButton>("aurexa_offer_tp")->setVisible(!search->getVisible());
+    std::string query = search->getText();
+    LLStringUtil::trim(query);
+    LLStringUtil::toLower(query);
+    const bool filtering = search->getVisible() && !query.empty();
+    results->setVisible(filtering);
+    mConversationsListPanel->setVisible(collapsed || (chats && !filtering));
+    if (!filtering) return;
+
+    results->deleteAllItems();
+    for (const auto& [session, item] : mConversationsItems)
+    {
+        if (!item) continue;
+        const auto name = AeloFramePolicy::systemDisplay(item->getDisplayName());
+        auto match = name;
+        LLStringUtil::toLower(match);
+        if (match.find(query) != std::string::npos)
+            results->addSimpleElement(name, ADD_BOTTOM, LLSD(session));
+    }
+    results->sortByColumnIndex(0, true);
+    results->selectFirstItem();
+}
+
+void LLFloaterIMContainer::openAeloConversationResult()
+{
+    auto* results = getChild<LLScrollListCtrl>("aelo_conversation_results");
+    if (!results->getVisible() || !results->getFirstSelected()) return;
+    const LLUUID session = results->getSelectedValue().asUUID();
+    if (!mConversationsItems.count(session)) return;
+    getChild<LLLineEditor>("aelo_conversation_search")->setText(LLStringExplicit(""));
+    refreshAeloConversationSearch();
+    showConversation(session);
 }
 
 bool LLFloaterIMContainer::postBuild()
@@ -254,6 +302,16 @@ bool LLFloaterIMContainer::postBuild()
     mMessagesPane = getChild<LLLayoutPanel>("messages_layout_panel");
 
     mConversationsListPanel = getChild<LLPanel>("conversations_list_panel");
+    auto* search = getChild<LLLineEditor>("aelo_conversation_search");
+    search->setKeystrokeCallback([](LLLineEditor*, void* data) {
+        static_cast<LLFloaterIMContainer*>(data)->refreshAeloConversationSearch();
+    }, this);
+    search->setCommitCallback([this](LLUICtrl*, const LLSD&) { openAeloConversationResult(); });
+    search->setCommitOnFocusLost(false);
+    auto* results = getChild<LLScrollListCtrl>("aelo_conversation_results");
+    results->setDoubleClickCallback([this] { openAeloConversationResult(); });
+    results->setCommitCallback([this](LLUICtrl*, const LLSD&) { openAeloConversationResult(); });
+    results->setCommitOnSelectionChange(false);
     for(const std::string section:{"chats","friends","groups"})
         getChild<LLButton>("aurexa_"+section)->setClickedCallback([this,section](LLUICtrl*,const LLSD&){showAurexaDirectory(section);});
     for(const auto& action:{std::make_pair("aurexa_find",false),std::make_pair("aurexa_offer_tp",true)})
@@ -322,6 +380,7 @@ bool LLFloaterIMContainer::postBuild()
 
     collapseMessagesPane(gSavedPerAccountSettings.getBOOL("ConversationsMessagePaneCollapsed"));
     collapseConversationsPane(gSavedPerAccountSettings.getBOOL("ConversationsListPaneCollapsed"), false);
+    refreshAeloConversationSearch();
     LLAvatarNameCache::getInstance()->addUseDisplayNamesCallback(boost::bind(&LLFloaterIMSessionTab::processChatHistoryStyleUpdate, false));
     mMicroChangedSignal = LLVoiceClient::getInstance()->MicroChangedCallback(boost::bind(&LLFloaterIMContainer::updateSpeakBtnState, this));
 
@@ -451,6 +510,15 @@ void LLFloaterIMContainer::onNewMessageReceived(const LLSD& data)
 {
     LLUUID session_id = data["session_id"].asUUID();
     LLFloater* floaterp = get_ptr_in_map(mSessions, session_id);
+    if (data["offer_count_changed"].asBoolean())
+    {
+        if (floaterp && data["num_unread"].asInteger() == 0)
+        {
+            LLMultiFloater::setFloaterFlashing(floaterp, false);
+            flashConversationItemWidget(session_id, false);
+        }
+        return;
+    }
     LLFloater* current_floater = LLMultiFloater::getActiveFloater();
 
     if(floaterp && current_floater && floaterp != current_floater)
@@ -1002,6 +1070,10 @@ void LLFloaterIMContainer::collapseConversationsPane(bool collapse, bool save_is
     const bool chats=getChild<LLButton>("aurexa_chats")->getToggleState();
     getChild<LLView>("aurexa_directory")->setVisible(!collapse&&!chats);
     mConversationsListPanel->setVisible(collapse||chats);
+    getChild<LLView>("aelo_conversation_search")->setVisible(!collapse && chats && gSavedSettings.getBOOL("AeloConversationLayout"));
+    getChild<LLView>("aelo_conversation_results")->setVisible(false);
+    getChild<LLView>("aurexa_find")->setVisible(collapse || !chats || !gSavedSettings.getBOOL("AeloConversationLayout"));
+    getChild<LLView>("aurexa_offer_tp")->setVisible(collapse || !chats || !gSavedSettings.getBOOL("AeloConversationLayout"));
     if (mConversationsPane->isCollapsed() == collapse)
     {
         return;
@@ -2091,6 +2163,7 @@ LLConversationViewSession* LLFloaterIMContainer::createConversationItemWidget(LL
     params.listener = item;
     params.tool_tip = params.name;
     params.container = this;
+    if (gSavedSettings.getBOOL("AeloConversationLayout")) params.item_height = 38;
 
     //Indentation for aligning the p2p converstation image with the nearby chat arrow
     if(item->getType() == LLConversationItem::CONV_SESSION_1_ON_1)

@@ -32,6 +32,8 @@
 #include "llfloaterimsessiontab.h"
 #include "lllineeditor.h"
 #include "llaurexachatfont.h"
+#include "llaeloframepolicy.h"
+#include "llgroupactions.h"
 
 #include "llagent.h"
 #include "llagentcamera.h"
@@ -331,6 +333,29 @@ bool LLFloaterIMSessionTab::postBuild()
     });
     if(auto* hub=findChild<LLButton>("aurexa_hub"))hub->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_experience",LLSD("conversations"));});
     mInputEditor = getChild<LLChatEntry>("chat_editor");
+    if (gSavedSettings.getBOOL("AeloConversationLayout"))
+    {
+        auto* send = getChild<LLButton>("aelo_send");
+        send->setVisible(true);
+        send->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+            if (mInputEditor->getEnabled() && !mInputEditor->getWText().empty())
+                mInputEditor->onCommit();
+            mInputEditor->setFocus(true);
+        });
+        getChild<LLButton>("aelo_session_profile")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+            if (!mSession) return;
+            if (mSession->isGroupSessionType()) LLGroupActions::show(mSessionID);
+            else if (mSession->isP2PSessionType() && mSession->mOtherParticipantID.notNull())
+                LLAvatarActions::showProfile(mSession->mOtherParticipantID);
+        });
+        // Shift the existing emoji/GIF controls left before the layout stack
+        // starts resizing them from their right-edge anchors.
+        for (const char* name : {"aelo_gif_picker", "emoji_recent_panel_toggle_btn"})
+            getChild<LLButton>(name)->translate(-54, 0);
+        LLRect field = mInputEditor->getRect();
+        field.mRight -= 54;
+        mInputEditor->setShape(field);
+    }
     if (auto* gif = findChild<LLButton>("aelo_gif_picker"))
         gif->setClickedCallback([this](LLUICtrl*, const LLSD&)
         {
@@ -419,6 +444,8 @@ LLParticipantList* LLFloaterIMSessionTab::getParticipantList()
 // virtual
 void LLFloaterIMSessionTab::draw()
 {
+    if (auto* send = findChild<LLButton>("aelo_send"); send && send->getVisible())
+        send->setEnabled(mInputEditor->getEnabled() && !mInputEditor->getWText().empty());
     if(auto* pin=findChild<LLButton>("aurexa_pin")){pin->setToggleState(gSavedPerAccountSettings.getLLSD("AurexaPinnedConversations").has(mSessionID.asString()));pin->setEnabled(mSessionID.notNull());}
     if (mRefreshTimer->hasExpired())
     {
@@ -960,6 +987,12 @@ void LLFloaterIMSessionTab::hideOrShowTitle()
 void LLFloaterIMSessionTab::updateSessionName(const std::string& name)
 {
     mInputEditor->setLabel(name);
+    if (gSavedSettings.getBOOL("AeloConversationLayout"))
+    {
+        auto* header = getChild<LLTextBox>("aelo_session_title");
+        header->setText(AeloFramePolicy::systemDisplay(name));
+        header->setVisible(true);
+    }
 }
 
 void LLFloaterIMSessionTab::updateChatIcon(const LLUUID& id)
@@ -1055,6 +1088,13 @@ void LLFloaterIMSessionTab::updateHeaderAndToolbar()
 
 
     mCloseBtn->setVisible(is_not_torn_off && !mIsNearbyChat);
+    if (gSavedSettings.getBOOL("AeloConversationLayout"))
+    {
+        auto* profile = getChild<LLButton>("aelo_session_profile");
+        profile->setVisible(mSession && (mSession->isGroupSessionType() || mSession->isP2PSessionType()));
+        if (profile->getVisible())
+            profile->setLabel(mSession->isGroupSessionType() ? "Group info" : "Profile");
+    }
 
     enableDisableCallBtn();
 }

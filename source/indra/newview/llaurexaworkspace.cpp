@@ -41,6 +41,7 @@
 #include <algorithm>
 #include "llaurexagem.h"
 #include "llviewershadermgr.h"
+#include "pipeline.h"
 #include "llselectmgr.h"
 #include "llmaterial.h"
 #include "llviewerobject.h"
@@ -402,8 +403,17 @@ public:
 
     void draw() override
     {
-        if (AurexaLoginBackground::draw(getRect().getWidth(), getRect().getHeight(), true)) return;
-        if (AeloHudPack::wallpaper(getLocalRect(), getDrawContext().mAlpha)) return;
+        const F32 alpha = getDrawContext().mAlpha;
+        const F32 scrim = AurexaGlass::drawPackSurface &&
+            AeloAppearance::luminance(AurexaGlass::packInk) < AeloAppearance::luminance(AurexaGlass::packSurfaceColor)
+            ? .82f : .75f;
+        if (AurexaLoginBackground::draw(getRect().getWidth(), getRect().getHeight(), true))
+        {
+            if (const auto* pack = AeloHudPack::active(); pack && AurexaGlass::drawPackSurface)
+                gl_rect_2d(getLocalRect(), pack->surface % (alpha * scrim));
+            return;
+        }
+        if (AeloHudPack::wallpaper(getLocalRect(), alpha, scrim)) return;
         if (AurexaGlass::cuteCollection())
         {
             if (auto poster = AurexaGlass::loginImage("Backdrop"))
@@ -555,7 +565,7 @@ const char* const graphicsKeys[] = {
     "RenderDeferredSSAO", "RenderScreenSpaceReflections", "RenderReflectionsEnabled",
     "RenderReflectionProbeDetail", "RenderReflectionProbeLevel", "RenderReflectionProbeCount", "RenderFSAAType", "RenderFSAASamples",
     "RenderAnisotropicLevel", "RenderDepthOfField", "CameraFNumber",
-    "AurexaGraphicsEnabled", "AurexaGraphicsLockExposure", "AurexaGraphicsContrast",
+    "AeloStableShadowFilter", "AeloMaterialGlints", "AurexaGraphicsEnabled", "AurexaGraphicsLockExposure", "AurexaGraphicsContrast",
     "AurexaGraphicsSaturation", "AurexaGraphicsWarmth", "AurexaGraphicsStrength", "AurexaGraphicsToneMix"};
 const std::pair<const char*, const char*> graphicsControls[] = {
     {"exposure", "RenderExposure"}, {"contrast", "AurexaGraphicsContrast"},
@@ -563,6 +573,8 @@ const std::pair<const char*, const char*> graphicsControls[] = {
     {"strength", "AurexaGraphicsStrength"}, {"tone_mix", "AurexaGraphicsToneMix"},
     {"sharpness", "RenderCASSharpness"}, {"aperture", "CameraFNumber"},
     {"shadow_softness", "RenderShadowBlurSize"},
+    {"stable_shadow_filter", "AeloStableShadowFilter"},
+    {"material_glints", "AeloMaterialGlints"},
     {"grade_enabled", "AurexaGraphicsEnabled"}, {"lock_exposure", "AurexaGraphicsLockExposure"},
     {"depth_of_field", "RenderDepthOfField"}};
 }
@@ -586,9 +598,22 @@ bool LLFloaterAurexaGraphics::postBuild()
     looks->setValue("cinematic");
     auto* quality = getChild<LLComboBox>("quality");
     quality->add("Everyday · lighter shadows and reflections", LLSD("everyday"));
-    quality->add("High · richer reflections and local-light shadows", LLSD("high"));
-    quality->add("Photo · higher-resolution shadows, SMAA when supported", LLSD("photo"));
+    quality->add("High · Aelo lighting and material glints", LLSD("high"));
+    quality->add("Photo · Aelo lighting and higher-resolution shadows", LLSD("photo"));
     quality->setValue("everyday");
+    auto* preview = getChild<LLComboBox>("lighting_preview");
+    preview->add("Scene", LLSD(0));
+    preview->add("Sun / moon shadows", LLSD(1));
+    preview->add("Ambient occlusion", LLSD(2));
+    preview->setValue(0);
+    preview->setCommitCallback([](LLUICtrl* control, const LLSD&) {
+        gSavedSettings.setS32("AeloLightingPreview", control->getValue().asInteger());
+    });
+    setMinimizeCallback([preview](LLUICtrl*, const LLSD& minimized) {
+        if (!minimized.asBoolean()) return;
+        gSavedSettings.setS32("AeloLightingPreview", 0);
+        preview->setValue(0);
+    });
     getChild<LLButton>("sparkles")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_sparkles"); });
     getChild<LLButton>("apply_look")->setClickedCallback([this](LLUICtrl*, const LLSD&) { applyLook(); });
     getChild<LLButton>("apply_quality")->setClickedCallback([this](LLUICtrl*, const LLSD&) { applyQuality(); });
@@ -603,6 +628,14 @@ bool LLFloaterAurexaGraphics::postBuild()
         getChild<LLUICtrl>(entry.first)->setCommitCallback([this,name](LLUICtrl* control, const LLSD&) {
             capture();
             if (auto setting = gSavedSettings.getControl(name)) setting->setValue(control->getValue());
+            if (name == "AeloStableShadowFilter" && control->getValue().asBoolean())
+            {
+                auto* features = LLFeatureManager::getInstance();
+                if (!gSavedSettings.getBOOL("RenderDeferredSSAO") && features->isFeatureAvailable("RenderDeferredSSAO"))
+                    gSavedSettings.setBOOL("RenderDeferredSSAO", true);
+                if (gSavedSettings.getS32("RenderShadowDetail") == 0 && features->isFeatureAvailable("RenderShadowDetail"))
+                    gSavedSettings.setS32("RenderShadowDetail", 1);
+            }
             if(name.compare(0,14,"AurexaGraphics")==0 && name!="AurexaGraphicsEnabled" && name!="AurexaGraphicsLockExposure"){
                 gSavedSettings.setBOOL("AurexaGraphicsEnabled",true);gSavedSettings.setBOOL("AurexaEffectsCompare",false);if(gGLManager.mGLVersion>4.05f)gSavedSettings.setBOOL("RenderHDREnabled",true);
             }
@@ -612,10 +645,16 @@ bool LLFloaterAurexaGraphics::postBuild()
 }
 void LLFloaterAurexaGraphics::onOpen(const LLSD& key)
 { LLFloater::onOpen(key); refresh(); }
+void LLFloaterAurexaGraphics::onClose(bool appQuitting)
+{
+    gSavedSettings.setS32("AeloLightingPreview", 0);
+    LLFloater::onClose(appQuitting);
+}
 void LLFloaterAurexaGraphics::refresh()
 {
     for (const auto& entry : graphicsControls)
         if (auto setting = gSavedSettings.getControl(entry.second)) getChild<LLUICtrl>(entry.first)->setValue(setting->getValue());
+    getChild<LLComboBox>("lighting_preview")->setValue(gSavedSettings.getS32("AeloLightingPreview"));
 }
 void LLFloaterAurexaGraphics::applyLook()
 {
@@ -665,11 +704,14 @@ void LLFloaterAurexaGraphics::applyQuality()
     set("RenderAnisotropicLevel", LLSD(quality.anisotropy));
     gSavedSettings.setF32("RenderShadowResolutionScale", quality.shadowScale);
     gSavedSettings.setF32("RenderCASSharpness", quality.sharpness);
+    gSavedSettings.setBOOL("AeloStableShadowFilter", name != "everyday");
+    gSavedSettings.setF32("AeloMaterialGlints", name == "photo" ? .65f : name == "high" ? .45f : 0.f);
     // Quality does not silently enable depth of field, mirrors or realtime probes.
     refresh();
 }
 void LLFloaterAurexaGraphics::restore()
 {
+    gSavedSettings.setS32("AeloLightingPreview", 0);
     const LLSD backup = gSavedSettings.getLLSD("AurexaGraphicsBackup");
     for (const char* name : graphicsKeys)
         if (backup.has(name))
@@ -679,6 +721,26 @@ void LLFloaterAurexaGraphics::restore()
 }
 void LLFloaterAurexaGraphics::draw()
 {
+    static const LLStaticHashedString stableUniform("aelo_stable_shadow_filter");
+    static const LLStaticHashedString glintsUniform("aelo_material_glints");
+    static const LLStaticHashedString previewUniform("aelo_light_channel");
+    const bool shadows = LLPipeline::RenderShadowDetail > 0;
+    const bool ao = LLPipeline::RenderDeferredSSAO;
+    const bool deferred = LLPipeline::sRenderDeferred && LLPipeline::RenderDeferredAtmospheric;
+    const bool stable = gSavedSettings.getBOOL("AeloStableShadowFilter");
+    const bool loaded = deferred && gDeferredSoftenProgram.getUniformLocation(stableUniform) >= 0 &&
+        (shadows || ao) && gDeferredSunProgram.getUniformLocation(stableUniform) >= 0;
+    const bool inspecting = gDeferredBufferVisualProgram.getUniformLocation(previewUniform) >= 0;
+    getChild<LLUICtrl>("material_glints")->setEnabled(deferred && gDeferredSoftenProgram.getUniformLocation(glintsUniform) >= 0);
+    getChild<LLUICtrl>("lighting_preview")->setEnabled(inspecting && (shadows || ao));
+    const S32 selection = gSavedSettings.getS32("AeloLightingPreview");
+    const char* lighting = stable && loaded ?
+        (shadows && ao ? "Aelo lighting active · shadows and contact AO" : shadows ? "Aelo lighting active · shadows" : "Aelo lighting active · contact AO") :
+        stable ? "Aelo lighting unavailable with current graphics settings." : "Standard lighting active.";
+    auto* lightingStatus = getChild<LLTextBox>("lighting_status");
+    const std::string description = selection == 1 && !shadows ? "Enable sun / moon shadows to see this preview." :
+        selection == 2 && !ao ? "Enable ambient occlusion to see this preview." : lighting;
+    if (lightingStatus->getText() != description) lightingStatus->setText(description);
     const bool hdr = gGLManager.mGLVersion > 4.05f;
     getChild<LLButton>("apply_look")->setEnabled(hdr);
     getChild<LLButton>("restore")->setEnabled(gSavedSettings.getLLSD("AurexaGraphicsBackup").size() != 0);

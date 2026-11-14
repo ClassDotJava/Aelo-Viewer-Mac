@@ -108,6 +108,7 @@ public:
         mTimestamp=LLUICtrlFactory::create<LLTextBox>(p);addChild(mTimestamp);
         mTimestamp->setText(mEntry.chat.mTimeStr);
         p.name="aurexa_pack_text_body";p.mouse_opaque=true;p.font=LLFontGL::getFontSansSerif();p.wrap=true;p.use_ellipses=false;
+        p.clip_partial=false;
         p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.max_text_length=65536;p.allow_scroll=false;p.read_only=true;
         mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
         mBody->setText(mEntry.chat.mText);
@@ -127,21 +128,22 @@ public:
     {
         const bool orbit = RPTopBar::enabled();
         const bool compact = AurexaConversation::compactRows();
-        const S32 padding = compact ? 10 : 14;
-        const S32 minBody = compact ? 16 : 20;
-        const S32 bodyWidth = llmax(40, width - (orbit ? 2 * padding : 76));
+        const S32 padding = llmin(compact ? 10 : 14, llmax(2, width/6));
+        const S32 minBody = llmax(compact ? 16 : 20, face->getLineHeight()+4);
+        const S32 bodyWidth = llmax(1, width - 2*padding);
+        const S32 gap = grouped ? 0 : 5;
         if(width!=mWidth || grouped!=mGrouped || face!=mFont || caption!=mCaption ||
             orbit!=mOrbit || compact!=mCompact ||
-            llmax(minBody,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())
+            llmax(minBody,mBody->getTextPixelHeight()+2)!=mBody->getRect().getHeight())
         {
             mWidth=width;mGrouped=grouped;mFont=face;mCaption=caption;mOrbit=orbit;mCompact=compact;
             mBody->setFont(face);mBody->reshape(bodyWidth,minBody);
             mSender->setFont(caption);
             mTimestamp->setFont(caption);
-            const S32 body_height=llmax(minBody,mBody->getTextPixelHeight());
+            const S32 body_height=llmax(minBody,mBody->getTextPixelHeight()+2);
             mCaptionHeight = llmax(compact ? 20 : 24, caption->getLineHeight() + 6);
             const S32 header=grouped?0:mCaptionHeight;
-            reshape(width,body_height+(compact?14:24)+header);
+            reshape(width,body_height+(compact?14:24)+header+gap);
             mBody->reshape(bodyWidth,body_height);mBody->setOrigin(padding,compact?7:12);
             const S32 senderLeft = padding + (mPortrait && orbit ? 20 : 0);
             mSender->reshape(llmax(1, bodyWidth - (senderLeft - padding)),mCaptionHeight);
@@ -179,7 +181,7 @@ public:
             if (image) image->draw(getLocalRect(), (!solid && mine ? LLColor4(.66f,.82f,1.f,1.f) : LLColor4::white) % alpha);
         }
         const S32 bodyY = (mCompact ? 7 : 12) + ll_round(AurexaShop::chatTextShift(mine,elapsed));
-        const S32 bodyX = mCompact ? 10 : 14;
+        const S32 bodyX = llmin(mCompact ? 10 : 14, llmax(2, getRect().getWidth()/6));
         if (mBody->getRect().mLeft != bodyX || mBody->getRect().mBottom != bodyY) mBody->setOrigin(bodyX, bodyY);
         const LLColor4 bodyInk = mOrbit && !styled ? AurexaConversation::messageInk() : AurexaShop::chatText(mine,elapsed);
         if(bodyInk!=mBodyInk){mBodyInk=bodyInk;mBody->setColor(bodyInk);mBody->setReadOnlyColor(bodyInk);}
@@ -205,7 +207,7 @@ public:
             : RPSocial::BadgeAppearance{};
         if (!mGrouped)
         {
-            const S32 width=llmax(0,getRect().getWidth()-(mOrbit?mSender->getRect().mLeft+10:76));
+            const S32 width=llmax(0,getRect().getWidth()-mSender->getRect().mLeft-bodyX);
             const S32 timeWidth=mTimestamp->getVisible()
                     ? llmin(width/3,mCaption->getWidth(mEntry.chat.mTimeStr)
                     +2*mTimestamp->getHPad()+2) : 0;
@@ -214,7 +216,7 @@ public:
             if (timeWidth)
             {
                 if (mTimestamp->getRect().getWidth()!=timeWidth) mTimestamp->reshape(timeWidth,mCaptionHeight);
-                mTimestamp->setOrigin(14+width-timeWidth,getRect().getHeight()-mCaptionHeight-6);
+                mTimestamp->setOrigin(getRect().getWidth()-bodyX-timeWidth,mSender->getRect().mBottom);
             }
         }
         AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT?mEntry.chat.mFromID:LLUUID::null,AurexaShop::chatStyled()?AurexaShop::chatSurface(mine).mV[0]<.5f:!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
@@ -222,7 +224,7 @@ public:
         if(badge)
             RPSocial::drawNameBadge(badge,mSender->getRect(),mSender->getTextPixelWidth()+mSender->getHPad(),getDrawContext().mAlpha);
         LLUI::popMatrix();
-        if(llmax(mCompact?16:20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())++revision;
+        if(llmax(llmax(mCompact?16:20,mFont->getLineHeight()+4),mBody->getTextPixelHeight()+2)!=mBody->getRect().getHeight())++revision;
     }
     U64 serial() const {return mEntry.serial;}
 private:
@@ -300,7 +302,7 @@ void LLFloaterAurexaNearby::refreshConversation()
     const F32 scale = getAurexaViewScale();
     const bool orbit = RPTopBar::enabled();
     const bool compact = AurexaConversation::compactRows();
-    const S32 width=llmax(180,scroller->getRect().getWidth()-24);
+    const S32 width=llmax(36,scroller->getContentWindowRect().getWidth()-12);
     if(mConversationRevision==revision && width==mConversationWidth && filter==mConversationFilter &&
         fontSize() == mConversationFontSize && fontFamily() == mConversationFontFamily &&
         scale == mConversationScale && orbit == mConversationOrbit && compact == mConversationCompact)
@@ -329,7 +331,7 @@ void LLFloaterAurexaNearby::refreshConversation()
         Bubble* row=existing.count(entry.serial)?existing[entry.serial]:new Bubble(entry);
         if(!existing.count(entry.serial))content->addChild(row);
         kept.insert(entry.serial);rows.push_back(row);gaps.push_back(grouped?4:12);
-        const S32 row_width=width-34;
+        const S32 row_width=llmax(1,width-34);
         height+=row->arrange(row_width,grouped,bodyFont,captionFont)+gaps.back();
         previous=entry.chat.mFromID;previous_name=entry.chat.mFromName;previous_time=entry.arrived;
     }

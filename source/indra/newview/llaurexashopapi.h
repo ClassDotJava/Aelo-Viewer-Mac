@@ -9,6 +9,7 @@ std::string endpoint();std::string sha256(const std::string&);std::string challe
 bool validCatalog(const LLSD&);bool validAccount(const LLSD&,const std::string& avatar);
 void request(const std::string& base,const std::string& path,const std::string& token,const LLSD& body,Done);
 void image(const std::string& hash,Done);
+void previewImage(const std::string& base,const std::string& path,Done);
 LLSD cachedCatalog();void cacheCatalog(const LLSD&);
 void catalog(Done);
 }

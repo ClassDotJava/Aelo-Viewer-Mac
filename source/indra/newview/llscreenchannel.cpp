@@ -320,11 +320,12 @@ void LLScreenChannel::addToast(const LLToast::Params& p)
         }
         updateShowToastsState();
         redrawToasts();
-        if (getChannelID() == NOTIFICATION_CHANNEL_UUID && RPTopBar::notificationCenter() &&
-            p.notification() && RPTopBar::nativeToastPreference(p.notification()->getName()) == 1)
+        if (getChannelID() == NOTIFICATION_CHANNEL_UUID && RPTopBar::notificationCenter() && p.notification())
         {
+            const S32 delivery = RPTopBar::nativeToastPreference(p.notification()->getName());
             const auto* placedToast = new_toast_elem.getToast();
-            if (placedToast && placedToast->getVisible()) RPTopBar::playPopupSound();
+            if (delivery == 4 || (delivery == 1 && placedToast && placedToast->getVisible()))
+                RPTopBar::playPopupSound();
         }
     }
     else // store_toast
@@ -603,7 +604,9 @@ void LLScreenChannel::redrawToasts()
             auto* toast = it->getToast();
             if (!toast || toast->isDead()) continue;
             if (const auto& notification = toast->getNotification();
-                notification && RPTopBar::nativeToastPreference(notification->getName()) >= 2)
+                notification && (RPTopBar::nativeToastPreference(notification->getName()) >= 2 ||
+                    RPTopBar::isNoticeRead(notification->getID()) ||
+                    (toast->getCanBeStored() && RPTopBar::hasPictureNotice(notification->getID()))))
             {
                 toast->setVisible(false);
                 continue;
