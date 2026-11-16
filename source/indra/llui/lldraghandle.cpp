@@ -29,6 +29,7 @@
 #include "linden_common.h"
 
 #include "lldraghandle.h"
+#include "llfloater.h"
 #include "llaeloappearance.h"
 #include "llaurexaglass.h"
 
@@ -309,6 +310,8 @@ bool LLDragHandle::handleMouseDown(S32 x, S32 y, MASK mask)
     gFocusMgr.setMouseCapture(this);
 
     localPointToScreen(x, y, &mDragLastScreenX, &mDragLastScreenY);
+    if (auto* window = dynamic_cast<LLFloater*>(getParent()); window && window->finishOriginOpening())
+        LLUI::getInstance()->getMousePositionScreen(&mDragLastScreenX, &mDragLastScreenY);
     mLastMouseScreenX = mDragLastScreenX;
     mLastMouseScreenY = mDragLastScreenY;
 

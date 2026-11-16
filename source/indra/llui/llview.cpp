@@ -37,6 +37,7 @@
 #include "llrender.h"
 #include "llevent.h"
 #include "llfloater.h"
+#include "llaelomotionrender.h"
 #include "llfocusmgr.h"
 #include "llrect.h"
 #include "llstl.h"
@@ -751,6 +752,25 @@ LLView* LLView::childrenHandleCharEvent(std::string_view desc, const METHOD& met
     return NULL;
 }
 
+namespace
+{
+bool mapFloaterPointer(LLView* view, S32& x, S32& y)
+{
+    const auto* parent = view->getParent();
+    const bool canBeFloater = AeloOriginMotion::enabled() &&
+        (parent == gFloaterView || parent == AeloOriginMotion::alternateFloaterView);
+    const auto* floater = canBeFloater ? dynamic_cast<LLFloater*>(view) : nullptr;
+    const bool external = parent && parent == AeloOriginMotion::externalParent.get() && AeloOriginMotion::externalPointer;
+    if (!floater && !external && !AeloMotionRender::animation(view)) return true;
+    S32 screenX, screenY;
+    view->localPointToScreen(x, y, &screenX, &screenY);
+    if (floater ? !floater->mapOriginPointer(screenX, screenY) : !AeloMotionRender::pointer(view, screenX, screenY)) return false;
+    if (external && !AeloOriginMotion::externalPointer(view, screenX, screenY)) return false;
+    view->screenPointToLocal(screenX, screenY, &x, &y);
+    return true;
+}
+}
+
 // XDATA might be MASK, or S32 clicks
 template <typename METHOD, typename XDATA>
 LLView* LLView::childrenHandleMouseEvent(const METHOD& method, S32 x, S32 y, XDATA extra, bool allow_mouse_block)
@@ -760,7 +780,7 @@ LLView* LLView::childrenHandleMouseEvent(const METHOD& method, S32 x, S32 y, XDA
         S32 local_x = x - viewp->getRect().mLeft;
         S32 local_y = y - viewp->getRect().mBottom;
 
-        if (!viewp->visibleEnabledAndContains(local_x, local_y))
+        if (!mapFloaterPointer(viewp, local_x, local_y) || !viewp->visibleEnabledAndContains(local_x, local_y))
         {
             continue;
         }
@@ -790,7 +810,7 @@ LLView* LLView::childrenHandleToolTip(S32 x, S32 y, MASK mask)
         S32 local_y = y - viewp->getRect().mBottom;
         // Differs from childrenHandleMouseEvent() in that we want to offer
         // tooltips even for disabled widgets.
-        if(!viewp->visibleAndContains(local_x, local_y))
+        if(!mapFloaterPointer(viewp, local_x, local_y) || !viewp->visibleAndContains(local_x, local_y))
         {
             continue;
         }
@@ -820,7 +840,7 @@ LLView* LLView::childrenHandleDragAndDrop(S32 x, S32 y, MASK mask,
     {
         S32 local_x = x - viewp->getRect().mLeft;
         S32 local_y = y - viewp->getRect().mBottom;
-        if( !viewp->visibleEnabledAndContains(local_x, local_y))
+        if(!mapFloaterPointer(viewp, local_x, local_y) || !viewp->visibleEnabledAndContains(local_x, local_y))
         {
             continue;
         }
@@ -846,7 +866,7 @@ LLView* LLView::childrenHandleHover(S32 x, S32 y, MASK mask)
     {
         S32 local_x = x - viewp->getRect().mLeft;
         S32 local_y = y - viewp->getRect().mBottom;
-        if(!viewp->visibleEnabledAndContains(local_x, local_y))
+        if(!mapFloaterPointer(viewp, local_x, local_y) || !viewp->visibleEnabledAndContains(local_x, local_y))
         {
             continue;
         }
@@ -874,7 +894,7 @@ LLView* LLView::childFromPoint(S32 x, S32 y, bool recur)
     {
         S32 local_x = x - viewp->getRect().mLeft;
         S32 local_y = y - viewp->getRect().mBottom;
-        if (!viewp->visibleAndContains(local_x, local_y))
+        if (!mapFloaterPointer(viewp, local_x, local_y) || !viewp->visibleAndContains(local_x, local_y))
         {
             continue;
         }
@@ -1244,6 +1264,8 @@ void LLView::drawChildren()
     if (!mChildList.empty())
     {
         LLView* rootp = LLUI::getInstance()->getRootView();
+        auto* originFloaters = this == AeloOriginMotion::alternateFloaterView && AeloOriginMotion::enabled()
+            ? static_cast<LLFloaterView*>(this) : nullptr;
         ++sDepth;
 
         for (child_list_reverse_iter_t child_iter = mChildList.rbegin(); child_iter != mChildList.rend();)  // ++child_iter)
@@ -1256,7 +1278,8 @@ void LLView::drawChildren()
                 continue;
             }
 
-            if (viewp->getVisible() && viewp->getRect().isValid())
+            auto* transition = AeloMotionRender::animation(viewp);
+            if ((viewp->getVisible() || (transition && transition->to == 0.f)) && viewp->getRect().isValid())
             {
                 LLRect screen_rect = viewp->calcScreenRect();
                 if ( rootp->getLocalRect().overlaps(screen_rect)  && sDirtyRect.overlaps(screen_rect))
@@ -1266,7 +1289,9 @@ void LLView::drawChildren()
                         LLUI::translate((F32)viewp->getRect().mLeft, (F32)viewp->getRect().mBottom);
                         // flag the fact we are in draw here, in case overridden draw() method attempts to remove this widget
                         viewp->mInDraw = true;
-                        if (this == gFloaterView) gFloaterView->drawWindow(viewp);
+                        if (transition) AeloMotionRender::surface(*viewp, *transition, [viewp] { viewp->draw(); });
+                        else if (this == gFloaterView) gFloaterView->drawWindow(viewp);
+                        else if (originFloaters) originFloaters->drawWindow(viewp);
                         else viewp->draw();
                         viewp->mInDraw = false;
 

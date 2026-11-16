@@ -6,6 +6,8 @@
   <button name="crumb0" left="121" top="36" width="102" height="28" follows="left|top" use_ellipses="true" visible="false" />
   <button name="crumb1" left="228" top="36" width="110" height="28" follows="left|top" use_ellipses="true" visible="false" />
   <button name="crumb2" left="343" top="36" width="124" height="28" follows="left|top" use_ellipses="true" visible="false" />
+  <button name="edit_outfit" label="Edit Outfit" left="476" top="36" width="108" height="28" follows="left|top"
+          tool_tip="Open the same editor as the Outfits toolbar. Alt-drag wearable cards into it." />
   <line_editor name="search" left="222" top="73" width="573" height="28" follows="top|left|right" label="Search…  type:clothing" tool_tip="Search this folder and its subfolders. Try type:clothing, creator:&quot;Display Name&quot;, perm:no-copy, or tag:winter." max_length_chars="160" />
   <button name="view_options" label="View" left="876" top="36" width="62" height="28" follows="right|top" />
   <button name="smart_tidy" label="Tidy up" left="944" top="36" width="76" height="28" follows="right|top" />

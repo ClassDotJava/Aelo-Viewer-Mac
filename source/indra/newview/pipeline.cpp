@@ -32,6 +32,8 @@
 #include "llaurexagem.h"
 #include "llaurexacameramotion.h"
 #include "llaurexagraphics.h"
+#include "llaelorealism.h"
+#include "lltimer.h"
 
 #include "pipeline.h"
 #include "llaurexalivepreview.h"
@@ -307,7 +309,8 @@ static LLStaticHashedString sKern("kern");
 static LLStaticHashedString sKernScale("kern_scale");
 static LLStaticHashedString sStableShadowFilter("aelo_stable_shadow_filter");
 static LLStaticHashedString sStableShadowSoftness("aelo_shadow_softness");
-static LLStaticHashedString sStableAOProjection("aelo_projection_scale");
+static LLStaticHashedString sLightingProjection("aelo_light_projection");
+static LLStaticHashedString sContactStrength("aelo_contact_strength");
 static LLStaticHashedString sMaterialGlints("aelo_material_glints");
 static LLStaticHashedString sSmaaRTMetrics("SMAA_RT_METRICS");
 
@@ -654,9 +657,164 @@ LLPipeline::~LLPipeline()
 {
 }
 
+namespace AeloRealism
+{
+namespace
+{
+struct QueryFrame
+{
+    std::array<GLuint, 2 * passCount> names{};
+    std::array<bool, passCount> used{};
+    double start = 0.;
+    float cpuMs = 0.f;
+    unsigned sampleEpoch = 0;
+    bool pending = false;
+};
+
+std::array<QueryFrame, 6> queue;
+QueryFrame* recording = nullptr;
+Governor governor;
+Timings latest;
+unsigned epoch = 0, previousTarget = 0, previousEffects = 0;
+bool checked = false, supported = false, shaping = false, previousAdaptive = false, previousEligible = false;
+
+bool initialize()
+{
+    if (checked) return supported;
+    checked = true;
+    if (!gGLManager.mInited || gGLManager.mGLVersion < 3.29f) return false;
+#if !LL_DARWIN
+    if (!glQueryCounter || !glGetQueryObjectui64v) return false;
+#endif
+    GLint bits = 0;
+    glGetQueryiv(GL_TIMESTAMP, GL_QUERY_COUNTER_BITS, &bits);
+    if (bits == 0) return false;
+    for (auto& frame : queue) glGenQueries(GLsizei(frame.names.size()), frame.names.data());
+    supported = true;
+    return true;
+}
+
+void drain(double now, bool adaptive, unsigned target, unsigned effects)
+{
+    for (auto& entry : queue)
+    {
+        if (!entry.pending) continue;
+        GLuint ready = GL_FALSE;
+        glGetQueryObjectuiv(entry.names[1], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (ready != GL_TRUE) continue;
+        entry.pending = false;
+        if (entry.sampleEpoch != epoch) continue;
+        latest.gpuMs.fill(0.f);
+        for (std::size_t i = 0; i < passCount; ++i)
+        {
+            if (!entry.used[i]) continue;
+            GLuint64 begin = 0, end = 0;
+            glGetQueryObjectui64v(entry.names[2*i], GL_QUERY_RESULT, &begin);
+            glGetQueryObjectui64v(entry.names[2*i+1], GL_QUERY_RESULT, &end);
+            if (end >= begin) latest.gpuMs[i] = float(double(end - begin) / 1000000.);
+        }
+        latest.cpuMs = entry.cpuMs;
+        latest.qualityStep = adaptive ? governor.update(now, latest.gpuMs[0], latest.cpuMs, target, effects) : 0;
+    }
+}
+}
+
+Frame::Frame(bool eligible)
+{
+    if (recording || shaping) return; // nested snapshots/probes use the parent's capture state
+    static LLCachedControl<bool> meter(gSavedSettings, "AeloRealismTimings", false);
+    static LLCachedControl<bool> enabled(gSavedSettings, "AeloRealismGovernor", false);
+    static LLCachedControl<U32> target(gSavedSettings, "AeloRealismTargetFPS", 60);
+    const bool adaptive = enabled();
+    const bool requested = adaptive || meter();
+    if (!requested && !latest.available && !previousAdaptive && !previousEligible) return;
+    const unsigned effects = !LLPipeline::sRenderDeferred ? 0u :
+        (LLPipeline::RenderScreenSpaceReflections &&
+            (LLPipeline::RenderScreenSpaceReflectionIterations > 1 || LLPipeline::RenderScreenSpaceReflectionGlossySamples > 1)
+            ? reflections : 0u) |
+        (LLPipeline::RenderShadowDetail > 0 ? shadows : 0u) |
+        (LLPipeline::RenderDeferredSSAO ? occlusion : 0u);
+    const double now = LLFrameTimer::getElapsedSeconds();
+    if (adaptive != previousAdaptive || target() != previousTarget || effects != previousEffects)
+    {
+        governor.reset(now);
+        latest.qualityStep = 0;
+        ++epoch;
+    }
+    else if (eligible != previousEligible)
+    {
+        governor.resetSamples(now);
+        ++epoch;
+    }
+    previousAdaptive = adaptive;
+    previousEffects = effects;
+    previousEligible = eligible && requested;
+    latest.paused = requested && !eligible;
+    latest.available = requested && (eligible ? initialize() : supported);
+    if (!eligible || !latest.available) return;
+    drain(now, adaptive, target(), effects);
+    shaping = adaptive;
+    mOwner = true;
+    for (auto& entry : queue)
+    {
+        if (entry.pending) continue;
+        recording = &entry;
+        recording->start = LLTimer::getElapsedSeconds();
+        recording->sampleEpoch = epoch;
+        recording->used.fill(false);
+        recording->used[0] = true;
+        glQueryCounter(recording->names[0], GL_TIMESTAMP);
+        break;
+    }
+}
+
+Frame::~Frame()
+{
+    if (!mOwner) return;
+    shaping = false;
+    if (recording)
+    {
+        glQueryCounter(recording->names[1], GL_TIMESTAMP);
+        recording->cpuMs = float((double(LLTimer::getElapsedSeconds()) - recording->start) * 1000.);
+        recording->pending = true;
+        recording = nullptr;
+    }
+}
+
+Scope::Scope(Pass pass) : mPass(pass)
+{
+    if (!recording || gSnapshot) return;
+    const auto index = std::size_t(pass);
+    if (recording->used[index]) return;
+    recording->used[index] = true;
+    glQueryCounter(recording->names[2*index], GL_TIMESTAMP);
+    mActive = true;
+}
+
+Scope::~Scope()
+{
+    if (mActive && recording)
+        glQueryCounter(recording->names[2*std::size_t(mPass)+1], GL_TIMESTAMP);
+}
+
+Timings currentTimings() { return latest; }
+int activeStep() { return shaping && !gSnapshot ? latest.qualityStep : 0; }
+
+void releaseGL()
+{
+    if (supported)
+        for (auto& entry : queue) glDeleteQueries(GLsizei(entry.names.size()), entry.names.data());
+    queue = {};
+    recording = nullptr;
+    checked = supported = shaping = previousEligible = previousAdaptive = false;
+    latest = {};
+}
+}
+
 void LLPipeline::cleanup()
 {
     assertInitialized();
+    AeloRealism::releaseGL();
 
     mGroupQ1.clear() ;
 
@@ -739,6 +897,7 @@ void LLPipeline::cleanup()
 
 void LLPipeline::destroyGL()
 {
+    AeloRealism::releaseGL();
     stop_glerror();
     unloadShaders();
     mHighlightFaces.clear();
@@ -916,7 +1075,9 @@ bool LLPipeline::allocateScreenBufferInternal(U32 resX, U32 resY)
 
         if (RenderUIBuffer)
         {
-            if (!mUIScreen.allocate(resX, resY, GL_RGBA))
+            // The scene divisor applies to world passes. The cached UI is
+            // composited after those passes at the original window resolution.
+            if (!mUIScreen.allocate(mMainRT.width, mMainRT.height, GL_RGBA))
             {
                 return false;
             }
@@ -987,7 +1148,9 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DISPLAY;
     S32 shadow_detail = RenderShadowDetail;
 
-    F32 scale = gCubeSnapshot ? 1.0f : llmax(0.f, RenderShadowResolutionScale); // Don't scale probe shadow maps
+    // Probe shadows retain their native allocation. Budget only requests above native resolution.
+    const F32 scale = gCubeSnapshot ? 1.f : AurexaGraphics::shadowMapScale(llmax(0.f, RenderShadowResolutionScale),
+        resX, resY, shadow_detail > 1, U32(llmax(0, gGLManager.mGLMaxTextureSize)), gGLManager.mVRAM);
     U32 sun_shadow_map_width = BlurHappySize(resX, scale);
     U32 sun_shadow_map_height = BlurHappySize(resY, scale);
 
@@ -8734,6 +8897,8 @@ void LLPipeline::renderDeferredLighting()
 
         static LLCachedControl<bool> stableShadowFilter(gSavedSettings, "AeloStableShadowFilter", false);
         static LLCachedControl<F32> materialGlints(gSavedSettings, "AeloMaterialGlints", 0.f);
+        static LLCachedControl<F32> contactDepth(gSavedSettings, "AeloContactDepth", 1.f);
+        static LLCachedControl<F32> shadowSharpness(gSavedSettings, "AeloShadowSharpness", .5f);
         const bool sceneLighting = !gCubeSnapshot && !sReflectionRender && !sImpostorRender &&
             !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass();
         const bool stableFilter = stableShadowFilter && sceneLighting;
@@ -8755,13 +8920,18 @@ void LLPipeline::renderDeferredLighting()
                 bindDeferredShader(sun_shader, deferred_light_target);
                 sun_shader.uniform1i(LLShaderMgr::SUN_UP_FACTOR, sunUp);
                 sun_shader.uniform1i(sStableShadowFilter, stableFilter ? 1 : 0);
+                static LLCachedControl<bool> preciseAO(gSavedSettings, "AeloPrecisionAO", false);
+                static const LLStaticHashedString slices("aelo_ao_slices");
+                const S32 count = AeloRealism::activeStep() >= 3 && sceneLighting ? 2 : preciseAO() ? 4 : 3;
+                sun_shader.uniform1i(slices, count);
                 if (stableFilter)
                 {
-                    const F32 softness = AurexaGraphics::bounded(RenderShadowBlurSize, 0.f, 3.f, 1.4f);
-                    sun_shader.uniform1f(sStableShadowSoftness, 0.6f + softness * 0.85f);
+                    const F32 sharpness = AurexaGraphics::bounded(shadowSharpness(), 0.f, 1.f, .5f);
+                    sun_shader.uniform1f(sStableShadowSoftness, lerp(3.4f, 0.12f, sharpness));
                     const auto projection = get_current_projection();
-                    sun_shader.uniform2f(sStableAOProjection, std::abs(projection[0][0]) * 0.5f,
-                        std::abs(projection[1][1]) * 0.5f);
+                    sun_shader.uniform4f(sLightingProjection, projection[0][0] * 0.5f, projection[1][1] * 0.5f,
+                        0.5f - projection[2][0] * 0.5f, 0.5f - projection[2][1] * 0.5f);
+                    sun_shader.uniform1f(sContactStrength, AurexaGraphics::bounded(contactDepth(), 0.f, 2.f, 1.f));
                 }
                 mScreenTriangleVB->setBuffer();
                 glClearColor(1, 1, 1, 1);
@@ -9630,10 +9800,15 @@ void LLPipeline::bindReflectionProbes(LLGLSLShader& shader)
     }
 
 
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ITR_COUNT, (GLfloat)RenderScreenSpaceReflectionIterations);
+    const bool adaptive_ssr = AeloRealism::activeStep() >= 1 && !gCubeSnapshot && !sReflectionRender && !sShadowRender;
+    const auto ssr_iterations = adaptive_ssr ? llmax(1, RenderScreenSpaceReflectionIterations * 2 / 3)
+        : RenderScreenSpaceReflectionIterations;
+    const auto ssr_samples = adaptive_ssr ? llmax(1, RenderScreenSpaceReflectionGlossySamples / 2)
+        : RenderScreenSpaceReflectionGlossySamples;
+    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ITR_COUNT, (GLfloat)ssr_iterations);
     shader.uniform1f(LLShaderMgr::DEFERRED_SSR_DIST_BIAS, RenderScreenSpaceReflectionDistanceBias);
     shader.uniform1f(LLShaderMgr::DEFERRED_SSR_RAY_STEP, RenderScreenSpaceReflectionRayStep);
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_GLOSSY_SAMPLES, (GLfloat)RenderScreenSpaceReflectionGlossySamples);
+    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_GLOSSY_SAMPLES, (GLfloat)ssr_samples);
     shader.uniform1f(LLShaderMgr::DEFERRED_SSR_REJECT_BIAS, RenderScreenSpaceReflectionDepthRejectBias);
     mPoissonOffset++;
 
@@ -10350,6 +10525,8 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
 
         //far_clip = llmin(far_clip, 128.f);
         far_clip = llmin(far_clip, camera.getFar());
+        if (!gCubeSnapshot && !sReflectionRender && AeloRealism::activeStep() >= 2)
+            far_clip = llmax(near_clip + .25f, far_clip * .75f);
 
         F32 range = far_clip-near_clip;
 

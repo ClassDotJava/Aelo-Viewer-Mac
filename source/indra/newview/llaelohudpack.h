@@ -5,6 +5,7 @@
 #include "llrpcompassstyle.h"
 #include "lluiimage.h"
 #include "llaeloframepolicy.h"
+#include "llaelooriginmotion.h"
 
 #include <string>
 #include <string_view>
@@ -33,6 +34,7 @@ struct Design
     // -1, 0, 1 align to the safe area's left, center, or right.
     int align = 0, compassAlign = 0, gap = 4, arc = 0, split = 0, inset = 8, radius = 9;
     Motion motion = Motion::None;
+    AeloOriginMotion::Settings windowMotion;
     int period = 5;
     int chatInset = 10;
     std::array<AeloFramePolicy::Frame, size_t(Art::Count)> frames;

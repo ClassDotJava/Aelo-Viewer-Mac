@@ -319,13 +319,16 @@ void LLFloaterModelPreview::initModelPreview()
 void LLFloaterModelPreview::showModelPreview(const LLUUID& dest_folder)
 {
     auto* fmp = LLFloaterReg::getTypedInstance<LLFloaterModelPreview>("upload_model");
-    if (fmp && !fmp->isModelLoading())
+    if (!fmp) return;
+    if (fmp->isModelLoading())
     {
-        fmp->cancelBatchReview("Review interrupted by single mesh upload");
-        fmp->setUploadDestination(dest_folder);
-        fmp->openFloater();
-        fmp->loadHighLodModel();
+        LLFloaterReg::showInstanceOrBringToFront("upload_model");
+        return;
     }
+    fmp->cancelBatchReview("Review interrupted by single mesh upload");
+    fmp->setUploadDestination(dest_folder);
+    fmp->openFloater();
+    fmp->loadHighLodModel();
 }
 
 void LLFloaterModelPreview::onUploadOptionChecked(LLUICtrl* ctrl)
@@ -975,9 +978,8 @@ void LLFloaterModelPreview::onOpen(const LLSD& key)
 void LLFloaterModelPreview::onClose(bool app_quitting)
 {
     cancelBatchReview("Mesh preview closed before approval");
-    // A cancelled batch load must finish its callback while hidden. Otherwise
-    // mLoading can remain set forever and prevent all subsequent mesh imports.
-    LLModelPreview::sIgnoreLoadedCallback = !(mBatchCancelledLoad&&isModelLoading());
+    // An in-flight load must finish and clear mLoading even after the preview closes.
+    LLModelPreview::sIgnoreLoadedCallback = app_quitting || !isModelLoading();
 }
 
 //static
@@ -2117,7 +2119,7 @@ bool LLFloaterModelPreview::isModelLoading()
 void LLFloaterModelPreview::beginBatchReview(const std::string& path,const LLSD& options,const LLUUID& ticket,bool automatic,AeloBulkMesh::Ready ready)
 {
     if((getVisible()&&!mBatchReady)||isModelLoading()){ready(nullptr,"Close the existing mesh preview, then prepare this file again.");return;}
-    cancelBatchReview();mBatchCancelledLoad=false;mBatchReady=std::move(ready);mBatchTicket=ticket;mBatchOptions=options;mBatchAuto=automatic;mBatchOptionsApplied=false;mBatchStableAt=0.;mBatchQuotePending=false;++mBatchRevision;
+    cancelBatchReview();mBatchReady=std::move(ready);mBatchTicket=ticket;mBatchOptions=options;mBatchAuto=automatic;mBatchOptionsApplied=false;mBatchStableAt=0.;mBatchQuotePending=false;++mBatchRevision;
     mBatchAgent=gAgent.getID();mBatchSession=gAgent.getSessionID();mBatchRegion=gAgent.getRegion()?gAgent.getRegion()->getRegionID():LLUUID::null;
     mDestinationFolderId=options["destination"].asUUID();mUploadModelUrl.clear();mModelPhysicsFee.clear();
     initModelPreview();resetUploadOptions();mModelPreview->mLookUpLodFiles=true;
@@ -2151,7 +2153,7 @@ void LLFloaterModelPreview::collectBatchReview()
 }
 void LLFloaterModelPreview::cancelBatchReview(const std::string& reason)
 {
-    if(!mBatchReady)return;mBatchCancelledLoad=isModelLoading();auto callback=std::move(mBatchReady);mBatchReady=nullptr;mBatchFeeObserver.reset();mBatchQuotePending=false;mBatchStableAt=0.;++mBatchRevision;
+    if(!mBatchReady)return;auto callback=std::move(mBatchReady);mBatchReady=nullptr;mBatchFeeObserver.reset();mBatchQuotePending=false;mBatchStableAt=0.;++mBatchRevision;
     mUploadModelUrl.clear();mModelPhysicsFee.clear();toggleCalculateButton(true);
     if(mUploadBtn){mUploadBtn->reshape(80,mUploadBtn->getRect().getHeight());mUploadBtn->setLabel("Upload");mUploadBtn->setToolTip(std::string("Upload to simulator"));}callback(nullptr,reason);
 }

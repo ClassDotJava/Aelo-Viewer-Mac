@@ -4,12 +4,47 @@
 #include "llpanel.h"
 #include "llscrollcontainer.h"
 #include "lluictrlfactory.h"
+#include <vector>
 
 namespace AeloFormLayout
 {
 inline constexpr S32 scrollbar_width = 16;
 
-inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name, S32 bottom_padding)
+// Native property panels bulk-reset their direct controls on deselection.
+// Forward that operation to the controls now inside the scroll viewport.
+class PropertyScroll final : public LLScrollContainer
+{
+public:
+    explicit PropertyScroll(const Params& params) : LLScrollContainer(params) {}
+
+    void bindControls(const LLPanel& form)
+    {
+        for (auto* control : form.getCtrlList()) mControls.push_back(control->getHandle());
+    }
+
+    void setEnabled(bool enabled) override
+    {
+        for (const auto& handle : mControls)
+            if (auto* control = handle.get()) control->setEnabled(enabled);
+    }
+
+    void clear() override
+    {
+        for (const auto& handle : mControls)
+        {
+            if (auto* control = static_cast<LLUICtrl*>(handle.get()))
+            {
+                control->setFocus(false);
+                control->clear();
+            }
+        }
+    }
+
+private:
+    std::vector<LLHandle<LLView>> mControls;
+};
+
+inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name, S32 bottom_padding, bool property_sheet = false)
 {
     const auto children = *panel.getChildList();
     if (children.empty()) return nullptr;
@@ -38,17 +73,20 @@ inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name, S32 b
     scroll_params.border_visible(false);
     scroll_params.keep_scroll_pos(true);
     scroll_params.size(scrollbar_width);
-    auto* scroll = LLUICtrlFactory::create<LLScrollContainer>(scroll_params);
+    LLScrollContainer* scroll;
+    if (property_sheet)
+    {
+        auto* properties = LLUICtrlFactory::create<PropertyScroll>(scroll_params);
+        properties->bindControls(*content);
+        scroll = properties;
+    }
+    else scroll = LLUICtrlFactory::create<LLScrollContainer>(scroll_params);
     scroll->setFollows(FOLLOWS_ALL);
     scroll->addChild(content);
     panel.addChild(scroll);
     return scroll;
 }
 
-inline LLScrollContainer* makeScrollable(LLPanel& panel, const char* name)
-{
-    return makeScrollable(panel, name, 0);
-}
 }
 
 #endif

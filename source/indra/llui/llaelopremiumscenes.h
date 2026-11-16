@@ -287,7 +287,8 @@ inline void dock(const LLRect& controls, const LLRect& clip, Style theme, F32 al
     }
 }
 
-inline void chatBubble(const LLRect& box, Style theme, F32 age, bool own, bool motion, F32 intensity, F32 alpha)
+inline void chatBubble(const LLRect& box, const LLRect& frameBox, Style theme, F32 age,
+                       bool own, bool motion, F32 intensity, F32 alpha)
 {
     using namespace AeloAppearance;
     if (box.getWidth() < 14 || box.getHeight() < 12) return;
@@ -299,9 +300,9 @@ inline void chatBubble(const LLRect& box, Style theme, F32 age, bool own, bool m
     const F32 t = moving && age > 0.f && age < 4.f ? age : 0.f;
     const F32 arrival = t > 0.f ? (1.f-t/4.f)*llclamp(intensity,0.f,1.f) : 0.f;
     const auto rim = AurexaProfileDraw::mix(m.rim, m.metal, own ? .85f : .61f);
-    LLRect face(box);
+    LLRect face(frameBox);
     face.stretch(-2);
-    plate(box, radius, rim % alpha, m.rim % alpha, shape);
+    plate(frameBox, radius, rim % alpha, m.rim % alpha, shape);
     materialFace(face, theme, radius-2.f, shape, alpha, own ? .86f : .51f, t);
     // Keep both the chat header and the message over a low-contrast reading area.
     LLRect center(face);

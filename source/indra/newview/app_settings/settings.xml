@@ -107,6 +107,62 @@
       <key>Type</key><string>String</string>
       <key>Value</key><string>grouped</string>
     </map>
+    <key>AeloRealismTimings</key>
+    <map>
+      <key>Comment</key><string>Collect GPU render pass times in Cinematic Graphics.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloRealismGovernor</key>
+    <map>
+      <key>Comment</key><string>Adapt reflections, shadows and ambient occlusion to measured GPU time.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloRealismTargetFPS</key>
+    <map>
+      <key>Comment</key><string>Target frame rate for adaptive scene quality.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>U32</string>
+      <key>Value</key><integer>60</integer>
+    </map>
+    <key>AeloPrecisionAO</key>
+    <map>
+      <key>Comment</key><string>Use an extra directional slice for Aelo ambient occlusion.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloOutfitDragTools</key>
+    <map>
+      <key>Comment</key><string>Use drop targets, keyboard layer editing and history in the existing Outfit editor.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloOutfitConfirmTakeOff</key>
+    <map>
+      <key>Comment</key><string>Confirm before taking off items dropped in the Outfit editor's Take off target.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloFreeProfileStickers</key>
+    <map>
+      <key>Comment</key><string>Allow free placement and separate profile sticker layers.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSharpUploadedProfileFrames</key>
+    <map>
+      <key>Comment</key><string>Use device-pixel profile frame tiers for hosted frames, with clean theme trim for legacy uploads.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
     <key>AeloSafeThemeFrames</key>
     <map>
       <key>Comment</key><string>Keep theme frame corners at their authored resolution.</string>
@@ -931,6 +987,20 @@
       <key>Persist</key><integer>1</integer>
       <key>Type</key><string>Boolean</string>
       <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloShadowSharpness</key>
+    <map>
+      <key>Comment</key><string>Sharpness of Aelo's sun, moon and projector shadow edges.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>F32</string>
+      <key>Value</key><real>0.5</real>
+    </map>
+    <key>AeloContactDepth</key>
+    <map>
+      <key>Comment</key><string>Strength of Aelo's contact shadows and ambient occlusion.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>F32</string>
+      <key>Value</key><real>1.0</real>
     </map>
     <key>AeloMaterialGlints</key>
     <map>
@@ -18228,6 +18298,28 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloRedesignedProfile</key>
+    <map>
+      <key>Comment</key>
+      <string>Open new profile windows with the redesigned Aelo layout</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloProfileAppearance</key>
+    <map>
+      <key>Comment</key>
+      <string>Profile artwork setting: 0 Full, 1 Subtle, 2 Plain</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AurexaNameTagDecorations</key>
     <map>
       <key>Comment</key>
@@ -18274,6 +18366,41 @@
       <key>Persist</key><integer>1</integer>
       <key>Type</key><string>Boolean</string>
       <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloOriginAnimation</key>
+    <map>
+      <key>Comment</key><string>Use shared launcher-origin window animations. Turn off to use the legacy transitions.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloWindowMotionFollowSystem</key>
+    <map>
+      <key>Comment</key><string>Respect the operating system's reduced-motion preference in Origin animations.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloWindowMotionLevel</key>
+    <map>
+      <key>Comment</key><string>Window motion level: Off, Subtle, Standard, or Rich.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>2</integer>
+    </map>
+    <key>AeloWindowMotionStyle</key>
+    <map>
+      <key>Comment</key><string>Window motion style: Theme default, Scale, Genie, or Fade.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloWindowMotionSpeed</key>
+    <map>
+      <key>Comment</key><string>Playback speed multiplier for window motion.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>F32</string>
+      <key>Value</key><real>1.0</real>
     </map>
     <key>AeloChatDraftEffects</key>
     <map>

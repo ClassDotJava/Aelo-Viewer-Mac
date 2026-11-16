@@ -2,6 +2,7 @@
 #define LL_AELO_BUILD_TOOLS_H
 
 #include "llaeloformlayout.h"
+#include "llaelooriginmotion.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
 #include "llcombobox.h"
@@ -9,6 +10,7 @@
 #include "llkeyboard.h"
 #include "llradiogroup.h"
 #include "llselectmgr.h"
+#include "llscrollbar.h"
 #include "llslider.h"
 #include "lltabcontainer.h"
 #include "lltexturectrl.h"
@@ -67,7 +69,7 @@ public:
             {
                 if (panel->getName() == "Texture")
                     addTextureTools(*panel);
-                if (auto* scroll = AeloFormLayout::makeScrollable(*panel, "build_panel"))
+                if (auto* scroll = AeloFormLayout::makeScrollable(*panel, "build_panel", 0, true))
                 {
                     scroll->setMouseOpaque(false);
                     mPages.push_back({panel, scroll, panel->findChild<LLPanel>("build_panel_content"), {}, {}, {}, 0});
@@ -78,7 +80,7 @@ public:
         if (mLandPanel)
         {
             mLandPanel->setFollows(FOLLOWS_ALL);
-            AeloFormLayout::makeScrollable(*mLandPanel, "build_panel");
+            AeloFormLayout::makeScrollable(*mLandPanel, "build_panel", 0, true);
         }
         mTab->setFollows(FOLLOWS_ALL);
         setCanResize(true);
@@ -142,9 +144,33 @@ public:
     bool hasStudioControlAt(S32 screenX, S32 screenY) const
     {
         if (!mStudio || isMinimized() || !isInVisibleChain()) return false;
+        if (AeloOriginMotion::enabled() && !mapOriginPointer(screenX, screenY)) return false;
         S32 x, y;
         screenPointToLocal(screenX, screenY, &x, &y);
         return getLocalRect().pointInRect(x, y) && studioControlAt(*this, x, y);
+    }
+
+    bool handleScrollWheel(S32 x, S32 y, S32 clicks) override
+    {
+        if (!mStudio || isMinimized()) return LLFloaterTools::handleScrollWheel(x, y, clicks);
+
+        // Scroll the property sheet before its inline fields can change an object.
+        // Contents has its own inventory scroller and keeps native dispatch.
+        for (const auto& page : mPages)
+        {
+            if (!page.scroll->isInVisibleChain() || page.panel->getName() == "Contents") continue;
+            LLRect viewport;
+            page.scroll->localRectToOtherView(page.scroll->getLocalRect(), &viewport, this);
+            if (!viewport.pointInRect(x, y)) continue;
+            if (auto* bar = page.scroll->findChild<LLScrollbar>("scrollable vertical"); bar && bar->isAvailable())
+            {
+                bar->handleScrollWheel(0, 0, clicks);
+                page.scroll->getContentWindowRect();
+            }
+            return true;
+        }
+        LLFloaterTools::handleScrollWheel(x, y, clicks);
+        return true;
     }
 
     void draw() override

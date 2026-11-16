@@ -2297,7 +2297,7 @@ public:
               AurexaProfileDraw::rounded(box,8.f,fill % getDrawContext().mAlpha,fill % getDrawContext().mAlpha);
           else
               gl_rect_2d(box,fill % getDrawContext().mAlpha);
-          if(decorated && ((mTopCap && mBottomCap) || AurexaShop::chatUsesHostedFrame()))
+          if(decorated)
               AurexaShop::drawChatBubble(box,age,mMine,getDrawContext().mAlpha,mTopCap,mBottomCap);
           else
               AeloHudPack::drawChat(box,getDrawContext().mAlpha,mTopCap,mBottomCap);

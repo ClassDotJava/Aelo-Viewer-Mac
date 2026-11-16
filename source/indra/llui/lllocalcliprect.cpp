@@ -59,7 +59,8 @@ void LLScreenClipRect::pushClipRect(const LLRect& rect)
 {
     LLRect combined_clip_rect = rect;
     const auto& transform = AeloAppearance::windowTransform;
-    if (!rect.isEmpty() && (transform.scale != 1.f || transform.offsetX != 0.f || transform.offsetY != 0.f))
+    if (!rect.isEmpty() && (transform.scale != 1.f || transform.yScale() != 1.f ||
+        transform.offsetX != 0.f || transform.offsetY != 0.f))
         combined_clip_rect = LLRect(llfloor(transform.x(F32(rect.mLeft))), llceil(transform.y(F32(rect.mTop))),
             llceil(transform.x(F32(rect.mRight))), llfloor(transform.y(F32(rect.mBottom))));
     if (!sClipRectStack.empty())
@@ -93,8 +94,8 @@ void LLScreenClipRect::updateScissorRegion()
     LLRect rect = sClipRectStack.top();
     stop_glerror();
     S32 x,y,w,h;
-    x = llfloor(rect.mLeft * LLUI::getScaleFactor().mV[VX]);
-    y = llfloor(rect.mBottom * LLUI::getScaleFactor().mV[VY]);
+    x = llfloor(rect.mLeft * LLUI::getScaleFactor().mV[VX]) - AeloAppearance::captureOffsetX;
+    y = llfloor(rect.mBottom * LLUI::getScaleFactor().mV[VY]) - AeloAppearance::captureOffsetY;
     w = llmax(0, llceil(rect.getWidth() * LLUI::getScaleFactor().mV[VX])) + 1;
     h = llmax(0, llceil(rect.getHeight() * LLUI::getScaleFactor().mV[VY])) + 1;
     glScissor( x,y,w,h );

@@ -34,6 +34,7 @@
 #include "llpanelavatar.h"
 #include "llmediactrl.h"
 #include "llvoiceclient.h"
+#include <vector>
 
 // class LLPanelProfileClassifieds;
 // class LLTabContainer;
@@ -100,6 +101,8 @@ public:
 
     void reshape(S32 width, S32 height, bool called_from_parent = true) override;
     void updateAurexaLayout();
+    S32 profileAppearance() const;
+    LLRect profileBodyViewport();
     void setAvatarId(const LLUUID& avatar_id) override;
 
     bool postBuild() override;
@@ -190,13 +193,27 @@ private:
     typedef std::map<std::string, LLUUID> group_map_t;
     group_map_t             mGroups;
     void                    openGroupProfile();
+    void                    layoutShowcase();
+    void                    refreshShowcaseGroups();
+    void                    setShowcaseAboutEditing(bool editing);
+    std::vector<LLAvatarData::LLGroupData> mShowcaseGroups;
+    std::vector<LLButton*> mShowcaseGroupTiles;
+    bool                mShowAllProfileGroups = false;
+    bool                mExpandProfileAbout = false;
+    bool                mEditProfileAbout = false;
+    bool                mExpandProfileDetails = false;
 
     LLGroupList*        mGroupList;
     LLComboBox*         mShowInSearchCombo;
     LLComboBox*         mHideAgeCombo;
     LLProfileImageCtrl* mSecondLifePic;
     LLPanel*            mSecondLifePicLayout;
-    LLTextEditor*       mDescriptionEdit;
+    bool                mLayeredProfile = false;
+    S32                 mProfileAppearance = -1;
+    bool                mHideProfileStickers = false;
+    LLColor4            mProfileBodyInk;
+    bool                mHasProfileBodyInk = false;
+    LLTextEditor*       mDescriptionEdit = nullptr;
     LLMenuButton*       mAgentActionMenuButton;
     LLButton*           mSaveDescriptionChanges;
     LLButton*           mDiscardDescriptionChanges;

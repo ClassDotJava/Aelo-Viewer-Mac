@@ -183,6 +183,35 @@ bool color(const LLSD& value, LLColor4& result)
     return true;
 }
 
+bool windowMotion(const LLSD& value, AeloOriginMotion::Settings& result)
+{
+    if (!value.isMap()) return false;
+    constexpr std::array<std::string_view, 8> keys{
+        "style", "open_ms", "close_ms", "stiffness", "damping", "overshoot_pct", "stagger_ms", "shadow"};
+    for (auto it = value.beginMap(); it != value.endMap(); ++it)
+        if (std::find(keys.begin(), keys.end(), it->first) == keys.end()) return false;
+    if (value.has("style"))
+    {
+        const auto style = value["style"].asString();
+        if (!value["style"].isString() || (style != "scale" && style != "genie" && style != "fade")) return false;
+        using AeloOriginMotion::Style;
+        result.style = style == "genie" ? Style::Genie : style == "fade" ? Style::Fade : Style::Scale;
+    }
+    int open = 300, close = 200, stiffness = 320, damping = 30, overshoot = 2, stagger = 24;
+    if (!integer(value, "open_ms", open, 120, 540) || !integer(value, "close_ms", close, 100, 440) ||
+        !integer(value, "stiffness", stiffness, 180, 620) || !integer(value, "damping", damping, 18, 52) ||
+        !integer(value, "overshoot_pct", overshoot, 0, 5) || !integer(value, "stagger_ms", stagger, 0, 30) ||
+        (value.has("shadow") && !value["shadow"].isBoolean())) return false;
+    result.open = F32(open) * .001f;
+    result.close = F32(close) * .001f;
+    result.stiffness = F32(stiffness);
+    result.damping = F32(damping);
+    if (value.has("overshoot_pct")) result.overshoot = F32(overshoot) * .01f;
+    result.stagger = F32(stagger) * .001f;
+    result.shadow = !value.has("shadow") || value["shadow"].asBoolean();
+    return true;
+}
+
 bool parseManifest(const LLSD& data, Entry& out)
 {
     if (!data.isMap() || !data["schema"].isInteger() || data["schema"].asInteger() != 1) return false;
@@ -191,6 +220,7 @@ bool parseManifest(const LLSD& data, Entry& out)
         !data["name"].isString() || name.empty() || name.size() > 48 ||
         std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; })) return false;
     auto& d = out.design;
+    if (data.has("window_motion") && !windowMotion(data["window_motion"], d.windowMotion)) return false;
     const auto palette = data["palette"];
     if (!color(palette["surface"], d.surface) || !color(palette["raised"], d.raised) ||
         !color(palette["edge"], d.edge) || !color(palette["text"], d.text) ||

@@ -34,7 +34,9 @@ uniform float ssao_factor_inv;
 uniform mat4 inv_proj;
 uniform vec2 screen_res;
 uniform int aelo_stable_shadow_filter;
-uniform vec2 aelo_projection_scale;
+uniform vec4 aelo_light_projection; // UV scale and center of the deferred projection
+uniform float aelo_contact_strength;
+uniform int aelo_ao_slices;
 
 vec2 getScreenCoordinateAo(vec2 screenpos)
 {
@@ -75,35 +77,50 @@ vec2 getKern(int i)
     return kern[i] / screen_res;
 }
 
+float contactOcclusionSample(vec3 position, vec3 normal, vec2 uv, vec2 halfTexel, float inverseRadiusSquared)
+{
+    if (any(lessThan(uv, halfTexel)) || any(greaterThan(uv, 1.0 - halfTexel))) return 0.0;
+    vec3 delta = getPositionAo(uv).xyz - position;
+    float distanceSquared = dot(delta, delta);
+    float attenuation = 1.0 - clamp(distanceSquared * inverseRadiusSquared, 0.0, 1.0);
+    float elevation = (dot(normal, delta) - 0.008) * inversesqrt(max(distanceSquared, 0.0001));
+    return smoothstep(0.04, 0.56, elevation) * attenuation;
+}
+
 float stableAmbientOcclusion(vec3 position, vec3 normal, vec2 uv)
 {
-    // Two rings give nearby contacts and wider creases coverage at a fixed
-    // eight depth lookups. Ignore samples outside the viewport or beyond the
-    // view-space radius, so silhouettes do not leave dark halos behind them.
-    const vec2 offsets[8] = vec2[8](vec2(0.24, 0.0), vec2(-0.24, 0.0),
-        vec2(0.0, 0.24), vec2(0.0, -0.24), vec2(0.53, 0.53), vec2(-0.53, 0.53),
-        vec2(0.53, -0.53), vec2(-0.53, -0.53));
-    if (ssao_radius <= 0.0 || ssao_max_radius <= 0.0 || ssao_factor <= 0.0) return 1.0;
-    float radius = clamp(ssao_radius * 0.0014, 0.12, 1.4);
+    if (ssao_radius <= 0.0 || ssao_max_radius <= 0.0 || ssao_factor <= 0.0 || aelo_contact_strength <= 0.0)
+        return 1.0;
+
+    float radius = clamp(ssao_radius * 0.00115, 0.18, 0.95);
+    float inverseRadiusSquared = 1.0 / (radius * radius);
     vec2 texel = 1.0 / max(screen_res, vec2(1.0));
-    vec2 extent = min(radius * aelo_projection_scale / max(-position.z, 0.1),
-        texel * clamp(ssao_max_radius, 2.0, 90.0));
-    float radiusSquared = radius * radius;
+    float reach = min(ssao_max_radius, 28.0 * clamp(screen_res.y / 1080.0, 0.75, 2.0));
+    vec2 extent = min(radius * aelo_light_projection.xy / max(-position.z, 0.1), texel * reach);
+    vec2 pixel = floor(uv * screen_res);
+    float phase = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+    int slices = aelo_ao_slices == 2 || aelo_ao_slices == 4 ? aelo_ao_slices : 3;
+    float angle = 3.14159265 * phase / float(slices);
+    vec2 direction = vec2(cos(angle), sin(angle));
+    mat2 rotateSlice = slices == 3 ? mat2(0.5, 0.8660254, -0.8660254, 0.5) :
+        slices == 4 ? mat2(0.7071068, 0.7071068, -0.7071068, 0.7071068) : mat2(0.0, 1.0, -1.0, 0.0);
     float obscurance = 0.0;
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < slices; ++i)
     {
-        vec2 sampleUV = uv + offsets[i] * extent;
-        if (any(lessThan(sampleUV, texel * 0.5)) || any(greaterThan(sampleUV, 1.0 - texel * 0.5)))
-            continue;
-        vec3 delta = getPositionAo(sampleUV).xyz - position;
-        float lengthSquared = dot(delta, delta);
-        float separation = dot(normal, delta) - 0.012;
-        float angle = max(0.0, separation) * inversesqrt(max(lengthSquared, 0.0001));
-        float fade = clamp(1.0 - lengthSquared / radiusSquared, 0.0, 1.0);
-        obscurance += smoothstep(0.08, 0.70, angle) * fade * fade;
+        // Keep the strongest occluder on each side of a slice. A single edge
+        // cannot accumulate multiple shadows from several taps along that ray.
+        vec2 axis = direction * extent;
+        vec2 nearTap = axis * mix(0.16, 0.35, phase);
+        vec2 farTap = axis * mix(0.55, 0.93, phase);
+        vec2 halfTexel = 0.5 * texel;
+        obscurance += max(contactOcclusionSample(position, normal, uv + nearTap, halfTexel, inverseRadiusSquared),
+                          contactOcclusionSample(position, normal, uv + farTap, halfTexel, inverseRadiusSquared));
+        obscurance += max(contactOcclusionSample(position, normal, uv - nearTap, halfTexel, inverseRadiusSquared),
+                          contactOcclusionSample(position, normal, uv - farTap, halfTexel, inverseRadiusSquared));
+        direction = rotateSlice * direction;
     }
-    float strength = clamp(ssao_factor * 1.65, 0.0, 0.72);
-    return 1.0 - clamp(obscurance * strength, 0.0, 0.64);
+    float strength = clamp(ssao_factor * 4.5, 0.0, 1.7) * aelo_contact_strength;
+    return 1.0 - clamp(obscurance * strength / (2.0 * float(slices)), 0.0, 0.68);
 }
 
 //calculate decreases in ambient lighting when crowded out (SSAO)
@@ -115,15 +132,15 @@ float calcAmbientOcclusion(vec4 pos, vec3 norm, vec2 pos_screen)
     }
     float ret = 1.0;
     vec3 pos_world = pos.xyz;
-    vec2 noise_reflect = texture(noiseMap, pos_screen.xy * (screen_res / 128)).xy;
+    vec2 noise_reflect = texture(noiseMap, pos_screen.xy * (screen_res / 128.0)).xy;
 
     float angle_hidden = 0.0;
-    float points = 0;
+    float points = 0.0;
 
     float scale = min(ssao_radius / -pos_world.z, ssao_max_radius);
 
-    // it was found that keeping # of samples a constant was the fastest, probably due to compiler optimizations (unrolling?)
-    for (int i = 0; i < 8; i++)
+    int stride = aelo_ao_slices == 2 ? 2 : 1;
+    for (int i = 0; i < 8; i += stride)
     {
         vec2 samppos_screen = pos_screen + scale * reflect(getKern(i), noise_reflect);
         vec3 samppos_world = getPositionAo(samppos_screen).xyz;

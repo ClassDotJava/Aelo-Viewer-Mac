@@ -118,6 +118,8 @@
 #include "llfilepicker.h"
 #include "llfirstuse.h"
 #include "llfloater.h"
+#include "llaelomotionrender.h"
+#include "llaelohudpack.h"
 #include "llfloaterbuyland.h"
 #include "llfloatercamera.h"
 #include "llfloaterland.h"
@@ -1062,8 +1064,48 @@ void LLViewerWindow::handlePieMenu(S32 x, S32 y, MASK mask)
     }
 }
 
+namespace
+{
+LLMouseHandler* activeMouseCapture()
+{
+    auto* captor = gFocusMgr.getMouseCapture();
+    if (const auto* view = dynamic_cast<const LLView*>(captor); view && !view->isAvailable())
+    {
+        gFocusMgr.setMouseCapture(nullptr);
+        return nullptr;
+    }
+    return captor;
+}
+
+void capturedPointer(LLMouseHandler* captor, S32 x, S32 y, S32* localX, S32* localY)
+{
+    if (AeloOriginMotion::enabled())
+    {
+        for (auto* view = dynamic_cast<LLView*>(captor); view; view = view->getParent())
+        {
+            if (auto* floater = dynamic_cast<LLFloater*>(view); floater && dynamic_cast<LLFloaterView*>(view->getParent()))
+            {
+                floater->mapOriginPointer(x, y);
+                break;
+            }
+        }
+        for (auto* view = dynamic_cast<LLView*>(captor); view; view = view->getParent())
+            if (AeloMotionRender::animation(view)) { AeloMotionRender::pointer(view, x, y); break; }
+        if (AeloOriginMotion::externalPointer)
+            for (auto* view = dynamic_cast<LLView*>(captor); view; view = view->getParent())
+                if (view->getParent() && view->getParent() == AeloOriginMotion::externalParent.get())
+                {
+                    AeloOriginMotion::externalPointer(view, x, y);
+                    break;
+                }
+    }
+    captor->screenPointToLocal(x, y, localX, localY);
+}
+}
+
 bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK mask, EMouseClickType clicktype, bool down, bool& is_toolmgr_action)
 {
+    AeloOriginMotion::lastInteraction = LLFrameTimer::getElapsedSeconds();
     const int soundButton = clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT ? 0 :
         clicktype == CLICK_RIGHT || clicktype == CLICK_DOUBLERIGHT ? 1 :
         clicktype == CLICK_MIDDLE || clicktype == CLICK_DOUBLEMIDDLE ? 2 :
@@ -1163,12 +1205,12 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
             mWindow->setMouseClipping(down || AeloFlycam::mouseLooking());
         }
 
-        LLMouseHandler* mouse_captor = gFocusMgr.getMouseCapture();
+        LLMouseHandler* mouse_captor = activeMouseCapture();
         if( mouse_captor )
         {
             S32 local_x;
             S32 local_y;
-            mouse_captor->screenPointToLocal( x, y, &local_x, &local_y );
+            capturedPointer(mouse_captor, x, y, &local_x, &local_y);
             if (LLView::sDebugMouseHandling)
             {
                 LL_INFOS() << buttonname << " Mouse " << buttonstatestr << " handled by captor " << mouse_captor->getName() << LL_ENDL;
@@ -2381,6 +2423,16 @@ void LLViewerWindow::initGLDefaults()
 
 void LLViewerWindow::initBase()
 {
+    AeloOriginMotion::themeSettings = []() -> const AeloOriginMotion::Settings*
+    {
+        const auto* pack = AeloHudPack::active();
+        return pack ? &pack->windowMotion : nullptr;
+    };
+    AeloOriginMotion::suppress = []
+    {
+        return LLStartUp::getStartupState() < STATE_STARTED ||
+            gAgentCamera.cameraMouselook() || AeloPhoto::cameraMode();
+    };
     AurexaTheme::initializeChatPreferences();
     AurexaTheme::apply();
     S32 height = getWindowHeightScaled();
@@ -2458,6 +2510,7 @@ void LLViewerWindow::initBase()
     }
     gFloaterView->setFloaterSnapView(mFloaterSnapRegion->getHandle());
     gSnapshotFloaterView = main_view->getChild<LLSnapshotFloaterView>("Snapshot Floater View");
+    AeloOriginMotion::alternateFloaterView = gSnapshotFloaterView;
 
     const F32 CHAT_PERSIST_TIME = 20.f;
 
@@ -2725,6 +2778,7 @@ void LLViewerWindow::shutdownViews()
 
     gToolBarView = NULL;
     gFloaterView = NULL;
+    AeloOriginMotion::alternateFloaterView = nullptr;
     gMorphView = NULL;
 
     gHUDView = NULL;
@@ -3035,6 +3089,8 @@ void LLViewerWindow::drawDebugText()
 
 void LLViewerWindow::draw()
 {
+    AeloOriginMotion::updateAdaptive(LLFrameTimer::getFrameDeltaTimeF32(), gSavedSettings.getBOOL("RPOrbitAdaptiveEffects"));
+    AeloMotionRender::advance();
 
 //#if LL_DEBUG
     LLView::sIsDrawing = true;
@@ -3237,6 +3293,8 @@ bool LLViewerWindow::handleKeyUp(KEY key, MASK mask)
 // Takes a single keydown event, usually when UI is visible
 bool LLViewerWindow::handleKey(KEY key, MASK mask)
 {
+    AeloOriginMotion::recentClick = -1.;
+    AeloOriginMotion::lastInteraction = LLFrameTimer::getElapsedSeconds();
     if (key == KEY_F12 && mask == (MASK_CONTROL | MASK_SHIFT) && AurexaRLV::release())
     {
         return true;
@@ -3577,12 +3635,12 @@ void LLViewerWindow::handleScrollWheel(S32 clicks)
 {
     LLUI::getInstance()->resetMouseIdleTimer();
 
-    LLMouseHandler* mouse_captor = gFocusMgr.getMouseCapture();
+    LLMouseHandler* mouse_captor = activeMouseCapture();
     if( mouse_captor )
     {
         S32 local_x;
         S32 local_y;
-        mouse_captor->screenPointToLocal( mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y );
+        capturedPointer(mouse_captor, mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y);
         mouse_captor->handleScrollWheel(local_x, local_y, clicks);
         if (LLView::sDebugMouseHandling)
         {
@@ -3592,11 +3650,12 @@ void LLViewerWindow::handleScrollWheel(S32 clicks)
     }
 
     LLUICtrl* top_ctrl = gFocusMgr.getTopCtrl();
+    if (top_ctrl && !top_ctrl->isAvailable()) top_ctrl = nullptr;
     if (top_ctrl)
     {
         S32 local_x;
         S32 local_y;
-        top_ctrl->screenPointToLocal( mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y );
+        capturedPointer(top_ctrl, mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y);
         if (top_ctrl->handleScrollWheel(local_x, local_y, clicks)) return;
     }
 
@@ -3638,12 +3697,12 @@ void LLViewerWindow::handleScrollHWheel(S32 clicks)
 
     LLUI::getInstance()->resetMouseIdleTimer();
 
-    LLMouseHandler* mouse_captor = gFocusMgr.getMouseCapture();
+    LLMouseHandler* mouse_captor = activeMouseCapture();
     if (mouse_captor)
     {
         S32 local_x;
         S32 local_y;
-        mouse_captor->screenPointToLocal(mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y);
+        capturedPointer(mouse_captor, mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y);
         mouse_captor->handleScrollHWheel(local_x, local_y, clicks);
         if (LLView::sDebugMouseHandling)
         {
@@ -3653,11 +3712,11 @@ void LLViewerWindow::handleScrollHWheel(S32 clicks)
     }
 
     LLUICtrl* top_ctrl = gFocusMgr.getTopCtrl();
-    if (top_ctrl)
+    if (top_ctrl && top_ctrl->isAvailable())
     {
         S32 local_x;
         S32 local_y;
-        top_ctrl->screenPointToLocal(mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y);
+        capturedPointer(top_ctrl, mCurrentMousePoint.mX, mCurrentMousePoint.mY, &local_x, &local_y);
         if (top_ctrl->handleScrollHWheel(local_x, local_y, clicks)) return;
     }
 
@@ -3794,13 +3853,45 @@ void append_xui_tooltip(LLView* viewp, LLToolTip::Params& params)
     }
 }
 
-// Update UI based on stored mouse position from mouse-move
-// event processing.
+namespace
+{
+void prewarmWindowLayouts()
+{
+    static constexpr std::array<std::string_view, 5> windows{
+        "inventory", "preferences", "aurexa_theme", "aurexa_creator", "aelo_bulk_mesh"};
+    static LLUUID session;
+    static size_t nextWindow = 0;
+    static F64 nextAttempt = 0.;
+    if (gAgentID.isNull() || LLStartUp::getStartupState() < STATE_STARTED)
+    {
+        session.setNull();
+        return;
+    }
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (session != gAgentID)
+    {
+        session = gAgentID;
+        nextWindow = 0;
+        nextAttempt = now + 10.;
+    }
+    if (nextWindow >= windows.size() || now < nextAttempt || !AeloOriginMotion::available() ||
+        AeloOriginMotion::adaptive || gFocusMgr.getTopCtrl() || gFocusMgr.getMouseCapture() ||
+        now - AeloOriginMotion::lastInteraction < 2. || LLUI::getInstance()->getMouseIdleTime() < 2.f) return;
+
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
+    const auto name = windows[nextWindow++];
+    nextAttempt = now + 3.;
+    if (!LLFloaterReg::findInstance(name)) LLFloaterReg::getInstance(name);
+}
+}
+
+// Update UI based on stored mouse position from mouse-move event processing.
 void LLViewerWindow::updateUI()
 {
     AurexaThemePalette::updateEnvironment();
     AeloPhoto::updateWorkspace();
     RPTopBar::update(mRootView, mStatusBarContainer, mTopInfoContainer, mChicletContainer, mUIVisible);
+    if (mUIVisible) prewarmWindowLayouts();
     LLFloaterAurexaHelp::updateOnboarding();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
 
@@ -4082,7 +4173,7 @@ void LLViewerWindow::updateUI()
             // Pass hover events to object capturing mouse events.
             S32 local_x;
             S32 local_y;
-            mouse_captor->screenPointToLocal( x, y, &local_x, &local_y );
+            capturedPointer(mouse_captor, x, y, &local_x, &local_y);
             handled = mouse_captor->handleHover(local_x, local_y, mask);
             if (LLView::sDebugMouseHandling)
             {
@@ -4099,7 +4190,7 @@ void LLViewerWindow::updateUI()
             if (top_ctrl)
             {
                 S32 local_x, local_y;
-                top_ctrl->screenPointToLocal( x, y, &local_x, &local_y );
+                capturedPointer(top_ctrl, x, y, &local_x, &local_y);
                 handled = top_ctrl->pointInView(local_x, local_y) && top_ctrl->handleHover(local_x, local_y, mask);
             }
 
@@ -4218,7 +4309,7 @@ void LLViewerWindow::updateUI()
             // if there is a mouse captor, nothing else gets a tooltip
             else if (mouse_captor)
             {
-                mouse_captor->screenPointToLocal(x, y, &local_x, &local_y);
+                capturedPointer(mouse_captor, x, y, &local_x, &local_y);
                 tool_tip_handled = mouse_captor->handleToolTip(local_x, local_y, mask);
             }
             else
@@ -4226,7 +4317,7 @@ void LLViewerWindow::updateUI()
                 // next is top_ctrl
                 if (!tool_tip_handled && top_ctrl)
                 {
-                    top_ctrl->screenPointToLocal(x, y, &local_x, &local_y);
+                    capturedPointer(top_ctrl, x, y, &local_x, &local_y);
                     tool_tip_handled = top_ctrl->handleToolTip(local_x, local_y, mask );
                 }
 
@@ -6306,6 +6397,7 @@ void LLViewerWindow::dumpState()
 
 void LLViewerWindow::stopGL()
 {
+    AeloMotionRender::release();
     //Note: --bao
     //if not necessary, do not change the order of the function calls in this function.
     //if change something, make sure it will not break anything.

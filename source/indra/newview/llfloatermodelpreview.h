@@ -213,7 +213,7 @@ private:
     LLSD mBatchOptions;
     LLUUID mBatchTicket,mBatchAgent,mBatchRegion,mBatchSession;
     U64 mBatchRevision=0,mBatchQuoteRevision=0;
-    bool mBatchAuto=false,mBatchOptionsApplied=false,mBatchQuotePending=false,mBatchCancelledLoad=false;
+    bool mBatchAuto=false,mBatchOptionsApplied=false,mBatchQuotePending=false;
     F64 mBatchStableAt=0.,mBatchQuotedAt=0.;
     std::shared_ptr<LLWholeModelFeeObserver> mBatchFeeObserver;
     void onClickCalculateBtn();

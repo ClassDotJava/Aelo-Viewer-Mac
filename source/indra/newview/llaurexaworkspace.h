@@ -88,6 +88,7 @@ private:
     void applyLook();
     void applyQuality();
     void restore();
+    F64 mTimingUpdateAt = 0.;
 };
 class LLFloaterAurexaSparkles final : public LLFloater
 {

@@ -20,6 +20,7 @@
 #include "llchat.h"
 #include "llaurexasocial.h"
 #include "llcallingcard.h"
+#include "llmutelist.h"
 #include "llaurexaprofiledraw.h"
 #include "rpsocial.h"
 #include "llviewernetwork.h"
@@ -60,7 +61,7 @@
 #include <map>
 #include <functional>
 namespace {
-struct RemoteArt { LLSD item; };
+struct RemoteArt { LLSD item; F64 touched = 0.; };
 std::map<std::string,RemoteArt> remoteArt;
 std::string artEndpoint;
 std::string endpoint();
@@ -80,7 +81,11 @@ void registerArt(const LLSD& items) {
   if(kind!="banner" && kind!="border" && kind!="card" && kind!="frame" && kind!="nametag" &&
      (!themed || (kind!="chat" && kind!="font_effect" && kind!="text_effect" && kind!="bundle")))continue;
   if(item["frames"].asInteger()<1 || item["frames"].asInteger()>16 || !std::isfinite(item["fps"].asReal()) || item["fps"].asReal()<1.0 || item["fps"].asReal()>12.0)continue;
-  if(remoteArt.size()<512 || remoteArt.count(id))remoteArt[id].item=item;
+  if(remoteArt.size()>=512 && !remoteArt.count(id)){
+   const auto oldest=std::min_element(remoteArt.begin(),remoteArt.end(),[](const auto& a,const auto& b){return a.second.touched<b.second.touched;});
+   remoteArt.erase(oldest);
+  }
+  remoteArt[id]={item,LLFrameTimer::getElapsedSeconds()};
  }
 }
 std::string collection(const std::string& item) {
@@ -112,7 +117,7 @@ LLUIImagePtr artwork(const std::string& item,bool animate=true,F32 pixels=104857
  if(AurexaStickers::isSticker(item))return AurexaStickers::image(item,animate);
  if(!known(item))return LLUIImagePtr();
  const F64 now=LLFrameTimer::getElapsedSeconds();const bool reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
- const auto remote=remoteArt.find(item);
+ const auto remote=artEndpoint==endpoint()?remoteArt.find(item):remoteArt.end();
  if(remote==remoteArt.end()) {
   struct Frames {std::array<LLUIImagePtr,12> image;std::array<F64,12> retry{};};static std::map<std::string,Frames> cache;
   const bool scene = item.starts_with("deep_current_") || item.starts_with("velvet_hour_");
@@ -124,6 +129,7 @@ LLUIImagePtr artwork(const std::string& item,bool animate=true,F32 pixels=104857
  }
  struct Loaded { LLUIImagePtr image; F64 touched=0,statsAt=0;F32 pixels=0; int frame=-1; S32 width=0,height=0; };
  static std::map<std::string,Loaded> loaded;
+ remote->second.touched=now;
  const auto& data=remote->second.item;
  const std::string url=endpoint()+"/assets/"+data["asset"].asString()+".png";
  auto found=loaded.find(url);
@@ -167,22 +173,14 @@ std::string frameStyle(const std::string& item) {
 }
 void art(const std::string& item,const LLRect& rect,bool cover=false,F32 opacity=1.f) {
  const bool border=item.size()>7 && item.compare(item.size()-7,7,"_border")==0;
- const bool frame=item.size()>6 && item.compare(item.size()-6,6,"_frame")==0;
- if(known(item) && remoteArt.count(item)==0 && (border||frame)) {
+ if(known(item) && remoteArt.count(item)==0 && border) {
   const bool motion=!gSavedSettings.getBOOL("AurexaReducedMotion");
   auto original=artwork(item);
   if(original) {
-   if(border) {
-    // A portrait ring is one complete illustration. Native-size corner slices
-    // exceed small profile pictures and collapse most of the visible ring.
-    const LLColor4 tint=LLColor4::white%opacity;
-    AurexaProfileDraw::rounded(rect,0.f,tint,tint,original->getImage(),original->getClipRegion());
-   }else{
-    // Profile-card trim keeps its corners while the edge strips stretch.
-    const F32 corner=.22f;
-    original->setScaleRegion(LLRectf(corner,1.f-corner,1.f-corner,corner));
-    original->draw(rect,LLColor4::white%opacity);
-   }
+   // A portrait ring is one complete illustration. Native-size corner slices
+   // exceed small profile pictures and collapse most of the visible ring.
+   const LLColor4 tint=LLColor4::white%opacity;
+   AurexaProfileDraw::rounded(rect,0.f,tint,tint,original->getImage(),original->getClipRegion());
   }
   AurexaPremium::frame(frameStyle(item),rect,F32(LLFrameTimer::getElapsedSeconds()),motion,opacity,border,!original);
   return;
@@ -195,7 +193,7 @@ void art(const std::string& item,const LLRect& rect,bool cover=false,F32 opacity
   // otherwise exceed small avatar borders and create inverted/stretched strips.
   const LLColor4 tint(1.f,1.f,1.f,opacity);
   static LLCachedControl<bool> safeFrames(gSavedSettings,"AeloSafeThemeFrames",true);
-  if(safeFrames && (border||frame) && !AurexaProfileDraw::densityFits(rect,image->getWidth(),image->getHeight())){
+  if(safeFrames && border && !AurexaProfileDraw::densityFits(rect,image->getWidth(),image->getHeight())){
    // Keep the center clear so an oversize decoration never masks controls.
    const auto color=AurexaThemePalette::current().accent % (.68f*opacity);
    gl_rect_2d(rect,color,false);
@@ -213,9 +211,47 @@ void art(const std::string& item,const LLRect& rect,bool cover=false,F32 opacity
   else image->draw(rect,tint);
  }
 }
-struct Cached { LLSD equipped,style,music,stickers,badges; std::string role; F64 musicUntil=0,expires=0, touched=0, presenceUntil=0, effectRefresh=0,badgesAt=0; U64 serial=0; bool pending=false; };
+bool readyArtwork(const LLUIImagePtr& image)
+{
+ if (!image || image->getWidth() <= 0 || image->getHeight() <= 0) return false;
+ const auto* fetched=dynamic_cast<const LLViewerFetchedTexture*>(image->getImage().get());
+ return !fetched || (!fetched->isMissingAsset() && fetched->getDiscardLevel()>=0 &&
+        fetched!=LLViewerFetchedTexture::sDefaultImagep.get());
+}
+LLUIImagePtr profileArtwork(const std::string& item, F32 pixels)
+{
+ if(item.empty()) return {};
+ auto image=artwork(item,true,pixels);
+ if(readyArtwork(image)) return image;
+ image=artwork(item,false,pixels);
+ return readyArtwork(image) ? image : LLUIImagePtr();
+}
+struct Cached {
+ LLSD equipped,style,music,stickers,badges;
+ LLSD profileArt;
+ std::string role;
+ F64 musicUntil=0,expires=0,touched=0,presenceUntil=0,effectRefresh=0,badgesAt=0,profileArtUntil=0.;
+ U64 serial=0;
+ bool pending=false;
+ void rememberProfileArt(const LLSD& items,F64 now){
+  if(!items.isMap())return;
+  profileArt=LLSD::emptyMap();
+  for(const auto* slot:{"card","frame"})if(items.has(slot))profileArt[slot]=items[slot];
+  profileArtUntil=now+300.;
+ }
+};
 std::map<std::string,Cached> profiles;
 U64 profileSerial=0;
+void refreshProfile(const std::string& key)
+{
+ const auto found=profiles.find(key);
+ if(found==profiles.end())return;
+ auto& profile=found->second;
+ const F64 now=LLFrameTimer::getElapsedSeconds();
+ profile.expires=llmin(profile.expires,now+5.);
+ profile.serial=++profileSerial;
+ profile.pending=false;
+}
 LLRect relative(LLView* view,LLView* parent) {
  S32 x=0,y=0;view->localPointToOtherView(0,0,&x,&y,parent);
  return LLRect(x,y+view->getRect().getHeight(),x+view->getRect().getWidth(),y);
@@ -223,7 +259,14 @@ LLRect relative(LLView* view,LLView* parent) {
 LLSD profileItems(const LLUUID& avatar,bool effects=false) {
  if(avatar.isNull())return LLSD();
  const std::string base=endpoint();if(base.empty())return LLSD();
+ const auto viewerSession=AurexaShopAccount::token();
+ static std::string profileSession;
+ if(profileSession!=viewerSession){profiles.clear();profileSession=viewerSession;}
  const std::string key=base+"/profiles/"+avatar.asString();
+ if(avatar!=gAgent.getID() && LLMuteList::getInstance()->isMuted(avatar)){
+  profiles.erase(key);
+  return LLSD();
+ }
  if(!profiles.count(key) && profiles.size()>=256) {
   auto victim=profiles.end();for(auto it=profiles.begin();it!=profiles.end();++it)if(!it->second.pending && (victim==profiles.end() || it->second.touched<victim->second.touched))victim=it;
   if(victim==profiles.end())return LLSD();profiles.erase(victim);
@@ -235,19 +278,29 @@ LLSD profileItems(const LLUUID& avatar,bool effects=false) {
     std::count_if(profiles.begin(),profiles.end(),[](const auto& pair){return pair.second.pending;})<4) {
   nextRequest=now+.15;
   const U64 serial=++profileSerial;entry.serial=serial;
-  entry.pending=true; // Refresh ahead of expiry; never render beyond the verified TTL.
-  fetch(base,"/profiles/"+avatar.asString(),"",LLSD(),[key,base,serial,avatar](LLSD data){
+  entry.pending=true;
+  fetch(base,"/profiles/"+avatar.asString(),viewerSession,LLSD(),[key,base,serial,avatar](LLSD data){
    if(endpoint()!=base)return;
    auto it=profiles.find(key);if(it==profiles.end() || it->second.serial!=serial)return;
-   it->second.pending=false;it->second.expires=LLFrameTimer::getElapsedSeconds()+60.0;
+   const bool verified=!data.has("error") && LLUUID(data["avatar"].asString())==avatar;
+   const F64 completedAt=LLFrameTimer::getElapsedSeconds();
+   const bool audienceChecked=verified && data.has("style_ttl");
+   const F64 ttl=audienceChecked?llclamp(data["style_ttl"].asReal(),5.,60.):60.;
+   it->second.pending=false;it->second.expires=completedAt+(verified?ttl:15.);
    it->second.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.0;
    it->second.badgesAt=LLFrameTimer::getElapsedSeconds();
    it->second.badges=(!data.has("error")&&LLUUID(data["avatar"].asString())==avatar)?data["aelo_badges"]:LLSD();
    it->second.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
-   if(!data.has("error") && LLUUID(data["avatar"].asString())==avatar){registerArt(data["decorations"]);it->second.equipped=data["equipped"];it->second.stickers=data["stickers"];it->second.role=data["role"].asString();it->second.style=data["role_style"];it->second.music=data["music"];it->second.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);}else {it->second.equipped=LLSD();it->second.stickers=LLSD();it->second.role.clear();it->second.style=LLSD();it->second.music=LLSD();it->second.musicUntil=0.;it->second.presenceUntil=0.;}
+   if(verified){registerArt(data["decorations"]);it->second.equipped=data["equipped"];it->second.rememberProfileArt(it->second.equipped,LLFrameTimer::getElapsedSeconds());it->second.stickers=AurexaStickers::freePlacement()&&data["stickers_v2"].isArray()?data["stickers_v2"]:data["stickers"];it->second.role=data["role"].asString();it->second.style=data["role_style"];it->second.music=data["music"];it->second.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);}else {it->second.equipped=LLSD();it->second.stickers=LLSD();it->second.role.clear();it->second.style=LLSD();it->second.music=LLSD();it->second.musicUntil=0.;it->second.presenceUntil=0.;}
+   if(audienceChecked){
+    it->second.profileArtUntil=llmin(it->second.profileArtUntil,it->second.expires);
+    it->second.musicUntil=llmin(it->second.musicUntil,it->second.expires);
+    it->second.presenceUntil=llmin(it->second.presenceUntil,it->second.expires);
+   }
   });
  }
- return now<entry.expires?entry.equipped:LLSD();
+ if(now<entry.expires && entry.equipped.isMap())return entry.equipped;
+ return now<entry.profileArtUntil?entry.profileArt:LLSD();
 }
 }
 bool AurexaShop::socialAvailable(){
@@ -342,7 +395,9 @@ void updatePresence(){
   }
   acceptLocalInk(data);
   auto& cache=profiles[base+"/profiles/"+agent.asString()];
+  registerArt(data["decorations"]);
   cache.equipped=data["equipped"];cache.role=data["role"].asString();cache.style=data["role_style"];cache.music=data["music"];cache.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);cache.expires=LLFrameTimer::getElapsedSeconds()+60.;
+  cache.rememberProfileArt(cache.equipped,LLFrameTimer::getElapsedSeconds());
   cache.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.;
   cache.badges=data["aelo_badges"];cache.badgesAt=LLFrameTimer::getElapsedSeconds();
   cache.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
@@ -391,7 +446,6 @@ LLColor4 AurexaShop::chatSurface(bool mine){
  if(mine)for(S32 i=0;i<3;++i)base.mV[i]+=.06f;
  return base;
 }
-bool AurexaShop::chatUsesHostedFrame(){return AeloHudPack::remoteCollection(activeChat);}
 // Keep the four-argument symbol available to objects from incremental builds.
 void AurexaShop::drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha){
  drawChatBubble(rect,age,own,alpha,true,true);
@@ -421,7 +475,7 @@ void AurexaShop::drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha,bo
   return;
  }
  const bool motion=!gSavedSettings.getBOOL("AurexaReducedMotion");
- AurexaPremium::bubble(activeChat,rect,age,own,motion,gSavedSettings.getF32("AurexaChatEffectIntensity"),alpha);
+ AurexaPremium::bubble(activeChat,rect,age,own,motion,gSavedSettings.getF32("AurexaChatEffectIntensity"),alpha,topCap,bottomCap);
 }
 LLColor4 AurexaShop::chatInk(){
  if(activeChat=="kitty_hotline")return LLColor4(1.f,.94f,.98f,1.f);
@@ -522,12 +576,16 @@ void AurexaShop::drawProfile(const LLUUID& avatar,LLView* panel,LLView* banner,L
  if(banner)art(equipped["banner"].asString(),relative(banner,panel),true);
  if(picture)art(equipped["border"].asString(),relative(picture,panel));
 }
-void AurexaShop::drawCardBackground(const LLUUID& avatar,LLView* panel) {
- if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;
- const auto equipped=profileItems(avatar);
- // Theme-adaptive wash; strong shapes live at the margins. Native text surfaces
- // are drawn afterwards and keep their original high-contrast theme colors.
- art(equipped["card"].asString(),panel->getLocalRect(),false,.24f);
+bool AurexaShop::drawEquippedCardBackground(const LLUUID& avatar,LLView* panel,F32 opacity) {
+ if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return false;
+ const LLRect rect=panel->getLocalRect();
+ if(rect.isEmpty())return false;
+ const auto image=profileArtwork(profileItems(avatar)["card"].asString(),F32(rect.getWidth())*rect.getHeight());
+ if(!image)return false;
+ const auto tint=LLColor4::white % (opacity*LLViewDrawContext::getCurrentContext().mAlpha);
+ AurexaProfileDraw::rounded(rect,0.f,tint,tint,image->getImage(),AurexaProfileDraw::clippedCover(
+   image->getClipRegion(),image->getWidth(),image->getHeight(),rect.getWidth(),rect.getHeight()));
+ return true;
 }
 void AurexaShop::drawActivityBackground(const LLUUID& avatar, const LLRect& rect, const std::string& style)
 {
@@ -541,11 +599,93 @@ void AurexaShop::drawActivityBackground(const LLUUID& avatar, const LLRect& rect
      card : theme.empty() ? "" : theme+"_card";
  if (!item.empty()) art(item,rect,true,.22f);
 }
+namespace {
+bool sharpUploadedProfileFrames()
+{
+ static LLCachedControl<bool> enabled(gSavedSettings,"AeloSharpUploadedProfileFrames",true);
+ return enabled;
+}
+
+bool drawUploadedProfileFrame(const std::string& item,const LLRect& rect,F32 alpha)
+{
+ const auto found=remoteArt.find(item);
+ if(found==remoteArt.end())return false;
+ const auto& manifest=found->second.item["profile_frame"];
+ if(manifest["schema"].asInteger()!=1)return false;
+ const auto& variants=manifest["variants"];
+ if(!variants.isArray()||variants.size()>3)return false;
+ const auto scale=LLUI::getScaleFactor();
+ const F32 density=llmax(scale.mV[VX],scale.mV[VY]);
+ const LLSD* variant=nullptr;
+ for(const auto& candidate:llsd::inArray(variants)){
+  const S32 tier=candidate["tier"].asInteger();
+  if((tier==1||tier==2||tier==4)&&tier>=density&&(!variant||tier<(*variant)["tier"].asInteger()))
+   variant=&candidate;
+ }
+ if(!variant)return false;
+ AeloFramePolicy::Frame spec;
+ spec.tier=(*variant)["tier"].asInteger();
+ spec.minAspect=20;spec.maxAspect=400;
+ const auto& slices=(*variant)["margins_px"];
+ const auto& size=(*variant)["size_px"];
+ if(!slices.isArray()||slices.size()!=4||!size.isArray()||size.size()!=2)return false;
+ for(S32 i=0;i<4;++i){
+  spec.margins[i]=slices[i].asInteger();
+  if(!slices[i].isInteger()||spec.margins[i]<1||spec.margins[i]>12*spec.tier)return false;
+ }
+ const S32 width=size[0].asInteger(),height=size[1].asInteger();
+ if(width<1||height<1||width>1024||height>1536||!spec.fitsSource(width,height))return false;
+ const auto hash=(*variant)["asset"].asString();
+ if(hash.size()!=64||hash.find_first_not_of("0123456789abcdef")!=std::string::npos)return false;
+ const auto url=artEndpoint+"/assets/"+hash+".png";
+ auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(url,FTT_DEFAULT,true,LLGLTexture::BOOST_UI);
+ if(!texture||texture->isMissingAsset())return false;
+ texture->addTextureStats(F32(width)*height);
+ const auto backing=[](S32 value){S32 side=1;while(side<value)side*=2;return side;};
+ if(texture->getDiscardLevel()!=0||texture->getWidth()!=backing(width)||texture->getHeight()!=backing(height))
+  return false;
+ texture->setFilteringOption(LLTexUnit::TFO_TRILINEAR);
+ texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+ const F32 texWidth=F32(texture->getWidth()),texHeight=F32(texture->getHeight());
+ const LLRectf uv(.5f/texWidth,(height-.5f)/texHeight,(width-.5f)/texWidth,.5f/texHeight);
+ return AurexaProfileDraw::frame(rect,texture,uv,width,height,spec,alpha,true,true,true);
+}
+}
+
 void AurexaShop::drawCardFrame(const LLUUID& avatar,LLView* panel) {
  if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;
- const auto equipped=profileItems(avatar);
+ const auto frame=profileItems(avatar)["frame"].asString();
+ if(frame.empty())return;
  LLRect rect=panel->getLocalRect();rect.stretch(-3);
- art(equipped["frame"].asString(),rect);
+ if(rect.isEmpty())return;
+ const F32 alpha=LLViewDrawContext::getCurrentContext().mAlpha;
+ const bool hosted=artEndpoint==endpoint() && remoteArt.count(frame)!=0;
+ const bool sharp=hosted && sharpUploadedProfileFrames();
+ const LLLocalClipRect clip(rect);
+ if(sharp&&drawUploadedProfileFrame(frame,rect,alpha))return;
+ const auto image=sharp ? LLUIImagePtr() : profileArtwork(frame,F32(rect.getWidth())*rect.getHeight());
+ if(image){
+  const auto uv=image->getClipRegion();
+  const auto tint=LLColor4::white%alpha;
+  if(!hosted){
+   // Preserve native-sized corners on the original illustrations, including Moonveil.
+   constexpr F32 corner=.22f;
+   const LLRectf center(corner,1.f-corner,1.f-corner,corner);
+   gl_draw_scaled_image_with_border(rect.mLeft,rect.mBottom,rect.getWidth(),rect.getHeight(),
+     image->getImage(),tint,false,uv,center);
+   const bool motion=gSavedSettings.getBOOL("AurexaPremiumMotion") && !gSavedSettings.getBOOL("AurexaReducedMotion");
+   AurexaPremium::frame(frameStyle(frame),rect,F32(LLFrameTimer::getElapsedSeconds()),motion,alpha,false,false);
+   return;
+  }
+  if(frame.compare(0,7,"custom_")!=0){
+   // Shop collections ship ready-to-draw frame cells with their own transparent opening.
+   gl_draw_scaled_image(rect.mLeft,rect.mBottom,rect.getWidth(),rect.getHeight(),image->getImage(),tint,uv);
+   return;
+  }
+  if(AurexaProfileDraw::profileTrim(rect,image->getImage(),uv,alpha))return;
+ }
+ const auto color=AurexaThemePalette::current().accent % (.72f*alpha);
+ gl_rect_2d(rect,color,false);
 }
 
 namespace {
@@ -1048,11 +1188,21 @@ void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool q
   getChild<LLMediaCtrl>("marketplace_browser")->navigateTo(endpoint()+"/shop?viewer=1&avatar="+gAgentID.asString()+"#connect/"+gAgentID.asString()+"/"+code+"/"+mMarketplacePage);
  } else if(path=="/gifts") {
   mGiftStatus="Gift delivered to "+data["gift"]["recipient"].asString()+". They can refresh Shop > Owned to equip.";
-  mPaymentSent.erase(data["gift"]["item"].asString());profiles.clear();nextExperience=0.;request("/me");
+  refreshProfile(endpoint()+"/profiles/"+data["gift"]["recipient"].asString());
+  mPaymentSent.erase(data["gift"]["item"].asString());nextExperience=0.;request("/me");
  } else if(path=="/equip") {
   acceptLocalInk(data);
   nextPresence=0.;
-  profiles.clear();nextExperience=0.;
+  if(LLUUID(data["avatar"].asString())==gAgentID && data["equipped"].isMap()){
+   registerArt(data["decorations"]);
+   auto& profile=profiles[endpoint()+"/profiles/"+gAgentID.asString()];
+   profile.serial=++profileSerial;
+   profile.pending=false;
+   profile.equipped=data["equipped"];
+   profile.rememberProfileArt(profile.equipped,LLFrameTimer::getElapsedSeconds());
+   profile.expires=0.;
+  }
+  nextExperience=0.;
   request("/me");
  }
 }
@@ -1209,7 +1359,7 @@ void LLFloaterAurexaShop::draw() {
 LLSD AurexaShop::profileStickers(const LLUUID& avatar){profileItems(avatar);const auto found=profiles.find(endpoint()+"/profiles/"+avatar.asString());return found!=profiles.end()&&LLFrameTimer::getElapsedSeconds()<found->second.expires?found->second.stickers:LLSD();}
 std::string AurexaShop::stickerAssetURL(const std::string& hash){return hash.size()==64&&hash.find_first_not_of("0123456789abcdef")==std::string::npos?endpoint()+"/assets/"+hash+".png":"";}
 void AurexaShop::loadStickers(std::function<void(LLSD)> done){const auto token=stored()["token"].asString();if(token.empty()){LLSD result;result["error"]="Connect Decoration Shop first, then reload your sticker collection.";done(result);return;}fetch(endpoint(),"/stickers",token,LLSD(),done);}
-void AurexaShop::saveStickers(const LLSD& placements,S32 revision,std::function<void(LLSD)> done){const auto token=stored()["token"].asString();if(token.empty()){LLSD result;result["error"]="Reconnect Decoration Shop before saving.";done(result);return;}LLSD data;data["placements"]=placements;data["revision"]=revision;const auto agent=gAgent.getID();fetch(endpoint(),"/stickers",token,data,[agent,done](LLSD result){if(gAgent.getID()==agent&&!result.has("error"))profiles.erase(endpoint()+"/profiles/"+agent.asString());done(result);});}
+void AurexaShop::saveStickers(const LLSD& placements,S32 revision,bool layered,std::function<void(LLSD)> done){const auto token=stored()["token"].asString();if(token.empty()){LLSD result;result["error"]="Reconnect Decoration Shop before saving.";done(result);return;}LLSD data;data["placements"]=placements;data["revision"]=revision;if(layered)data["layout_version"]=2;const auto agent=gAgent.getID();const auto base=endpoint();fetch(base,"/stickers",token,data,[agent,base,done](LLSD result){if(gAgent.getID()==agent&&!result.has("error"))refreshProfile(base+"/profiles/"+agent.asString());done(result);});}
 
 namespace {
 class ShopDetail final:public LLFloater {

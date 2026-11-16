@@ -7,6 +7,8 @@ on:
   push:
     paths:
       - 'source/indra/llui/llaeloframepolicy.h'
+      - 'source/indra/llui/llaelo*motion*.h'
+      - 'tests/test_origin_motion_083.py'
       - 'source/indra/newview/**'
       - 'design/premium-hud-packs/**'
       - 'Decoration-Shop/theme*.py'
@@ -29,6 +31,8 @@ jobs:
         run: |
           c++ -std=c++20 -Wall -Wextra -Werror -Isource/indra/llui -Isource/indra/newview tests/theme_quality_policy.cpp -o /tmp/theme-quality-policy
           /tmp/theme-quality-policy
+      - name: Check window motion and inverse input geometry
+        run: python -m unittest discover -s tests -p test_origin_motion_083.py -v
       - name: Check locally available theme artwork
         run: |
           shopt -s nullglob

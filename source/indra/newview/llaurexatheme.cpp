@@ -35,6 +35,8 @@
 #include "llwindow.h"
 #include "llaurexaglass.h"
 #include "llaeloappearance.h"
+#include "llaelooriginmotion.h"
+#include "lleventtimer.h"
 #include "llaurexalayout.h"
 #include "lliconctrl.h"
 #include "llnotificationsutil.h"
@@ -45,6 +47,43 @@
 namespace
 {
 constexpr std::array galleryFilters{"All", "Owned", "Free", "Premium", "Downloaded", "Light", "Dark", "Favorites"};
+constexpr auto motionPreviewName = "aelo_window_motion_preview";
+
+class LLFloaterWindowMotionPreview final : public LLFloater
+{
+public:
+    explicit LLFloaterWindowMotionPreview(const LLSD& key) : LLFloater(key) {}
+
+    void onOpen(const LLSD&) override
+    {
+        const auto handle = getHandle();
+        const U32 playback = ++mPlayback;
+        LLEventTimer::run_after(1.5f, [handle, playback]
+        {
+            auto* preview = static_cast<LLFloaterWindowMotionPreview*>(handle.get());
+            if (preview && preview->mPlayback == playback && preview->isShown()) LLFloater::onClickClose(preview);
+        });
+    }
+
+private:
+    U32 mPlayback = 0;
+};
+
+const char* windowMotionStatus()
+{
+    if (!AeloOriginMotion::enabled()) return "Legacy transitions";
+    if (AeloOriginMotion::level() == 0) return "Off";
+    if (AeloOriginMotion::userReducedMotion()) return "Reduced motion · Fade";
+    const bool systemReduced = AeloAppearance::tokens.reduceMotion;
+    if (AeloOriginMotion::systemMotionLimited(systemReduced)) return "System motion off · Fade";
+    switch (AeloOriginMotion::configuredSettings(systemReduced).style)
+    {
+        case AeloOriginMotion::Style::Scale: return AeloOriginMotion::adaptive ? "Adaptive motion · Scale" : "Scale";
+        case AeloOriginMotion::Style::Genie: return "Genie";
+        case AeloOriginMotion::Style::Fade: return "Fade";
+    }
+    return "";
+}
 
 std::string themePreset(const std::string& style)
 {
@@ -427,6 +466,24 @@ bool LLFloaterAurexaTheme::postBuild()
     };
     choices("cursor_style", "AeloCursorStyle", {"Follow theme", "Viewer default", "Aelo", "Frosted", "Rose"});
     choices("appearance_shape", "AeloAppearanceShape", {"Theme default", "Rounded", "Capsule", "Compact"});
+    choices("window_motion_level", "AeloWindowMotionLevel", {"Off", "Subtle", "Standard", "Rich"});
+    choices("window_motion_style", "AeloWindowMotionStyle", {"Theme default", "Scale", "Genie", "Fade"});
+    auto* profileAppearance = getChild<LLComboBox>("profile_appearance");
+    profileAppearance->add("Full artwork", LLSD(0));
+    profileAppearance->add("Subtle", LLSD(1));
+    profileAppearance->add("Plain", LLSD(2));
+    profileAppearance->setCommitCallback([](LLUICtrl* control, const LLSD&) {
+        gSavedSettings.setS32("AeloProfileAppearance", control->getValue().asInteger());
+    });
+    profileAppearance->setValue(llclamp(gSavedSettings.getS32("AeloProfileAppearance"), 0, 2));
+    getChild<LLButton>("window_motion_replay")->setClickedCallback([](LLUICtrl* button, const LLSD&)
+    {
+        if (!LLFloaterReg::isRegistered(motionPreviewName))
+            LLFloaterReg::add(motionPreviewName, "floater_aelo_window_motion_preview.xml",
+                (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterWindowMotionPreview>);
+        const AeloAppearance::ScopedWindowOrigin origin(button->calcScreenRect());
+        LLFloaterReg::showInstance(motionPreviewName, LLSD(), false);
+    });
     getChild<LLUICtrl>("reduce_motion")->setCommitCallback([](LLUICtrl*, const LLSD&) { AurexaThemePalette::refresh(); });
     getChild<LLUICtrl>("chat_frame_style")->setCommitCallback([](LLUICtrl*, const LLSD&) {
         LLFloaterIMSessionTab::processChatHistoryStyleUpdate();
@@ -529,6 +586,7 @@ void LLFloaterAurexaTheme::refresh()
 }
 void LLFloaterAurexaTheme::onOpen(const LLSD& key)
 {
+    getChild<LLComboBox>("profile_appearance")->setValue(llclamp(gSavedSettings.getS32("AeloProfileAppearance"), 0, 2));
     LLFloater::onOpen(key);
     if (gFloaterView)
         reshape(llclamp(gFloaterView->getRect().getWidth() - 24, 500, 1000),
@@ -981,6 +1039,9 @@ void LLFloaterAurexaTheme::activateShopCard(const std::string& id)
 
 void LLFloaterAurexaTheme::draw()
 {
+    auto* motionStatus = getChild<LLTextBox>("window_motion_status");
+    const char* note = windowMotionStatus();
+    if (motionStatus->getText() != note) motionStatus->setText(LLStringExplicit(note));
     getChild<LLTextBox>("selected_theme")->setVisible(mTrialTheme.empty());
     AurexaShop::syncThemes();
     updateThemeTrial();

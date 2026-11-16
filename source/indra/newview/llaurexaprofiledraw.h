@@ -5,6 +5,7 @@
 #include "llaeloframepolicy.h"
 #include "llrect.h"
 #include "v4color.h"
+#include <array>
 #include <cmath>
 namespace AurexaProfileDraw {
 inline bool densityFits(const LLRect& box, S32 width, S32 height)
@@ -14,9 +15,40 @@ inline bool densityFits(const LLRect& box, S32 width, S32 height)
         height >= std::ceil(box.getHeight() * scale.mV[VY]);
 }
 
+inline bool profileTrim(const LLRect& box, LLTexture* texture, const LLRectf& uv, F32 alpha)
+{
+    if (!texture || box.getWidth() < 4 || box.getHeight() < 4 || !gGL.getTexUnit(0)->bind(texture)) return false;
+
+    // Custom uploads may have art across the center. Keep it clear for profile content.
+    constexpr F32 sourceBand = .22f;
+    const F32 band = llmin(28.f, F32(llmin(box.getWidth(), box.getHeight())) * .08f);
+    const std::array<F32, 4> x{F32(box.mLeft), box.mLeft + band, box.mRight - band, F32(box.mRight)};
+    // Leave room for the Bio actions below the content and in the banner.
+    const std::array<F32, 4> y{F32(box.mBottom), box.mBottom + llmin(9.f, band),
+                              box.mTop - llmin(24.f, band), F32(box.mTop)};
+    const std::array<F32, 4> stops{0.f, sourceBand, 1.f - sourceBand, 1.f};
+    gGL.color4f(1.f, 1.f, 1.f, alpha);
+    gGL.begin(LLRender::TRIANGLES);
+    const auto vertex = [&](int col, int row) {
+        gGL.texCoord2f(uv.mLeft + stops[col] * uv.getWidth(), uv.mBottom + stops[row] * uv.getHeight());
+        gGL.vertex2f(x[col], y[row]);
+    };
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+        {
+            if (row == 1 && col == 1) continue;
+            vertex(col, row); vertex(col + 1, row); vertex(col + 1, row + 1);
+            vertex(col, row); vertex(col + 1, row + 1); vertex(col, row + 1);
+        }
+    gGL.end();
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    gGL.color4f(1.f, 1.f, 1.f, 1.f);
+    return true;
+}
+
 inline bool frame(const LLRect& box, LLTexture* texture, const LLRectf& uv,
                   int width, int height, const AeloFramePolicy::Frame& style, F32 alpha,
-                  bool topCap = true, bool bottomCap = true)
+                  bool topCap = true, bool bottomCap = true, bool profileBorder = false)
 {
     if (!texture || box.isEmpty() || !style.fitsSource(width, height)) return false;
     const int aspect = 100 * box.getWidth() / box.getHeight();
@@ -29,9 +61,18 @@ inline bool frame(const LLRect& box, LLTexture* texture, const LLRectf& uv,
     const int left = coord(box.mLeft, origin.mV[VX], sx), right = coord(box.mRight, origin.mV[VX], sx);
     const int bottom = coord(box.mBottom, origin.mV[VY], sy), top = coord(box.mTop, origin.mV[VY], sy);
     AeloFramePolicy::Axis x, y;
-    if (!AeloFramePolicy::sliceAxis(right - left, left, right, width, style.margins[0], style.margins[2], x) ||
-        !AeloFramePolicy::sliceAxis(top - bottom, bottom, top, height, style.margins[3], style.margins[1], y))
-        return false;
+    const auto slice = [profileBorder, &style](int first, int last, int size, int a, int b,
+                                                F32 scale, AeloFramePolicy::Axis& axis)
+    {
+        if (!profileBorder) return AeloFramePolicy::sliceAxis(last - first, first, last, size, a, b, axis);
+        const int leading = llmax(1, ll_round(a * scale / style.tier));
+        const int trailing = llmax(1, ll_round(b * scale / style.tier));
+        if (leading + trailing >= last - first) return false;
+        axis = {{0, a, size - b, size}, {first, first + leading, last - trailing, last}};
+        return true;
+    };
+    if (!slice(left, right, width, style.margins[0], style.margins[2], sx, x) ||
+        !slice(bottom, top, height, style.margins[3], style.margins[1], sy, y)) return false;
     if (!bottomCap) y.destination[1] = y.destination[0];
     if (!topCap) y.destination[2] = y.destination[3];
     if (!gGL.getTexUnit(0)->bind(texture)) return false;
@@ -47,6 +88,7 @@ inline bool frame(const LLRect& box, LLTexture* texture, const LLRectf& uv,
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 3; ++col)
         {
+            if (profileBorder && row == 1 && col == 1) continue;
             if ((!bottomCap && row == 0) || (!topCap && row == 2)) continue;
             vertex(col, row); vertex(col + 1, row); vertex(col + 1, row + 1);
             vertex(col, row); vertex(col + 1, row + 1); vertex(col, row + 1);

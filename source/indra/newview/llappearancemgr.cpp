@@ -4303,6 +4303,7 @@ bool LLAppearanceMgr::reorderWearable(LLViewerInventoryItem* item, U32 new_index
     S32 cur = gAgentWearables.getWearableIdxFromItem(item);
     if (cur < 0) return false;
     if ((U32)cur == new_index) return false; // already in place
+    if (!AurexaRPWardrobe::allowAll()) return false;
 
     // Update the live layer order first; bail before touching inventory if it fails.
     if (!gAgentWearables.moveWearableToIndex(item, new_index)) return false;
@@ -4317,21 +4318,30 @@ bool LLAppearanceMgr::reorderWearableGroup(LLWearableType::EType type, const uui
     if (count < 2) return false;
     if (ordered_link_ids.size() != count) return false; // order must cover the whole group
 
-    // Validate everything before mutating, so a bad link can't leave it half-reordered.
+    // Validate the entire permutation against the currently worn COF links before
+    // the first mutation. A stale or duplicate link cannot leave a partial order.
+    const LLUUID cof = getCOF();
+    std::vector<bool> claimed(count, false);
+    std::vector<LLViewerInventoryItem*> links;
+    links.reserve(count);
     for (const LLUUID& link_id : ordered_link_ids)
     {
         LLViewerInventoryItem* link = gInventory.getItem(link_id);
-        if (!link || link->getWearableType() != type) return false;
+        if (!link || !link->getIsLinkType() || link->getType() != LLAssetType::AT_CLOTHING ||
+            link->getWearableType() != type || !gInventory.isObjectDescendentOf(link_id, cof))
+            return false;
+        const S32 index = gAgentWearables.getWearableIdxFromItem(link);
+        if (index < 0 || U32(index) >= count || claimed[index]) return false;
+        claimed[index] = true;
+        links.push_back(link);
     }
+    if (!AurexaRPWardrobe::allowAll()) return false;
 
     // ordered_link_ids runs furthest-to-closest; body index 0 is closest to the body.
     // Place each target at its body index, leaving already-placed lower indices untouched.
     for (U32 body_index = 0; body_index < count; ++body_index)
     {
-        const LLUUID& link_id = ordered_link_ids[count - 1 - body_index];
-        LLViewerInventoryItem* link = gInventory.getItem(link_id);
-        if (!link || link->getWearableType() != type) return false;
-        if (!gAgentWearables.moveWearableToIndex(link, body_index)) return false;
+        if (!gAgentWearables.moveWearableToIndex(links[count - 1 - body_index], body_index)) return false;
     }
 
     persistWearableOrder(type);

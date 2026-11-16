@@ -9,6 +9,7 @@
 #include "llaelophotostudio.h"
 #include "llaeloflycam.h"
 #include "llaelohudpack.h"
+#include "llaelomotionrender.h"
 #include "llaeloframepolicy.h"
 #include "llaurexadock.h"
 #include "llaurexaprofiledraw.h"
@@ -119,12 +120,22 @@ struct ToolEdit
 };
 std::vector<ToolEdit> toolUndo, toolRedo;
 
+LLMenuItemGL* enabledMenuItem(LLMenuItemGL* item)
+{
+    if (!item) return nullptr;
+    item->buildDrawLabel();
+    return item->getVisible() && item->getEnabled() ? item : nullptr;
+}
+
 bool toolAvailable(const std::string& name)
 {
     if (name == "aelo_go_to" && !gSavedSettings.getBOOL("AeloGoToEnabled")) return false;
     if (name == "aelo_land_estate" && !gSavedSettings.getBOOL("AeloLandEstateEnabled")) return false;
-    if (const auto* shortcut = RPToolCatalog::find(name); shortcut && shortcut->floater)
-        return LLFloaterReg::isRegistered(shortcut->floater);
+    if (const auto* shortcut = RPToolCatalog::find(name))
+    {
+        if (shortcut->floater) return LLFloaterReg::isRegistered(shortcut->floater);
+        if (shortcut->menuAction) return LLUICtrl::CommitCallbackRegistry::getValue(shortcut->menuAction) != nullptr;
+    }
     const auto* command = LLCommandManager::instance().getCommand(name);
     return command && !command->executeFunctionName().empty() &&
         (command->executeFunctionName() != "Floater.ToggleOrBringToFront" ||
@@ -300,12 +311,19 @@ enum class Page
 
 bool drawerPage(Page page)
 {
-    return page != Page::None && page != Page::Wheel;
+    return page != Page::None && (page != Page::Wheel || AeloOriginMotion::enabled());
 }
 
 bool portraitPage(Page page)
 {
     return page == Page::Profile || page == Page::Availability;
+}
+
+F32 drawerProgress(const AeloAppearance::PopoverMotion& motion, F64 now, const AeloOriginMotion::Settings& recipe)
+{
+    if (!AeloOriginMotion::enabled()) return motion.sample(now);
+    if (motion.duration <= 0.f) return motion.to;
+    return AeloOriginMotion::progress(motion.from, motion.to, F32((now - motion.started) / motion.duration), recipe);
 }
 
 LLRect centered(S32 x, S32 y, S32 w, S32 h)
@@ -556,6 +574,7 @@ struct MenuRow
     std::string label;
     std::string trail;
     LLHandle<LLView> view;
+    const RPToolCatalog::Tool* shortcut = nullptr;
 };
 
 void collectMenu(LLView* menu, const std::string& trail, std::vector<MenuRow>& out)
@@ -563,7 +582,9 @@ void collectMenu(LLView* menu, const std::string& trail, std::vector<MenuRow>& o
     for (LLView* view : *menu->getChildList())
     {
         auto* item = dynamic_cast<LLMenuItemGL*>(view);
-        if (!item || !item->getVisible()) continue;
+        if (!item) continue;
+        if (RPToolCatalog::findMenuItem(item->getName())) continue;
+        if (!item->getVisible()) continue;
         const std::string label = item->getLabel();
         if (auto* branch = dynamic_cast<LLMenuItemBranchGL*>(item))
         {
@@ -572,7 +593,8 @@ void collectMenu(LLView* menu, const std::string& trail, std::vector<MenuRow>& o
         }
         else if (!label.empty())
         {
-            out.push_back({label, trail, item->getHandle()});
+            out.push_back({item->getName() == "Show Build Tools" ? "Build Tools / Edit Studio" : label,
+                trail, item->getHandle()});
         }
     }
 }
@@ -613,6 +635,7 @@ public:
     bool snoozed() const { return LLFrameTimer::getElapsedSeconds() < mSnoozedUntil; }
     bool hasOpenDrawer() const { return mPage != Page::None; }
     bool compactNotices() const { return mIdle || mLightEffects; }
+    bool mapDrawerPointer(const LLView* view, S32& x, S32& y) const;
     bool hasPictureNotice(const LLUUID& notification) const;
     bool isNoticeRead(const LLUUID& notification) const { return mReadNotices.count(notification) != 0; }
     U32 pictureNoticeRevision() const { return mPictureNoticeRevision; }
@@ -839,7 +862,10 @@ private:
     AeloAppearance::PopoverMotion mDrawerMotion;
     AeloAppearance::PopoverMotion mDrawerSwitch;
     LLRect mDrawerExitRect, mDrawerAnchor;
+    AeloOriginMotion::Anchor mDrawerOrigin;
+    AeloOriginMotion::Pose mDrawerPointerPose;
     LLWString mDrawerExitTitle;
+    std::array<std::pair<LLRect, LLWString>, ROW_COUNT> mDrawerExitRows;
     std::string mDeltaLabel;
 };
 
@@ -863,6 +889,13 @@ bool Orbit::toolEnabled(const std::string& name, LLUICtrl* control)
     if (name == "aelo_go_to") return LLAeloGoTo::enabled();
     if (name == "aurexa_rp_hud") return AurexaRP::active();
     if (name == "aurexa_rp_inventory") return LLFloaterAurexaRPInventory::available();
+    if (const auto* shortcut = RPToolCatalog::find(name); shortcut && shortcut->menuAction)
+    {
+        if (!toolAvailable(name)) return false;
+        if (!shortcut->menuEnable) return true;
+        const auto* enabled = EnableCallbackRegistry::getValue(shortcut->menuEnable);
+        return enabled && (*enabled)(control, LLSD());
+    }
     if (const auto* command = LLCommandManager::instance().getCommand(name))
         return commandEnabled(*command, control);
     return true;
@@ -870,7 +903,17 @@ bool Orbit::toolEnabled(const std::string& name, LLUICtrl* control)
 
 void Orbit::runCommand(const std::string& name, bool stop)
 {
-    if (const auto* shortcut = RPToolCatalog::find(name); shortcut && shortcut->floater)
+    const auto* shortcut = RPToolCatalog::find(name);
+    if (shortcut && shortcut->menuAction)
+    {
+        if (stop || !toolEnabled(name, this)) return;
+        const auto* action = CommitCallbackRegistry::getValue(shortcut->menuAction);
+        if (!action) return;
+        show(Page::None);
+        (*action)(this, LLSD());
+        return;
+    }
+    if (shortcut && shortcut->floater)
     {
         if (toolAvailable(name) && toolEnabled(name, this)) openFloater(shortcut->floater);
         return;
@@ -906,11 +949,19 @@ void Orbit::refreshTools()
         mDockSizes[dock] = savedPartSize(layout["sizes"], Part(dock));
         const auto& list = layout[RPTopBar::dockKey(toolDocks[dock])];
         for (auto it = list.beginArray(); it != list.endArray(); ++it) names.push_back(it->asString());
-        for (S32 i = 0; i < TOOL_SLOTS && i < S32(names.size()); ++i)
+        for (S32 i = 0; i < TOOL_SLOTS; ++i)
         {
-            const auto& name = names[i];
             auto* button = mDockButtons[dock][i];
+            if (i >= S32(names.size()))
+            {
+                AeloOriginMotion::setLauncher(*button, {});
+                continue;
+            }
+            const auto& name = names[i];
             const auto* command = LLCommandManager::instance().getCommand(name);
+            const std::string floater = command && command->executeParameters().isString() &&
+                command->executeFunctionName().starts_with("Floater.") ? command->executeParameters().asString() : name;
+            AeloOriginMotion::setLauncher(*button, floater);
             button->setToolTip(command ? LLTrans::getString(command->tooltipRef()) : toolTitle(name));
             button->setEnabled(toolEnabled(name, button));
         }
@@ -1081,6 +1132,11 @@ LLButton* Orbit::control(const std::string& name, Action action)
 
 Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
 {
+    AeloOriginMotion::externalParent = getHandle();
+    AeloOriginMotion::externalPointer = [](LLView* view, S32& x, S32& y)
+    {
+        return static_cast<Orbit*>(view->getParent())->mapDrawerPointer(view, x, y);
+    };
     mSounds=gSavedSettings.getBOOL("RPOrbitSounds");
     if (auto channel = LLNotifications::instance().getChannel("Unique"))
         mNoticeChanges = channel->connectChanged([this](const LLSD&) {
@@ -1137,6 +1193,9 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
         mWedges[i] = control(categories[i], [this,i]{activateWedge(i);});
         label(mWedges[i], categories[i]);
     }
+    AeloOriginMotion::setLauncher(*mRail[3], "search");
+    AeloOriginMotion::setLauncher(*mRail[5], "inventory");
+    AeloOriginMotion::setLauncher(*mRail[6], "world_map");
     const std::array<Page, GAUGE_COUNT> pages{Page::Wallet,Page::Time,Page::Performance,Page::Notifications,Page::Gauges};
     const std::array<const char*, GAUGE_COUNT> names{"Wallet","World time and environment","Performance","Notifications","Status gauges"};
     for (S32 i = 0; i < GAUGE_COUNT; ++i)
@@ -1265,6 +1324,17 @@ void Orbit::openPortraitFloater(const char* name)
 
 void Orbit::handleRail(S32 index)
 {
+    if (AeloOriginMotion::hasMinimizedWindow(mRail[index]))
+    {
+        const char* name = index == 3 ? "search" : index == 5 ? "inventory" : "world_map";
+        if (auto* window = LLFloaterReg::findInstance(name); window && window->isMinimized())
+        {
+            show(Page::None);
+            window->setMinimized(false);
+            window->setVisibleAndFrontmost(true);
+            return;
+        }
+    }
     mRailPage=index;
     if(index==3)show(Page::Search);
     else if(index==7)show(gSavedSettings.getBOOL("RPOrbitClassicMenus")?Page::Classic:Page::Menu);
@@ -1279,14 +1349,39 @@ void Orbit::show(Page next)
         const F64 now = LLFrameTimer::getElapsedSeconds();
         const bool entering = drawerPage(next);
         const bool switching = entering && drawerPage(mPage);
-        const bool reduced = AeloAppearance::tokens.reduceMotion || AeloHudPack::reduceDockMotion() || mLightEffects;
+        const bool origin = AeloOriginMotion::enabled();
+        const auto recipe = AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion);
+        const bool reduced = origin ? recipe.style == AeloOriginMotion::Style::Fade :
+            AeloAppearance::tokens.reduceMotion || AeloHudPack::reduceDockMotion() || mLightEffects;
         if (drawerPage(mPage))
         {
             mDrawerExitRect = mDrawer;
             mDrawerExitTitle = mTitleCaption.wide;
+            if (origin)
+                for (S32 i = 0; i < ROW_COUNT; ++i)
+                    mDrawerExitRows[i] = mRows[i]->getVisible()
+                        ? std::make_pair(mRows[i]->getRect(), mRows[i]->getCurrentLabel().getWString())
+                        : std::pair<LLRect, LLWString>{};
         }
         if (entering)
         {
+            if (origin && (!switching || !(portraitPage(mPage) && portraitPage(next))))
+            {
+                LLView* source = AeloOriginMotion::currentWidget.view.get();
+                if (portraitPage(next) && (!source || mClose == source)) source = mPortrait;
+                if (next == Page::Search && !source) source = mRail[3];
+                if (!source && (next == Page::Commands || next == Page::Menu || next == Page::Classic))
+                    source = mMiniRail->getVisible() ? mMiniRail : mRail[7];
+                if (source) mDrawerOrigin = {source->calcScreenRect(), source->getHandle(),
+                    source == mPortrait ? AeloOriginMotion::Shape::Circle : AeloOriginMotion::Shape::Rectangle};
+                else if (next == Page::Wheel)
+                {
+                    S32 x, y;
+                    localPointToScreen(mWheelOrigin.mX, mWheelOrigin.mY, &x, &y);
+                    mDrawerOrigin = {centered(x, y, 24, 24), {}, AeloOriginMotion::Shape::Circle};
+                }
+                else mDrawerOrigin = {};
+            }
             if (!AeloAppearance::windowOrigin.isEmpty())
                 screenRectToLocal(AeloAppearance::windowOrigin, &mDrawerAnchor);
             else if (!switching || next == Page::Search || next == Page::Commands)
@@ -1305,9 +1400,12 @@ void Orbit::show(Page next)
             mDrawerMotion = {};
         else
         {
-            const F32 seconds = !animate ? 0.f : reduced ? AeloAppearance::popoverReducedSeconds
+            const F32 seconds = origin ? (AeloOriginMotion::available() ? (entering ? recipe.open : recipe.close) : 0.f)
+                : !animate ? 0.f : reduced ? AeloAppearance::popoverReducedSeconds
                 : entering ? AeloAppearance::popoverOpenSeconds : AeloAppearance::popoverCloseSeconds;
-            mDrawerMotion.retarget(now, entering ? 1.f : 0.f, seconds);
+            if (origin)
+                mDrawerMotion = {now, drawerProgress(mDrawerMotion, now, recipe), entering ? 1.f : 0.f, seconds};
+            else mDrawerMotion.retarget(now, entering ? 1.f : 0.f, seconds);
         }
     }
     if (mInput->hasFocus()) mInput->setFocus(false);
@@ -1323,6 +1421,9 @@ void Orbit::show(Page next)
     if (next == Page::Search || next == Page::Commands || next == Page::Classic || next == Page::Wheel)
     {
         mMenu.clear();
+        for (const auto& shortcut : RPToolCatalog::tools)
+            if (shortcut.menuAction && toolAvailable(shortcut.id))
+                mMenu.push_back({shortcut.title, "Build / Upload", {}, &shortcut});
         if (gMenuBarView) collectMenu(gMenuBarView, {}, mMenu);
     }
     if (next == Page::Tools)
@@ -1351,6 +1452,22 @@ void Orbit::show(Page next)
         mInput->setFocus(true);
 }
 
+bool Orbit::mapDrawerPointer(const LLView* view, S32& x, S32& y) const
+{
+    if (!AeloOriginMotion::available() || !drawerPage(mPage)) return true;
+    if (view != mInput && view != mClose && std::find(mRows.begin(), mRows.end(), view) == mRows.end() &&
+        std::find(mWedges.begin(), mWedges.end(), view) == mWedges.end()) return true;
+    const auto& pose = mDrawerPointerPose;
+    if (pose.alpha <= 0.f) return false;
+    LLRect bounds;
+    localRectToScreen(mDrawer, &bounds);
+    const F32 logicalY = (F32(y) - pose.y) / pose.scaleY;
+    const F32 v = llclamp((logicalY - F32(bounds.mBottom)) / F32(llmax(1, bounds.getHeight())), 0.f, 1.f);
+    x = llfloor(pose.xFrom(F32(x), F32(bounds.mLeft) + F32(bounds.getWidth()) * .5f, v));
+    y = llfloor(logicalY);
+    return true;
+}
+
 void Orbit::setRow(S32 row, const std::string& name, Action action, const std::string& tip)
 {
     if (row < 0 || row >= ROW_COUNT) return;
@@ -1369,13 +1486,26 @@ void Orbit::menuRows(S32& row, const std::string& category)
     for (const MenuRow& item : mMenu)
     {
         if (!category.empty() && !std::string_view(item.trail).starts_with(category)) continue;
-        if (!query.empty() && lowercase(item.label + " " + item.trail).find(query) == std::string::npos) continue;
+        if (item.shortcut)
+        {
+            if (query.empty() && mPage == Page::Search) continue;
+            const auto searchable = lowercase(item.label + " " + item.trail + " " + item.shortcut->keywords);
+            std::istringstream words(query);
+            bool match = true;
+            for (std::string word; match && words >> word;) match = searchable.find(word) != std::string::npos;
+            if (!match) continue;
+        }
+        else if (!query.empty() && lowercase(item.label + " " + item.trail).find(query) == std::string::npos) continue;
         if (matches++ < mMenuOffset || row-firstRow >= limit || row >= ROW_COUNT-1) continue;
+        if (item.shortcut)
+        {
+            setRow(row, item.label, [this, shortcut = item.shortcut] { runCommand(shortcut->id); }, item.trail);
+            mRows[row++]->setEnabled(toolEnabled(item.shortcut->id, this));
+            continue;
+        }
         setRow(row++,item.label,[this,ref=item.view]{
-            auto* current=dynamic_cast<LLMenuItemGL*>(ref.get());
-            if (!current || !current->getVisible()) return;
-            current->buildDrawLabel();
-            if (!current->getEnabled()) return;
+            auto* current = enabledMenuItem(dynamic_cast<LLMenuItemGL*>(ref.get()));
+            if (!current) return;
             show(Page::None);
             current->onCommit();
         },item.trail.empty()?item.label:item.trail+" / "+item.label);
@@ -1465,6 +1595,13 @@ void Orbit::rebuild()
             {
                 if (LLAeloGoTo::enabled()) floater("Go to", "aelo_go_to");
                 add("Find viewer tools",[this]{show(Page::Tools);});
+                add("Upload files…", [this] {
+                    mInput->setText(LLStringExplicit("upload"));
+                    mSearch = "upload";
+                    mMenuOffset = 0;
+                    mInput->setFocus(true);
+                    rebuild();
+                });
                 floater("People","people");
                 floater("Places","places");
                 floater("Inventory", RPTopBar::inventoryFloater());
@@ -1473,6 +1610,14 @@ void Orbit::rebuild()
             else
             {
                 const std::string query=mInput->getText();
+                std::string keyword = lowercase(query);
+                LLStringUtil::trim(keyword);
+                if (keyword == "upload")
+                {
+                    mTitle = "Upload files";
+                    menuRows(row, "Build / Upload");
+                    break;
+                }
                 if (LLAeloGoTo::enabled())
                     add("Preview as a destination",[this,query]{show(Page::None);LLAeloGoTo::open(query);});
                 add("Search people and places",[this,query]{
@@ -1996,6 +2141,13 @@ void Orbit::layout()
     place(mOverflow, LLRect(actionX, bar.bottom + overflowSize, actionX + overflowSize, bar.bottom), showActions);
     mToolTargets[2] = rect(bar);
     mToolTargets[2].stretch(16);
+    if (showActions && !mToolTargets[2].isEmpty())
+    {
+        LLRect dockBounds;
+        localRectToScreen(mToolTargets[2], &dockBounds);
+        AeloOriginMotion::bottomDock = {dockBounds, getHandle()};
+    }
+    else AeloOriginMotion::bottomDock = {};
 
     for (S32 dock = 0; dock < 2; ++dock)
     {
@@ -3624,6 +3776,12 @@ void Orbit::draw()
             backdrop(bounds, clip, dock == 2, dock == 1 ? -1 : 1);
         }
     }
+    const auto drawMinimizedMarker = [&](const LLView* button, const LLRect& box)
+    {
+        if (!AeloOriginMotion::hasMinimizedWindow(button)) return;
+        const S32 x = box.getCenterX(), y = box.mBottom + 3;
+        gl_rect_2d(LLRect(x - 3, y + 2, x + 3, y), accent);
+    };
     for(S32 i=0;i<RAIL_COUNT;++i)
     {
         const auto* button=mRail[i];
@@ -3637,6 +3795,7 @@ void Orbit::draw()
         {
             characterButton(box, circle, mRailArtwork[i], {}, i, 1.f, hover,
                 button->hasFocus() || gFocusMgr.getMouseCapture() == button);
+            drawMinimizedMarker(button, circle);
             continue;
         }
         if (pack) packDockButton(button, box, hover, F32(i) * .075f);
@@ -3662,6 +3821,7 @@ void Orbit::draw()
         }
         else glyph(i,circle.getCenterX(),circle.getCenterY()+(reduced?0:ll_round(2.f*hover)),ink,
             diameter / 32.f * (1.f + (reduced ? 0.f : .09f * hover)));
+        drawMinimizedMarker(button, circle);
         if (labelWidth > 4)
         {
             const F32 opacity = llclamp((mRailReveal - .18f) / .74f, 0.f, 1.f);
@@ -3711,6 +3871,7 @@ void Orbit::draw()
             const auto& box = button->getRect();
             characterButton(box, box, artwork, fallback, toolGlyph(name), alpha, hover,
                 button->hasFocus() || button->getToggleState() || button->hasMouseCapture());
+            drawMinimizedMarker(button, box);
             return;
         }
         const auto& box = button->getRect();
@@ -3756,6 +3917,7 @@ void Orbit::draw()
                 foreground % alpha, llclamp((box.getHeight() - 8.f) / 27.f, .55f, 1.60f));
         }
         if (lift) gGL.popMatrix();
+        drawMinimizedMarker(button, box);
     };
     for (S32 dock = 0; dock < S32(mDockButtons.size()); ++dock)
         for (S32 i = 0; i < mDockVisible[dock]; ++i)
@@ -4155,13 +4317,20 @@ void Orbit::draw()
         paintDisc(mTravel[i],color);
     }
     static LLCachedControl<bool> drawerSpring(gSavedSettings, "AeloPortraitSpring", true);
-    const F32 progress = drawerSpring ? mDrawerMotion.sample(now) : 1.f;
-    const bool exitingDrawer = drawerSpring && mPage == Page::None && mDrawerMotion.to == 0.f && progress > 0.f;
-    const bool moving = drawerSpring && (drawerPage(mPage) || exitingDrawer) && progress < 1.f;
-    const bool spring = moving && !mLightEffects && !reduced && !AeloAppearance::tokens.reduceMotion;
+    const bool origin = AeloOriginMotion::enabled();
+    const bool animateDrawer = origin ? AeloOriginMotion::available() : bool(drawerSpring);
+    const bool motionPaused = origin && !animateDrawer;
+    if (motionPaused) mDrawerMotion.duration = 0.f;
+    const auto recipe = AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion);
+    const F32 progress = animateDrawer ? llclamp(drawerProgress(mDrawerMotion, now, recipe), 0.f, 1.f) : 1.f;
+    const bool drawerTravel = origin ? recipe.style != AeloOriginMotion::Style::Fade :
+        !reduced && !mLightEffects && !AeloAppearance::tokens.reduceMotion;
+    const bool exitingDrawer = animateDrawer && mPage == Page::None && mDrawerMotion.to == 0.f && progress > 0.f;
+    const bool moving = animateDrawer && (drawerPage(mPage) || exitingDrawer) && (progress < 1.f || exitingDrawer);
+    const bool spring = moving && (origin || drawerTravel);
     const auto priorTransform = AeloAppearance::windowTransform;
     AeloAppearance::WindowTransform drawerTransform;
-    if (spring)
+    if (spring && !origin)
     {
         const auto& panel = exitingDrawer ? mDrawerExitRect : mDrawer;
         const auto& anchor = mDrawerAnchor.isEmpty() ? panel : mDrawerAnchor;
@@ -4174,76 +4343,110 @@ void Orbit::draw()
         gGL.matrixMode(LLRender::MM_MODELVIEW);
         gGL.pushMatrix();
         gGL.translatef(drawerTransform.offsetX * uiScale.mV[VX], drawerTransform.offsetY * uiScale.mV[VY], 0.f);
-        gGL.scalef(drawerTransform.scale, drawerTransform.scale, 1.f);
+        gGL.scalef(drawerTransform.scale, drawerTransform.yScale(), 1.f);
         AeloAppearance::windowTransform = drawerTransform;
     }
-    if (exitingDrawer)
+    const F32 switchFraction = animateDrawer ? mDrawerSwitch.sample(now) : 1.f;
+    const auto isDrawerChild = [&](const LLView* child)
     {
-        const F32 opacity = progress;
-        if (pack) packPlate(mDrawerExitRect, PackArt::Drawer, pack->dock, opacity, 0.f, false);
-        else AurexaProfileDraw::rounded(mDrawerExitRect, 12.f, raised % opacity, paper % opacity);
-        print(mDrawerExitTitle, mDrawerExitRect.getCenterX(), mDrawerExitRect.mTop-20,
-            ink % opacity, mDrawerExitRect.getWidth()-60);
-    }
-    else if(mPage==Page::Wheel)
+        return child == mInput || child == mClose || std::find(mRows.begin(), mRows.end(), child) != mRows.end() ||
+            (mPage == Page::Wheel && std::find(mWedges.begin(), mWedges.end(), child) != mWedges.end());
+    };
+    const auto paintDrawer = [&](F32 opacity)
     {
-        if (pack) packPlate(mDrawer, PackArt::Drawer, AurexaProfileDraw::Shape::Oval, 1.f, 0.f, false);
-        else disc(mDrawer,paper,edge,mStyle);
-        const F32 x=F32(mDrawer.getCenterX()),y=F32(mDrawer.getCenterY()),r=F32(mDrawer.getWidth())*.5f;
-        arc(x,y,r*.74f,r*.74f,0.f,F_TWO_PI,edge%.8f,40);
-        arc(x,y,r*.34f,r*.34f,0.f,F_TWO_PI,edge%.8f,32);
-        for(S32 i=0;i<RAIL_COUNT;++i)
+        if (exitingDrawer)
         {
-            const F32 angle=(F32(i)+.5f)*F_PI/4.f;
-            const F32 c=std::cos(angle),s=std::sin(angle);
-            gl_line_2d(ll_round(x+r*.34f*c),ll_round(y+r*.34f*s),ll_round(x+r*c),ll_round(y+r*s),edge);
+            if (pack) packPlate(mDrawerExitRect, PackArt::Drawer, pack->dock, opacity, 0.f, false);
+            else AurexaProfileDraw::rounded(mDrawerExitRect, 12.f, raised % opacity, paper % opacity);
+            print(mDrawerExitTitle, mDrawerExitRect.getCenterX(), mDrawerExitRect.mTop-20,
+                ink % opacity, mDrawerExitRect.getWidth()-60);
+            if (origin)
+                for (const auto& [row, caption] : mDrawerExitRows)
+                    if (!row.isEmpty()) print(caption, row.getCenterX(), row.getCenterY(), ink % opacity, row.getWidth()-12);
         }
-        const F32 center=F_PI/2.f-F32(mWedge)*F_PI/4.f;
-        arc(x,y,r*.72f,r*.72f,center-F_PI/8.f,center+F_PI/8.f,accent,12);
-        for (auto* wedge : mWedges) paintChip(wedge, 7.f);
-    }
-    else if(mPage!=Page::None)
-    {
-        const F32 radius=mStyle==2?23.f:mStyle==1?5.f:15.f;
-        const F32 phase=drawerSpring ? mDrawerSwitch.sample(now) : 1.f;
-        LLRect panel=mDrawer;
-        // Morph in place only when both pages open from the same edge.
-        // Draw the full new surface when moving to a different area of the HUD.
-        if (phase<1.f && !reduced && !mLightEffects && !AeloAppearance::tokens.reduceMotion &&
-            mDrawerExitRect.mLeft == mDrawer.mLeft && mDrawerExitRect.mTop == mDrawer.mTop)
-            panel.mBottom=ll_round(lerp(F32(mDrawerExitRect.mBottom),F32(mDrawer.mBottom),phase));
-        const F32 opacity=moving ? .4f+.6f*progress : 1.f;
-        if (pack) packPlate(panel, PackArt::Drawer, pack->dock, opacity, 0.f, false);
-        else AurexaProfileDraw::rounded(panel,radius,raised%opacity,paper%opacity);
-        gl_line_2d(mDrawer.mLeft+14,mDrawer.mTop-34,mDrawer.mRight-14,mDrawer.mTop-34,edge%opacity);
-        if (phase<1.f)
-            print(mDrawerExitTitle,mDrawer.getCenterX(),mDrawer.mTop-20,ink%(1.f-phase),mDrawer.getWidth()-60);
-        print(mTitleCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-20,ink%(opacity*phase),mDrawer.getWidth()-60);
-        if(mPage==Page::Performance)
-            for(S32 i=0;i<3;++i)
-                print(mPerfCaptions[i].wide,mDrawer.getCenterX(),mDrawer.mTop-48-i*17,ink,mDrawer.getWidth()-24);
-        if(mPage==Page::Wallet)
+        else if(mPage==Page::Wheel)
         {
-            static const LLWString hidden=utf8str_to_wstring("Balance hidden");
-            print(hide?hidden:mBalanceCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-48,ink);
-            if(!hide&&gainAge<1.8f)print(mDeltaCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-65,ink);
+            if (pack) packPlate(mDrawer, PackArt::Drawer, AurexaProfileDraw::Shape::Oval, opacity, 0.f, false);
+            else disc(mDrawer,paper % opacity,edge % opacity,mStyle);
+            const F32 x=F32(mDrawer.getCenterX()),y=F32(mDrawer.getCenterY()),r=F32(mDrawer.getWidth())*.5f;
+            arc(x,y,r*.74f,r*.74f,0.f,F_TWO_PI,edge%.8f,40);
+            arc(x,y,r*.34f,r*.34f,0.f,F_TWO_PI,edge%.8f,32);
+            for(S32 i=0;i<RAIL_COUNT;++i)
+            {
+                const F32 angle=(F32(i)+.5f)*F_PI/4.f;
+                const F32 c=std::cos(angle),s=std::sin(angle);
+                gl_line_2d(ll_round(x+r*.34f*c),ll_round(y+r*.34f*s),ll_round(x+r*c),ll_round(y+r*s),edge);
+            }
+            const F32 center=F_PI/2.f-F32(mWedge)*F_PI/4.f;
+            arc(x,y,r*.72f,r*.72f,center-F_PI/8.f,center+F_PI/8.f,accent,12);
+            for (auto* wedge : mWedges) paintChip(wedge, 7.f);
         }
-        if(mPage==Page::Time)print(mClockCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-50,ink);
-        if(mPage==Page::Location)print(mFlagsCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-78,mutedInk,mDrawer.getWidth()-20);
-        if(mPage==Page::Confirm)print(mConfirmCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-50,ink,mDrawer.getWidth()-24);
-    }
-    for (auto* row : mRows) paintChip(row, mPage == Page::Wheel ? 10.f : 7.f, mPage == Page::Wheel);
-    if (moving && !exitingDrawer)
-    {
-        LLViewDrawContext fade(.4f + .6f * progress);
-        for (auto i = getChildList()->rbegin(); i != getChildList()->rend(); ++i)
+        else if(mPage!=Page::None)
         {
-            LLView* child = *i;
-            if (child == mInput || child == mClose || std::find(mRows.begin(), mRows.end(), child) != mRows.end())
-                drawChild(child);
+            const F32 radius=mStyle==2?23.f:mStyle==1?5.f:15.f;
+            const F32 phase=switchFraction;
+            LLRect panel=mDrawer;
+            // Morph in place only when both pages open from the same edge.
+            // Draw the full new surface when moving to a different area of the HUD.
+            if (phase<1.f && drawerTravel &&
+                mDrawerExitRect.mLeft == mDrawer.mLeft && mDrawerExitRect.mTop == mDrawer.mTop)
+                panel.mBottom=ll_round(lerp(F32(mDrawerExitRect.mBottom),F32(mDrawer.mBottom),phase));
+            if (pack) packPlate(panel, PackArt::Drawer, pack->dock, opacity, 0.f, false);
+            else AurexaProfileDraw::rounded(panel,radius,raised%opacity,paper%opacity);
+            gl_line_2d(mDrawer.mLeft+14,mDrawer.mTop-34,mDrawer.mRight-14,mDrawer.mTop-34,edge%opacity);
+            if (phase<1.f)
+            {
+                print(mDrawerExitTitle,mDrawer.getCenterX(),mDrawer.mTop-20,ink%(1.f-phase),mDrawer.getWidth()-60);
+                if (origin)
+                    for (const auto& [row, caption] : mDrawerExitRows)
+                        if (!row.isEmpty()) print(caption, row.getCenterX() - (drawerTravel ? ll_round(8.f * phase) : 0), row.getCenterY(),
+                            ink % (1.f - phase), row.getWidth() - 12);
+            }
+            print(mTitleCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-20,ink%(opacity*phase),mDrawer.getWidth()-60);
+            if(mPage==Page::Performance)
+                for(S32 i=0;i<3;++i)
+                    print(mPerfCaptions[i].wide,mDrawer.getCenterX(),mDrawer.mTop-48-i*17,ink,mDrawer.getWidth()-24);
+            if(mPage==Page::Wallet)
+            {
+                static const LLWString hidden=utf8str_to_wstring("Balance hidden");
+                print(hide?hidden:mBalanceCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-48,ink);
+                if(!hide&&gainAge<1.8f)print(mDeltaCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-65,ink);
+            }
+            if(mPage==Page::Time)print(mClockCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-50,ink);
+            if(mPage==Page::Location)print(mFlagsCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-78,mutedInk,mDrawer.getWidth()-20);
+            if(mPage==Page::Confirm)print(mConfirmCaption.wide,mDrawer.getCenterX(),mDrawer.mTop-50,ink,mDrawer.getWidth()-24);
         }
+        for (auto* row : mRows) paintChip(row, mPage == Page::Wheel ? 10.f : 7.f, mPage == Page::Wheel);
+        if ((moving || switchFraction < 1.f) && !exitingDrawer)
+        {
+            LLViewDrawContext fade((AeloUIBlend::capturing || AeloOriginMotion::drawing ? 1.f : opacity) * switchFraction);
+            for (auto i = getChildList()->rbegin(); i != getChildList()->rend(); ++i)
+            {
+                LLView* child = *i;
+                if (isDrawerChild(child)) drawChild(child);
+            }
+        }
+    };
+    mDrawerPointerPose = {};
+    if (spring && origin)
+    {
+        LLRect screenPanel;
+        localRectToScreen(exitingDrawer ? mDrawerExitRect : mDrawer, &screenPanel);
+        auto pose = AeloOriginMotion::pose(screenPanel, mDrawerOrigin.bounds(), progress, recipe.style);
+        const F64 elapsed = now - mDrawerMotion.started;
+        const F64 refresh = mDrawerMotion.started + .12 * std::floor(elapsed / .12);
+        const F64 freshSince = exitingDrawer ? mDrawerMotion.started : llmax(refresh, AeloOriginMotion::lastInteraction);
+        const auto* frame = AeloMotionRender::snapshot(*this, screenPanel, freshSince, [&] { paintDrawer(1.f); });
+        if (frame) AeloMotionRender::composite(*frame, pose, F32(elapsed), exitingDrawer ? 0.f : recipe.stagger);
+        else
+        {
+            pose.pinch = pose.bend = 0.f;
+            AeloMotionRender::live(pose, [&] { paintDrawer(pose.alpha); });
+        }
+        mDrawerPointerPose = pose;
     }
-    if (spring)
+    else paintDrawer(exitingDrawer ? progress : moving ? .4f + .6f * progress : 1.f);
+    if (spring && !origin)
     {
         gGL.matrixMode(LLRender::MM_MODELVIEW);
         gGL.popMatrix();
@@ -4270,19 +4473,18 @@ void Orbit::draw()
         print(mRegionCaption.wide,x,y,ink%alpha,box.getWidth()-32);
         print(mParcelCaption.wide,x,y-19,ink%alpha,box.getWidth()-32);
     }
-    if (moving && !exitingDrawer)
+    if ((moving || switchFraction < 1.f) && !exitingDrawer)
     {
         // These drawer children were drawn with the same transform as the
         // chrome. Keep the native hit targets in their final positions.
         for (auto i = getChildList()->rbegin(); i != getChildList()->rend(); ++i)
         {
             LLView* child = *i;
-            if (child != mInput && child != mClose && std::find(mRows.begin(), mRows.end(), child) == mRows.end())
-                drawChild(child);
+            if (!isDrawerChild(child)) drawChild(child);
         }
     }
     else LLPanel::draw();
-    if (moving || (drawerSpring && drawerPage(mPage) && mDrawerSwitch.sample(now) < 1.f)) dirtyRect();
+    if (moving || (animateDrawer && drawerPage(mPage) && mDrawerSwitch.sample(now) < 1.f)) dirtyRect();
     if (mHudDebug)
     {
         const S32 width = llmin(348, getRect().getWidth() - 24);

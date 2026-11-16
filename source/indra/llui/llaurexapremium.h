@@ -2,6 +2,7 @@
 #pragma once
 #include "llui.h"
 #include "llaurexaatelier.h"
+#include "lllocalcliprect.h"
 #include "lluiimage.h"
 #include "llrender2dutils.h"
 #include <cmath>
@@ -245,17 +246,25 @@ inline void illustration(const std::string& s,const LLRect& box,F32 alpha){
  const S32 width=height/2;
  if(auto art=LLUI::getUIImage("AurexaOrnament69_"+s))art->draw(LLRect(box.mRight-width-4,box.mTop-6,box.mRight-4,box.mTop-6-height),accent(s)%alpha);
 }
-inline void bubble(const std::string& s,const LLRect& box,F32 age,bool own,bool motion,F32 intensity,F32 alpha=1.f){
+inline void bubble(const std::string& s,const LLRect& box,F32 age,bool own,bool motion,F32 intensity,F32 alpha=1.f,
+                   bool topCap=true,bool bottomCap=true){
+ // Move joined edges outside the clip so the artwork meets flush. Keep
+ // the animated accents within the original bounds of each message.
+ constexpr S32 capOutset=24;
+ LLRect frameBox=box;
+ if(!topCap)frameBox.mTop+=capOutset;
+ if(!bottomCap)frameBox.mBottom-=capOutset;
+ const LLLocalClipRect clip(box,!topCap || !bottomCap);
  if(const auto scene=AeloPremiumScenes::style(s);scene!=AeloPremiumScenes::Style::None){
-  AeloPremiumScenes::chatBubble(box,scene,age,own,motion,intensity,alpha);return;
+  AeloPremiumScenes::chatBubble(box,frameBox,scene,age,own,motion,intensity,alpha);return;
  }
  if(s=="contact_sheet"){
-  AeloContactSheet::pane(box,alpha,own);
+  AeloContactSheet::pane(frameBox,alpha,own);
   ornament(s,box,age,own?intensity:.55f,motion,alpha);
   return;
  }
- panel(s,box,alpha,true);
- AurexaAtelier::draw(s,"Frame",box,alpha*.60f);
+ panel(s,frameBox,alpha,true);
+ AurexaAtelier::draw(s,"Frame",frameBox,alpha*.60f);
  frame(s,box,age,own&&motion,alpha*.5f,true,false);
  ornament(s,box,age,own?intensity:.35f,own&&motion,alpha);
 }

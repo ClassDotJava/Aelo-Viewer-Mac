@@ -19,6 +19,7 @@
 #include "lldate.h"
 #include "lldir.h"
 #include "llfloaterreg.h"
+#include "llfloatersidepanelcontainer.h"
 #include "llfontgl.h"
 #include "llframetimer.h"
 #include "llfocusmgr.h"
@@ -38,6 +39,7 @@
 #include "llsliderctrl.h"
 #include "lltextbox.h"
 #include "lltooltip.h"
+#include "lltooldraganddrop.h"
 #include "lltoolbarview.h"
 #include "llrptopbar.h"
 #include "llui.h"
@@ -229,6 +231,7 @@ public:
     void resetScroll() { mLayoutDirty = true; if (mScroll) mScroll->setDocPos(0); }
     void onClick(std::function<void(const Hit&,MASK,bool)> callback) { mClick = std::move(callback); }
     void onDrop(std::function<void(S32,S32)> callback) { mDrop = std::move(callback); }
+    void onInventoryDrag(std::function<void()> callback) { mInventoryDrag = std::move(callback); }
     void onContext(std::function<void(const Hit&)> callback) { mContext = std::move(callback); }
     void onMarquee(std::function<void(const std::vector<LLUUID>&,MASK)> callback) { mSelectArea=std::move(callback); }
     void select(const LLUUID& id) { mFocus = id; }
@@ -300,9 +303,11 @@ public:
         setFocus(true);
         mFocus=hit.id;
         if (mClick) mClick(hit,mask,false);
-        if (!mTree && hit.kind==Kind::Item && mask==MASK_NONE && mDrop)
+        if (!mTree && (hit.kind==Kind::Item || hit.kind==Kind::Variant) &&
+            ((mask==MASK_NONE && mDrop) || (mask==MASK_ALT && mInventoryDrag)))
         {
             mPressX=x; mPressY=y; mDragging=false;
+            mNativeDrag=mask==MASK_ALT;
             gFocusMgr.setMouseCapture(this);
         }
         return true;
@@ -314,6 +319,12 @@ public:
             mDragX=llclamp(x,0,mWidth-scrollWidth);
             mDragY=llclamp(y,0,mHeight);
             mDragging=mDragging || std::abs(x-mPressX)>5 || std::abs(y-mPressY)>5;
+            if (mDragging && mNativeDrag)
+            {
+                gFocusMgr.setMouseCapture(nullptr);
+                mInventoryDrag();
+                return true;
+            }
         }
         mHover=at(x,y).id;
         return LLPanel::handleHover(x,y,mask) || mHover.notNull();
@@ -337,7 +348,7 @@ public:
         }
         return true;
     }
-    void onMouseCaptureLost() override { mDragging=mMarquee=false; }
+    void onMouseCaptureLost() override { mDragging=mMarquee=mNativeDrag=false; }
     bool handleDoubleClick(S32 x,S32 y,MASK mask) override
     {
         const auto hit=at(x,y);
@@ -757,13 +768,14 @@ private:
     S32 mSize=158,mGap=16,mColumns=1,mColumnWidth=1,mRowHeight=178,mWidth=0,mHeight=0,mPressX=0,mPressY=0;
     S32 mDragX=0,mDragY=0;
     F32 mLoadingTone=.18f;
-    bool mList=false,mTree=false,mLayoutDirty=true,mDragging=false,mMarquee=false;
+    bool mList=false,mTree=false,mLayoutDirty=true,mDragging=false,mMarquee=false,mNativeDrag=false;
     LLUUID mFocus,mHover,mRevealItem,mRevealFolder;
     std::unordered_set<LLUUID> mSelection;
     std::unordered_map<LLUUID,std::string> mPaths;
     std::vector<Block> mBlocks;
     std::function<void(const Hit&,MASK,bool)> mClick;
     std::function<void(S32,S32)> mDrop;
+    std::function<void()> mInventoryDrag;
     std::function<void(const Hit&)> mContext;
     std::function<void(const std::vector<LLUUID>&,MASK)> mSelectArea;
     std::shared_ptr<const RPInventory::Matches> mResults;
@@ -3231,6 +3243,38 @@ bool LLFloaterAurexaRPInventory::postBuild()
             return;
         }
     });
+    const bool outfit_tools = gSavedSettings.getBOOL("AeloOutfitDragTools");
+    getChildView("edit_outfit")->setVisible(outfit_tools);
+    button("edit_outfit",[] {
+        LLFloaterSidePanelContainer::showPanel("appearance", LLSD().with("type", "edit_outfit"));
+    });
+    if (outfit_tools)
+        cards->onInventoryDrag([this] {
+            const auto root = gInventory.getRootFolderID();
+            const auto trash = gInventory.findCategoryUUIDForType(LLFolderType::FT_TRASH);
+            uuid_vec_t ids;
+            std::vector<EDragAndDropType> types;
+            for (const auto& id : mSelection)
+            {
+                const auto* item = gInventory.getItem(id);
+                if (!item || !gInventory.isObjectDescendentOf(id, root) ||
+                    (trash.notNull() && gInventory.isObjectDescendentOf(id, trash))) return;
+                EDragAndDropType type;
+                switch (item->getType())
+                {
+                case LLAssetType::AT_CLOTHING: type = DAD_CLOTHING; break;
+                case LLAssetType::AT_BODYPART: type = DAD_BODYPART; break;
+                case LLAssetType::AT_OBJECT: type = DAD_OBJECT; break;
+                default:
+                    getChild<LLTextBox>("status")->setText(LLStringExplicit("Select clothing, a body part, or an attachment to drag."));
+                    return;
+                }
+                ids.push_back(id);
+                types.push_back(item->getIsLinkType() ? DAD_LINK : type);
+            }
+            if (!ids.empty())
+                LLToolDragAndDrop::instance().beginMultiDrag(types, ids, LLToolDragAndDrop::SOURCE_AGENT);
+        });
 
     const auto togglePanel=[this](const char* name,const char* other)
     {

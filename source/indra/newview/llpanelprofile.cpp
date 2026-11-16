@@ -25,6 +25,7 @@
 */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaeloappearance.h"
 #include "llaurexastickers.h"
 #include "llpanelprofile.h"
 #include "llaurexashop.h"
@@ -51,6 +52,8 @@
 #include "llloadingindicator.h"
 #include "llmenubutton.h"
 #include "lllayoutstack.h"
+#include "lllocalcliprect.h"
+#include "llscrollcontainer.h"
 #include "lltabcontainer.h"
 #include "lltextbox.h"
 #include "lltexteditor.h"
@@ -58,6 +61,8 @@
 #include "lltoggleablemenu.h"
 #include "lltooldraganddrop.h"
 #include "llgrouplist.h"
+#include "llgroupiconctrl.h"
+#include "lluictrlfactory.h"
 #include "llurlaction.h"
 
 // Image
@@ -89,6 +94,7 @@
 #include "llviewertexturelist.h"
 #include "llvoiceclient.h"
 #include "llweb.h"
+#include <algorithm>
 
 
 // Native profile surfaces: a complete cover exists even without shop data.
@@ -103,9 +109,10 @@ LLColor4 profileSurface()
 {
     return AurexaGlass::kitty() ? AurexaProfileDraw::mix(LLColor4::white,profileColor("AurexaSelected"),.08f) : profileColor("AurexaControl");
 }
-void profileCard(const LLRect& rect)
+void profileCard(const LLRect& rect, bool solid = false)
 {
-    const auto base=profileSurface();
+    auto base=profileSurface();
+    if (solid) base.mV[3] = 1.f;
     const auto edge=AurexaProfileDraw::mix(base,profileColor("AurexaText"),.12f);
     AurexaProfileDraw::rounded(rect,12.f,edge,edge);
     LLRect inner=rect;inner.stretch(-1);
@@ -115,8 +122,17 @@ void profileCard(const LLRect& rect)
 class LLAurexaProfileBanner final : public LLPanel
 {
 public:
+    void setDecoratedBackdrop(bool value) { mDecoratedBackdrop = value; }
+    void setShowArtwork(bool value) { mShowArtwork = value; }
+
     void draw() override
     {
+        if (mDecoratedBackdrop)
+        {
+            drawEquippedBanner();
+            LLPanel::draw();
+            return;
+        }
         const auto base=profileSurface();
         const auto accent=profileColor("AurexaSelected");
         AurexaProfileDraw::rounded(getLocalRect(),14.f,
@@ -137,21 +153,38 @@ public:
             gGL.end();
         }
         gGL.color4f(1.f,1.f,1.f,1.f);
-        for (LLView* parent=getParent();parent;parent=parent->getParent())
-            if(auto* profile=dynamic_cast<LLPanelProfileSecondLife*>(parent))
-            { AurexaShop::drawProfile(profile->getAvatarId(),this,this,nullptr);break; }
+        if (mShowArtwork) drawEquippedBanner();
         LLPanel::draw();
     }
+
+private:
+    void drawEquippedBanner()
+    {
+        if (const auto* profile = getParentByType<LLPanelProfileSecondLife>())
+            AurexaShop::drawProfile(profile->getAvatarId(), this, this, nullptr);
+    }
+
+    bool mDecoratedBackdrop = false;
+    bool mShowArtwork = true;
 };
 class LLAurexaProfilePortrait final : public LLPanel
 {
 public:
+    void setDecoratedBackdrop(bool value) { mDecoratedBackdrop = value; }
+
     void draw() override
     {
-        LLRect shadow=getLocalRect();shadow.stretch(3);shadow.translate(0,-2);
-        AurexaProfileDraw::rounded(shadow,19.f,LLColor4(0.f,0.f,0.f,.18f),LLColor4(0.f,0.f,0.f,.18f));
-        profileCard(getLocalRect());LLPanel::draw();
+        if (!mDecoratedBackdrop)
+        {
+            LLRect shadow=getLocalRect();shadow.stretch(3);shadow.translate(0,-2);
+            AurexaProfileDraw::rounded(shadow,19.f,LLColor4(0.f,0.f,0.f,.18f),LLColor4(0.f,0.f,0.f,.18f));
+            profileCard(getLocalRect());
+        }
+        LLPanel::draw();
     }
+
+private:
+    bool mDecoratedBackdrop = false;
 };
 class LLAurexaProfileImage final : public LLProfileImageCtrl
 {
@@ -870,6 +903,30 @@ LLPanelProfileSecondLife::~LLPanelProfileSecondLife()
 
 bool LLPanelProfileSecondLife::postBuild()
 {
+    mLayeredProfile = gSavedSettings.getBOOL("AeloRedesignedProfile");
+    if (mLayeredProfile)
+    {
+        auto* body = getChild<LLPanel>("profile_body");
+        for (const char* section : {"activity_above", "about_panel", "about_buttons_panel", "activity_below",
+                                    "groups_panel", "activity_bottom", "aurexa_details", "settings_panel",
+                                    "aurexa_toggle_details"})
+        {
+            auto* child = getChild<LLView>(section);
+            body->addChild(child);
+            child->setFollowsNone();
+        }
+        getChild<LLView>("main_stack")->setVisible(false);
+        getChild<LLScrollContainer>("profile_body_scroll")->setVisible(true);
+        getChild<LLLineEditor>("display_name")->setFont(LLFontGL::getFontSansSerifHuge());
+        getChild<LLTextBox>("profile_about_reading")->setParseHTML(true);
+        getChild<LLTextBox>("profile_activity_category")->setFont(LLFontGL::getFontSansSerifBold());
+        auto* primary = getChild<LLButton>("aurexa_primary");
+        primary->setImageColor(LLUIColorTable::instance().getColor("AurexaSelected"));
+        primary->setColor(LLUIColorTable::instance().getColor("AurexaSelectedInk"));
+        auto* details = getChild<LLButton>("aurexa_toggle_details");
+        details->setHAlign(LLFontGL::LEFT);
+        details->setLeftHPad(14);
+    }
     mGroupList              = getChild<LLGroupList>("group_list");
     mShowInSearchCombo      = getChild<LLComboBox>("show_in_search");
     mHideAgeCombo           = getChild<LLComboBox>("hide_age");
@@ -906,6 +963,15 @@ bool LLPanelProfileSecondLife::postBuild()
         {
             if (mAllowEdit)
             {
+                if (mLayeredProfile)
+                {
+                    setShowcaseAboutEditing(true);
+                    LLRect editorRect;
+                    mDescriptionEdit->localRectToOtherView(mDescriptionEdit->getLocalRect(), &editorRect, getChild<LLPanel>("profile_body"));
+                    getChild<LLScrollContainer>("profile_body_scroll")->scrollToShowRect(editorRect);
+                    mDescriptionEdit->setFocus(true);
+                    return;
+                }
                 getChild<LLPanel>("aurexa_details")->setVisible(false);
                 childSetVisible("about_panel",true);childSetVisible("groups_panel",true);
                 childSetVisible("about_buttons_panel",true);
@@ -929,6 +995,13 @@ bool LLPanelProfileSecondLife::postBuild()
         if (getAvatarId().notNull() && AurexaShop::socialAvailable())
             LLFloaterReg::showInstance("rp_activity", LLSD(getAvatarId()));
     });
+    getChild<LLButton>("profile_readable_mode")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        const bool plainByDefault = gSavedSettings.getS32("AeloProfileAppearance") >= 2;
+        mProfileAppearance = profileAppearance() == 2 ? (plainByDefault ? 0 : -1) : 2;
+    });
+    getChild<LLButton>("profile_offer_teleport")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        if (onEnableMenu("offer_teleport")) onCommitMenu("offer_teleport");
+    });
     getChild<LLButton>("profile_activity_options")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         if (getAvatarId().notNull() && AurexaShop::socialAvailable())
             LLFloaterReg::showInstance("rp_activity", LLSD(getAvatarId()));
@@ -941,6 +1014,12 @@ bool LLPanelProfileSecondLife::postBuild()
         if (!card.spotifyTrack.empty()) LLWeb::loadURLExternal("https://open.spotify.com/track/" + card.spotifyTrack);
     });
     getChild<LLButton>("aurexa_toggle_details")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        if (mLayeredProfile)
+        {
+            mExpandProfileDetails = !mExpandProfileDetails;
+            layoutShowcase();
+            return;
+        }
         auto* details = getChild<LLPanel>("aurexa_details");
         const bool visible = !details->getVisible();
         details->setVisible(visible);
@@ -948,6 +1027,18 @@ bool LLPanelProfileSecondLife::postBuild()
         childSetVisible("about_buttons_panel",!visible && mHasUnsavedDescriptionChanges);
         getChild<LLButton>("aurexa_toggle_details")->setToggleState(visible);
     });
+    getChild<LLButton>("profile_about_more")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        mExpandProfileAbout = !mExpandProfileAbout;
+        layoutShowcase();
+    });
+    getChild<LLButton>("profile_groups_more")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        mShowAllProfileGroups = !mShowAllProfileGroups;
+        if (!mShowAllProfileGroups) getChild<LLLineEditor>("profile_groups_search")->clear();
+        refreshShowcaseGroups();
+    });
+    getChild<LLLineEditor>("profile_groups_search")->setKeystrokeCallback([this](LLLineEditor*, void*) {
+        refreshShowcaseGroups();
+    }, nullptr);
 
 
     return true;
@@ -958,6 +1049,19 @@ void LLPanelProfileSecondLife::onOpen(const LLSD& key)
     LLPanelProfileTab::onOpen(key);
 
     resetData();
+    mProfileAppearance = -1;
+    mHideProfileStickers = false;
+    if (!getSelfProfile())
+        for (const auto& entry : llsd::inArray(gSavedPerAccountSettings.getLLSD("AeloHiddenProfileStickers")))
+            if (entry.asUUID() == getAvatarId()) { mHideProfileStickers = true; break; }
+    if (mLayeredProfile)
+    {
+        if (auto* floater = getParentByType<LLFloater>())
+        {
+            floater->setResizeLimits(600, 560);
+            if (gFloaterView) gFloaterView->adjustToFitScreen(floater, false, true);
+        }
+    }
 
     LLUUID avatar_id = getAvatarId();
 
@@ -1083,6 +1187,13 @@ void LLPanelProfileSecondLife::resetData()
     setDescriptionText(LLStringUtil::null);
     mGroups.clear();
     mGroupList->setGroups(mGroups);
+    if (mLayeredProfile)
+    {
+        mShowcaseGroups.clear();
+        mShowAllProfileGroups = mExpandProfileAbout = mEditProfileAbout = mExpandProfileDetails = false;
+        getChild<LLLineEditor>("profile_groups_search")->clear();
+        refreshShowcaseGroups();
+    }
 
     bool own_profile = getSelfProfile();
     mCanSeeOnlineIcon->setVisible(false);
@@ -1145,6 +1256,14 @@ void LLPanelProfileSecondLife::processProfileProperties(const LLAvatarData* avat
     }
 
     mGroupList->setGroups(mGroups);
+    if (mLayeredProfile)
+    {
+        mShowcaseGroups.assign(avatar_data->group_list.begin(), avatar_data->group_list.end());
+        std::stable_sort(mShowcaseGroups.begin(), mShowcaseGroups.end(), [](const auto& a, const auto& b) {
+            return LLStringUtil::compareInsensitive(a.group_name, b.group_name) < 0;
+        });
+        refreshShowcaseGroups();
+    }
 
     setLoaded();
 }
@@ -1588,7 +1707,20 @@ void LLPanelProfileSecondLife::onCommitMenu(const LLSD& userdata)
     const LLUUID agent_id = getAvatarId();
     // todo: consider moving this into LLAvatarActions::onCommit(name, id)
     // and making all other flaoters, like people menu do the same
-    if (item_name == "im")
+    if (item_name == "hide_profile_stickers")
+    {
+        if (agent_id.isNull() || getSelfProfile()) return;
+        LLSD hidden = LLSD::emptyArray();
+        mHideProfileStickers = !mHideProfileStickers;
+        if (mHideProfileStickers) hidden.append(agent_id);
+        for (const auto& entry : llsd::inArray(gSavedPerAccountSettings.getLLSD("AeloHiddenProfileStickers")))
+        {
+            if (hidden.size() == 512) break;
+            if (entry.asUUID() != agent_id) hidden.append(entry);
+        }
+        gSavedPerAccountSettings.setLLSD("AeloHiddenProfileStickers", hidden);
+    }
+    else if (item_name == "im")
     {
         LLAvatarActions::startIM(agent_id);
     }
@@ -1708,6 +1840,8 @@ bool LLPanelProfileSecondLife::onEnableMenu(const LLSD& userdata)
 {
     const std::string item_name = userdata.asString();
     const LLUUID agent_id = getAvatarId();
+    if (item_name == "hide_profile_stickers")
+        return AurexaStickers::freePlacement() && agent_id.notNull() && !getSelfProfile();
     if (item_name == "offer_teleport" || item_name == "request_teleport")
     {
         return LLAvatarActions::canOfferTeleport(agent_id);
@@ -1765,6 +1899,7 @@ bool LLPanelProfileSecondLife::onCheckMenu(const LLSD& userdata)
 {
     const std::string item_name = userdata.asString();
     const LLUUID agent_id = getAvatarId();
+    if (item_name == "hide_profile_stickers") return mHideProfileStickers;
     if (item_name == "toggle_block_agent")
     {
         return LLAvatarActions::isBlocked(agent_id);
@@ -1810,6 +1945,11 @@ void LLPanelProfileSecondLife::setDescriptionText(const std::string &text)
     mDescriptionEdit->setValue(mDescriptionText);
     mDescriptionEdit->setLabel(std::string(getSelfProfile() ? "Tell people a little about yourself." : "No bio added yet."));
     childSetVisible("about_buttons_panel",false);
+    if (mLayeredProfile)
+    {
+        getChild<LLTextBox>("profile_about_reading")->setText(mDescriptionText.empty() ? "No bio added yet." : mDescriptionText);
+        layoutShowcase();
+    }
 }
 
 void LLPanelProfileSecondLife::onSetDescriptionDirty()
@@ -1849,11 +1989,17 @@ void LLPanelProfileSecondLife::onSaveDescriptionChanges()
     mDiscardDescriptionChanges->setEnabled(false);
     mHasUnsavedDescriptionChanges = false;
     childSetVisible("about_buttons_panel",false);
+    if (mLayeredProfile)
+    {
+        getChild<LLTextBox>("profile_about_reading")->setText(mDescriptionText.empty() ? "No bio added yet." : mDescriptionText);
+        setShowcaseAboutEditing(false);
+    }
 }
 
 void LLPanelProfileSecondLife::onDiscardDescriptionChanges()
 {
     setDescriptionText(mDescriptionText);
+    if (mLayeredProfile) setShowcaseAboutEditing(false);
 }
 
 void LLPanelProfileSecondLife::onShowAgentPermissionsDialog()
@@ -2651,11 +2797,29 @@ void LLPanelProfileSecondLife::reshape(S32 width,S32 height,bool called_from_par
 {
     LLPanel::reshape(width,height,called_from_parent);updateAurexaLayout();
 }
+S32 LLPanelProfileSecondLife::profileAppearance() const
+{
+    return mProfileAppearance < 0 ? llclamp(gSavedSettings.getS32("AeloProfileAppearance"), 0, 2) : mProfileAppearance;
+}
+
+LLRect LLPanelProfileSecondLife::profileBodyViewport()
+{
+    auto* viewport = getChild<LLScrollContainer>("profile_body_scroll");
+    LLRect rect;
+    viewport->localRectToOtherView(viewport->getContentWindowRect(), &rect, this);
+    return rect;
+}
+
 void LLPanelProfileSecondLife::updateAurexaLayout()
 {
     auto* primary=findChild<LLButton>("aurexa_primary");
     auto* stack=findChild<LLView>("main_stack");
     if(!primary || !stack) return; // XML construction can reshape before postBuild.
+    if (mLayeredProfile)
+    {
+        if (mDescriptionEdit) layoutShowcase();
+        return;
+    }
     const S32 width=getRect().getWidth()-64;
     const bool own=getSelfProfile();
     const S32 details=own ? 126 : 154;
@@ -2672,9 +2836,239 @@ void LLPanelProfileSecondLife::updateAurexaLayout()
     getChild<LLComboBox>("show_in_search")->setRect(LLRect(field_left,privacy_height-8,field_left+240,privacy_height-36));
     getChild<LLComboBox>("hide_age")->setRect(LLRect(field_left,privacy_height-40,field_left+240,privacy_height-68));
 }
+
+void LLPanelProfileSecondLife::setShowcaseAboutEditing(bool editing)
+{
+    mEditProfileAbout = editing;
+    layoutShowcase();
+}
+
+void LLPanelProfileSecondLife::refreshShowcaseGroups()
+{
+    if (!mLayeredProfile) return;
+    auto* grid = getChild<LLPanel>("profile_group_tiles");
+    grid->deleteAllChildren();
+    mShowcaseGroupTiles.clear();
+    auto query = getChild<LLLineEditor>("profile_groups_search")->getText();
+    LLStringUtil::trim(query);
+    LLStringUtil::toLower(query);
+    for (const auto& group : mShowcaseGroups)
+    {
+        auto name = group.group_name;
+        LLStringUtil::toLower(name);
+        if (!query.empty() && name.find(query) == std::string::npos) continue;
+        if (!mShowAllProfileGroups && query.empty() && mShowcaseGroupTiles.size() == 3) break;
+
+        LLButton::Params tileParams;
+        tileParams.name = "profile_group_tile";
+        tileParams.tool_tip = group.group_name;
+        tileParams.draw_focus_border = true;
+        auto* tile = LLUICtrlFactory::create<LLButton>(tileParams);
+        grid->addChild(tile);
+        tile->setClickedCallback([id = group.group_id](LLUICtrl*, const LLSD&) { LLGroupActions::show(id); });
+
+        LLGroupIconCtrl::Params iconParams;
+        iconParams.name = "insignia";
+        iconParams.rect = LLRect(0, 32, 32, 0);
+        iconParams.default_icon_name = "Generic_Group";
+        iconParams.draw_tooltip = false;
+        iconParams.mouse_opaque = false;
+        auto* icon = LLUICtrlFactory::create<LLGroupIconCtrl>(iconParams);
+        icon->setIconId(group.group_insignia_id);
+        tile->addChild(icon);
+
+        LLTextBox::Params nameParams;
+        nameParams.name = "group_name";
+        nameParams.rect = LLRect(0, 32, 86, 0);
+        nameParams.font = LLFontGL::getFontSansSerifSmall();
+        nameParams.font_halign = LLFontGL::HCENTER;
+        nameParams.wrap = true;
+        nameParams.use_ellipses = true;
+        nameParams.mouse_opaque = false;
+        nameParams.text_color = LLUIColorTable::instance().getColor("AurexaText");
+        auto* label = LLUICtrlFactory::create<LLTextBox>(nameParams);
+        label->setText(group.group_name);
+        if (mHasProfileBodyInk) label->setColor(mProfileBodyInk);
+        tile->addChild(label);
+        mShowcaseGroupTiles.push_back(tile);
+    }
+    auto* empty = getChild<LLTextBox>("profile_groups_empty");
+    empty->setText(std::string(query.empty() ? "No public groups to show." : "No matching groups."));
+    layoutShowcase();
+}
+
+void LLPanelProfileSecondLife::layoutShowcase()
+{
+    const S32 width = getRect().getWidth();
+    const S32 height = getRect().getHeight();
+    const bool wide = width >= 700;
+    const bool own = getSelfProfile();
+    const bool sideActions = width >= (own ? 740 : 870);
+    const S32 headerBottom = sideActions ? 234 : 270;
+    const S32 right = width - 28;
+    const S32 actionTop = sideActions ? 175 : 228;
+    const S32 primaryLeft = right - (own ? 328 : 436);
+    const auto place = [](LLView* view, S32 topEdge, S32 x, S32 y, S32 w, S32 h) {
+        view->setShape(LLRect(x, topEdge-y, x+llmax(1,w), topEdge-y-h));
+    };
+    const auto header = [this, height, &place](const char* name, S32 x, S32 y, S32 w, S32 h) {
+        place(getChild<LLView>(name), height, x, y, w, h);
+    };
+    const S32 nameRight = sideActions ? primaryLeft - 12 : right;
+    header("aurexa_profile_banner", 16, 12, width-32, 142);
+    header("image_panel", 32, 129, 76, 76);
+    header("display_name_panel", 124, 157, nameRight-124, 32);
+    header("user_name", 124, 188, nameRight-124, 18);
+    header("aelo_role", 126, 208, 96, 19);
+    header("online_layout", 228, 208, 78, 19);
+    header("friend_layout", 314, 208, nameRight-314, 19);
+    header("aurexa_primary", primaryLeft, actionTop, 94, 30);
+    header("aurexa_decorate", primaryLeft+102, actionTop, 90, 30);
+    header("profile_offer_teleport", primaryLeft+200, actionTop, 100, 30);
+    header("profile_readable_mode", right-128, actionTop, 88, 30);
+    header("agent_actions_menu", right-32, actionTop, 32, 30);
+    header("aelo_activity", sideActions ? right-136 : 20, sideActions ? 208 : 230, 90, 22);
+
+    if (auto* tabs = getParentByType<LLTabContainer>(); tabs && tabs->getTabCount()>0)
+    {
+        const S32 tabWidth = (tabs->getRect().getWidth()-28)/tabs->getTabCount();
+        if (tabWidth >= 72 && tabWidth != tabs->getMinTabWidth())
+        {
+            tabs->setMinTabWidth(tabWidth);
+            tabs->setMaxTabWidth(tabWidth);
+            for (S32 i=0; i<tabs->getTabCount(); ++i) tabs->setPanelTitle(i,tabs->getPanelTitle(i));
+        }
+    }
+
+    auto* viewport = getChild<LLScrollContainer>("profile_body_scroll");
+    viewport->setShape(LLRect(16,height-headerBottom-12,width-16,10));
+    auto* body = getChild<LLPanel>("profile_body");
+    const S32 bodyWidth = llmax(1,viewport->getRect().getWidth()-viewport->getSize()-2);
+    constexpr S32 gap = 12, inset = 14, tileHeight = 74;
+    const S32 leftWidth = wide ? (bodyWidth-gap)*55/100 : bodyWidth;
+    const S32 rightX = wide ? leftWidth+gap : 0;
+    const S32 rightWidth = bodyWidth-rightX;
+
+    auto* bio = getChild<LLTextBox>("profile_about_reading");
+    bio->reshape(llmax(1,leftWidth-2*inset), bio->getRect().getHeight());
+    const S32 fullBioHeight = llmax(22,bio->getTextPixelHeight()+4);
+    const bool showMore = fullBioHeight > 62 && !mEditProfileAbout;
+    const S32 bioHeight = mExpandProfileAbout ? fullBioHeight : llmin(62,fullBioHeight);
+    const S32 aboutHeight = mEditProfileAbout ? 148 : 34+bioHeight+(showMore ? 40 : 14);
+    bio->setVisible(!mEditProfileAbout);
+    mDescriptionEdit->setVisible(mEditProfileAbout);
+    auto* more = getChild<LLButton>("profile_about_more");
+    more->setVisible(showMore);
+    more->setLabel(mExpandProfileAbout ? "Show less" : "Show more");
+    childSetVisible("about_buttons_panel",mEditProfileAbout);
+
+    const bool searchVisible = mShowAllProfileGroups || mShowcaseGroups.size()>8;
+    const S32 tileTop = searchVisible ? 76 : 42;
+    const S32 tileCount = static_cast<S32>(mShowcaseGroupTiles.size());
+    const S32 tileRows = (tileCount+2)/3;
+    const S32 gridHeight = tileRows ? tileRows*(tileHeight+8)-8 : 24;
+    const S32 groupsHeight = tileTop+gridHeight+14;
+    const S32 detailSpace = mExpandProfileDetails ? 198 : 0;
+    const bool showSettings = mExpandProfileDetails && own && mAllowEdit;
+    const S32 settingsHeight = showSettings ? (mHideAgeCombo->getVisible() ? 76 : 40) : 0;
+    const S32 activityHeight = 104;
+    const auto activitySpace = [this, activityHeight, gap](const char* name) {
+        return getChild<LLView>(name)->getVisible() ? activityHeight+gap : 0;
+    };
+    const S32 leftHeight = activitySpace("activity_above")+aboutHeight+gap+(mEditProfileAbout ? 32+gap : 0)
+        +activitySpace("activity_below");
+    const S32 rightHeight = groupsHeight+gap+38+gap+detailSpace+(detailSpace ? gap : 0)
+        +settingsHeight+(settingsHeight ? gap : 0);
+    const S32 bodyHeight = llmax(viewport->getRect().getHeight(),
+        (wide ? llmax(leftHeight+activitySpace("activity_bottom"),rightHeight)
+              : leftHeight+rightHeight+activitySpace("activity_bottom")));
+    body->reshape(bodyWidth,bodyHeight);
+    auto* about = getChild<LLView>("about_panel");
+    const auto bodyPlace = [this, bodyHeight, &place](const char* name, S32 x, S32 y, S32 w, S32 h) {
+        place(getChild<LLView>(name),bodyHeight,x,y,w,h);
+    };
+    const auto activity = [this, &bodyPlace, leftWidth, activityHeight, gap](const char* name, S32& top) {
+        auto* card = getChild<LLView>(name);
+        if (!card->getVisible()) return;
+        bodyPlace(name,0,top,leftWidth,activityHeight);
+        top += activityHeight+gap;
+    };
+    S32 leftTop = 0;
+    activity("activity_above",leftTop);
+    bodyPlace("about_panel",0,leftTop,leftWidth,aboutHeight);
+    place(bio,aboutHeight,inset,34,leftWidth-2*inset,bioHeight);
+    place(more,aboutHeight,inset,38+bioHeight,96,24);
+    place(mDescriptionEdit,aboutHeight,inset,32,leftWidth-2*inset,aboutHeight-42);
+    if (mEditProfileAbout)
+        bodyPlace("about_buttons_panel",0,leftTop+aboutHeight+2,leftWidth,32);
+    leftTop += about->getRect().getHeight()+gap+(mEditProfileAbout ? 32+gap : 0);
+    activity("activity_below",leftTop);
+
+    S32 rightTop = wide ? 0 : leftTop;
+    bodyPlace("groups_panel",rightX,rightTop,rightWidth,groupsHeight);
+    auto* groupLabel = getChild<LLTextBox>("group_label");
+    const auto groupTitle = "Groups  " + std::to_string(mShowcaseGroups.size());
+    if (groupLabel->getText()!=groupTitle) groupLabel->setText(groupTitle);
+    place(groupLabel,groupsHeight,inset,12,rightWidth-2*inset-90,20);
+    auto* groupMore = getChild<LLButton>("profile_groups_more");
+    groupMore->setVisible(mShowcaseGroups.size()>3);
+    groupMore->setLabel(mShowAllProfileGroups ? "Show less" : "Show all");
+    place(groupMore,groupsHeight,rightWidth-inset-84,8,84,24);
+    auto* search = getChild<LLLineEditor>("profile_groups_search");
+    search->setVisible(searchVisible);
+    place(search,groupsHeight,inset,40,rightWidth-2*inset,26);
+    mGroupList->setVisible(false);
+    auto* empty = getChild<LLTextBox>("profile_groups_empty");
+    empty->setVisible(!tileCount);
+    place(empty,groupsHeight,inset,tileTop,rightWidth-2*inset,24);
+    auto* grid = getChild<LLPanel>("profile_group_tiles");
+    grid->setVisible(tileCount>0);
+    const S32 gridWidth = rightWidth-2*inset;
+    place(grid,groupsHeight,inset,tileTop,gridWidth,gridHeight);
+    const S32 tileWidth = (gridWidth-16)/3;
+    for (S32 i=0; i<tileCount; ++i)
+    {
+        auto* tile = mShowcaseGroupTiles[i];
+        place(tile,gridHeight,(i%3)*(tileWidth+8),(i/3)*(tileHeight+8),tileWidth,tileHeight);
+        place(tile->getChild<LLView>("insignia"),tileHeight,(tileWidth-32)/2,7,32,32);
+        place(tile->getChild<LLView>("group_name"),tileHeight,5,42,tileWidth-10,30);
+    }
+
+    rightTop += groupsHeight+gap;
+    auto* details = getChild<LLButton>("aurexa_toggle_details");
+    details->setLabel(mExpandProfileDetails ? "Hide details" : "Details");
+    details->setToggleState(mExpandProfileDetails);
+    bodyPlace("aurexa_toggle_details",rightX,rightTop,rightWidth,38);
+    rightTop += 38+gap;
+    childSetVisible("aurexa_details",mExpandProfileDetails);
+    if (mExpandProfileDetails)
+    {
+        bodyPlace("aurexa_details",rightX,rightTop,rightWidth,detailSpace);
+        rightTop += detailSpace+gap;
+    }
+    childSetVisible("settings_panel",showSettings);
+    if (showSettings)
+    {
+        bodyPlace("settings_panel",rightX,rightTop,rightWidth,settingsHeight);
+        const S32 settingLeft = rightWidth*45/100;
+        const S32 settingWidth = rightWidth-settingLeft-inset;
+        place(mShowInSearchCombo,settingsHeight,settingLeft,6,settingWidth,28);
+        place(mHideAgeCombo,settingsHeight,settingLeft,42,settingWidth,28);
+        place(getChild<LLView>("aurexa_search_label"),settingsHeight,inset,11,settingLeft-inset-4,22);
+        place(getChild<LLView>("aurexa_age_label"),settingsHeight,inset,47,settingLeft-inset-4,22);
+        rightTop += settingsHeight+gap;
+    }
+    if (!wide) leftTop = rightTop;
+    activity("activity_bottom",leftTop);
+}
+
 void LLPanelProfileSecondLife::draw()
 {
     const auto role=AurexaShop::roleLabel(getAvatarId());
+    const auto appearance = profileAppearance();
+    const bool decorationsEnabled = gSavedSettings.getBOOL("AurexaProfileDecorations");
+    const bool showArtwork = decorationsEnabled && appearance < 2;
+    const auto bounds = getLocalRect();
     childSetVisible("aelo_activity", AurexaShop::socialAvailable());
     getChild<LLButton>("aelo_activity")->setLabel(getSelfProfile() ? "Edit Activity" : "Activity");
     const auto activity = RPSocial::profileActivity(getAvatarId());
@@ -2683,6 +3077,18 @@ void LLPanelProfileSecondLife::draw()
     const bool editingAbout = getChild<LLView>("about_buttons_panel")->getVisible();
     auto* activeSlot = activity && !editingAbout && !getChild<LLView>("aurexa_details")->getVisible()
         ? getChild<LLLayoutPanel>("activity_" + activity.position) : nullptr;
+    if (mLayeredProfile)
+    {
+        auto* activityButton = getChild<LLButton>("aelo_activity");
+        activityButton->setVisible(!activeSlot && AurexaShop::socialAvailable());
+        auto* teleport = getChild<LLButton>("profile_offer_teleport");
+        teleport->setVisible(!getSelfProfile());
+        teleport->setEnabled(!getSelfProfile() && onEnableMenu("offer_teleport"));
+        auto* readable = getChild<LLButton>("profile_readable_mode");
+        readable->setVisible(true);
+        readable->setEnabled(decorationsEnabled);
+        readable->setLabel(appearance == 2 ? "Show art" : "Readable");
+    }
     if (activeSlot && cardPanel->getParent() != activeSlot)
     {
         cardPanel->getParent()->removeChild(cardPanel);
@@ -2701,9 +3107,13 @@ void LLPanelProfileSecondLife::draw()
     }
     if (activityLayoutChanged)
     {
-        getChild<LLLayoutPanel>("about_panel")->setMinDim(activeSlot ? 54 : 86);
-        getChild<LLLayoutPanel>("groups_panel")->setMinDim(activeSlot ? 60 : 112);
-        stack->updateLayout();
+        if (mLayeredProfile) layoutShowcase();
+        else
+        {
+            getChild<LLLayoutPanel>("about_panel")->setMinDim(activeSlot ? 54 : 86);
+            getChild<LLLayoutPanel>("groups_panel")->setMinDim(activeSlot ? 60 : 112);
+            stack->updateLayout();
+        }
     }
     LLView* art = nullptr;
     LLView* spotify = nullptr;
@@ -2720,7 +3130,8 @@ void LLPanelProfileSecondLife::draw()
         };
         cover = RPSocial::spotifyArtwork(activity.spotifyCover);
         setText("profile_activity_icon", cover ? "" : activity.icon);
-        setText("profile_activity_category", activity.category);
+        const std::string activityHeading = activity.category.empty() ? "Activity" : "Activity · " + activity.category;
+        setText("profile_activity_category", mLayeredProfile ? activityHeading : activity.category);
         setText("profile_activity_title", activity.title);
         setText("profile_activity_subtitle", activity.subtitle);
         setText("profile_activity_elapsed", activity.elapsed);
@@ -2745,10 +3156,10 @@ void LLPanelProfileSecondLife::draw()
             categoryRect.mRight = right;
             category->setShape(categoryRect);
         }
-        const std::string label = activity.setup ? "Set up" : "...";
+        const std::string label = activity.setup ? "Set up" : mLayeredProfile ? (getSelfProfile() ? "Edit" : "Activity") : "...";
         if (options->getLabelUnselected() != label) options->setLabel(label);
         LLRect optionsRect = options->getRect();
-        const S32 buttonWidth = activity.setup ? 90 : 32;
+        const S32 buttonWidth = activity.setup ? 90 : mLayeredProfile ? 64 : 32;
         if (optionsRect.getWidth() != buttonWidth)
         {
             optionsRect.mLeft = optionsRect.mRight - buttonWidth;
@@ -2771,20 +3182,81 @@ void LLPanelProfileSecondLife::draw()
     const auto badge = RPSocial::primaryBadge(AurexaShop::accountBadges(getAvatarId()),RPSocial::BadgePlacement::Profile);
     auto* displayName = getChild<LLLineEditor>("display_name");
     const auto nameRect = displayName->getRect();
-    const S32 nameWidth = llmax(0, mCanSeeOnlineIcon->getRect().mLeft - nameRect.mLeft - 11
+    S32 nameLimit = mCanSeeOnlineIcon->getRect().mLeft;
+    if (mLayeredProfile && getSelfProfile()) nameLimit = displayName->getParent()->getRect().getWidth();
+    const S32 nameWidth = llmax(0, nameLimit - nameRect.mLeft - 11
         - badge.space());
     if (nameRect.getWidth() != nameWidth) displayName->reshape(nameWidth, nameRect.getHeight());
     LLColor4 nameInk=LLUIColorTable::instance().getColor("AurexaText").get();
-    AurexaShop::nameEffect(getAvatarId(),nameInk,AurexaGlass::lightSurface()||AurexaGlass::kitty());
+    if (showArtwork) AurexaShop::nameEffect(getAvatarId(),nameInk,AurexaGlass::lightSurface()||AurexaGlass::kitty());
+    const bool decoratedBackdrop = showArtwork && AurexaShop::drawEquippedCardBackground(getAvatarId(), this, appearance == 1 ? .35f : 1.f);
+    const bool showStickers = showArtwork && appearance == 0 && !mHideProfileStickers;
+    const bool freeStickers = showStickers && AurexaStickers::freePlacement();
+    if (mLayeredProfile)
+    {
+        if (showArtwork && appearance == 0)
+        {
+            const auto portraitTop = profileRelative(mSecondLifePicLayout, this).mTop;
+            const LLLocalClipRect belowBanner(LLRect(bounds.mLeft, portraitTop, bounds.mRight, bounds.mBottom));
+            AurexaShop::drawCardFrame(getAvatarId(), this);
+        }
+    }
+    if (freeStickers)
+        AurexaStickers::draw(getAvatarId(), this, {}, AurexaStickers::Layer::Behind);
+    if (mLayeredProfile)
+    {
+        const S32 headerBottom = getChild<LLView>("profile_body_scroll")->getRect().mTop+12;
+        profileCard(LLRect(16,bounds.mTop-153,bounds.mRight-16,headerBottom), true);
+        const auto chipSurface = AurexaProfileDraw::mix(profileSurface(), profileColor("AurexaText"), .10f);
+        for (const char* name : {"aelo_role", "online_layout", "friend_layout"})
+        {
+            auto* chip = getChild<LLView>(name);
+            if (chip->getVisible() && chip->getRect().getWidth() > 14)
+            {
+                auto box = profileRelative(chip,this);
+                box.stretch(2);
+                AurexaProfileDraw::rounded(box,9.f,chipSurface,chipSurface);
+            }
+        }
+        const auto surface = profileSurface();
+        const auto readableInk = [&surface](LLColor4 ink) {
+            ink = AeloAppearance::readable(ink, surface, 4.5f);
+            ink.mV[3] = 1.f;
+            return ink;
+        };
+        const auto bodyInk = readableInk(profileColor("AurexaText"));
+        nameInk = readableInk(nameInk);
+        getChild<LLLineEditor>("user_name")->setReadOnlyFgColor(readableInk(profileColor("AurexaMuted")));
+        if (!mHasProfileBodyInk || mProfileBodyInk != bodyInk)
+        {
+            mProfileBodyInk = bodyInk;
+            mHasProfileBodyInk = true;
+            for (const char* name : {"aelo_role", "online_text", "offline_text", "friend_text", "aurexa_about_label",
+                                     "profile_about_reading", "group_label", "profile_groups_empty", "aurexa_details_label",
+                                     "aurexa_search_label", "aurexa_age_label", "profile_activity_title"})
+                getChild<LLTextBox>(name)->setColor(bodyInk);
+            for (auto* tile : mShowcaseGroupTiles) tile->getChild<LLTextBox>("group_name")->setColor(bodyInk);
+            mDescriptionEdit->setColor(bodyInk);
+            mDescriptionEdit->setReadOnlyColor(bodyInk);
+        }
+    }
     displayName->setReadOnlyFgColor(nameInk);
-    AurexaShop::drawCardBackground(getAvatarId(),this);
+    if (auto* banner = findChild<LLAurexaProfileBanner>("aurexa_profile_banner"))
+    {
+        banner->setDecoratedBackdrop(decoratedBackdrop && !mLayeredProfile);
+        banner->setShowArtwork(showArtwork);
+    }
+    if (auto* portrait = dynamic_cast<LLAurexaProfilePortrait*>(mSecondLifePicLayout)) portrait->setDecoratedBackdrop(decoratedBackdrop && !mLayeredProfile);
+    {
+    const LLLocalClipRect bodyClip(mLayeredProfile ? profileBodyViewport() : getLocalRect(), mLayeredProfile);
     if (activeSlot)
     {
         const LLRect cardRect = profileRelative(activeSlot,this);
-        profileCard(cardRect);
+        if (!decoratedBackdrop || mLayeredProfile) profileCard(cardRect, mLayeredProfile);
         LLRect decorationRect = cardRect;
         decorationRect.stretch(-1);
-        AurexaShop::drawActivityBackground(getAvatarId(), decorationRect, activity.background);
+        if (showArtwork && appearance == 0 && (mLayeredProfile || !decoratedBackdrop || activity.background != "profile"))
+            AurexaShop::drawActivityBackground(getAvatarId(), decorationRect, activity.background);
         if (art && art->getVisible())
         {
             const auto accent = profileColor("AurexaAccent");
@@ -2811,10 +3283,14 @@ void LLPanelProfileSecondLife::draw()
             }
         }
     }
-    for(const char* name:{"about_panel","groups_panel","aurexa_details","settings_panel"})
+    if (!decoratedBackdrop || mLayeredProfile)
     {
-        auto* card=getChild<LLView>(name);
-        if(card->getVisible()) profileCard(profileRelative(card,this));
+        for (const char* name : {"about_panel", "groups_panel", "aurexa_details", "settings_panel"})
+        {
+            auto* card = getChild<LLView>(name);
+            if (card->getVisible()) profileCard(profileRelative(card, this), mLayeredProfile);
+        }
+    }
     }
     LLPanel::draw();
     if (badge && !displayName->getText().empty())
@@ -2824,9 +3300,64 @@ void LLPanelProfileSecondLife::draw()
         RPSocial::drawNameBadge(badge,profileRelative(displayName,this),
             displayName->getFont()->getWidth(displayName->getText())+leftPad,getDrawContext().mAlpha);
     }
-    AurexaShop::drawProfile(getAvatarId(),this,nullptr,mSecondLifePicLayout);
-    AurexaShop::drawCardFrame(getAvatarId(),this);
-    AurexaStickers::draw(getAvatarId(),this);
+    if (showArtwork) AurexaShop::drawProfile(getAvatarId(),this,nullptr,mSecondLifePicLayout);
+    if (showArtwork && appearance == 0)
+    {
+        if (mLayeredProfile)
+        {
+            const auto banner = profileRelative(getChild<LLView>("aurexa_profile_banner"), this);
+            const auto portraitTop = profileRelative(mSecondLifePicLayout, this).mTop;
+            {
+                const LLLocalClipRect abovePortrait(LLRect(bounds.mLeft,bounds.mTop,bounds.mRight,portraitTop));
+                AurexaShop::drawCardFrame(getAvatarId(), this);
+            }
+            if (showStickers && !freeStickers)
+            {
+                const auto zones = AurexaStickers::bannerZones(banner);
+                AurexaStickers::draw(getAvatarId(), this, zones);
+            }
+        }
+        else
+        {
+            AurexaShop::drawCardFrame(getAvatarId(),this);
+            if (showStickers && !freeStickers) AurexaStickers::draw(getAvatarId(),this);
+        }
+        if (freeStickers)
+        {
+            std::array<LLRect, 16> protectedAreas;
+            size_t count = 0;
+            const auto protect = [&](LLView* view, const LLRect& clip)
+            {
+                if (!view || !view->isInVisibleChain()) return;
+                auto rect = profileRelative(view, this);
+                rect.stretch(3);
+                rect.intersectWith(clip);
+                if (!rect.isEmpty() && count < protectedAreas.size()) protectedAreas[count++] = rect;
+            };
+            protect(mSecondLifePicLayout, bounds);
+            if (mLayeredProfile) {
+                const S32 headerBottom = getChild<LLView>("profile_body_scroll")->getRect().mTop + 12;
+                protectedAreas[count++] = LLRect(13, bounds.mTop - 150, bounds.mRight - 13, headerBottom - 3);
+            }
+            else {
+                for (const auto* name : {"display_name", "user_name", "aelo_role", "about_buttons_panel",
+                                         "aurexa_primary", "aurexa_decorate", "aurexa_toggle_details"})
+                    protect(findChild<LLView>(name), bounds);
+            }
+            protect(mAgentActionMenuButton, bounds);
+            protect(findChild<LLView>("aelo_activity"), bounds);
+            const LLRect viewport = mLayeredProfile ? profileBodyViewport() : bounds;
+            for (const auto* name : {"about_panel", "groups_panel", "aurexa_details", "settings_panel"})
+                protect(findChild<LLView>(name), viewport);
+            if (activeSlot) protect(activeSlot, viewport);
+            if (mLayeredProfile && viewport.mRight < bounds.mRight)
+                protectedAreas[count++] = LLRect(viewport.mRight - 2, viewport.mTop, bounds.mRight, viewport.mBottom);
+            AurexaStickers::draw(getAvatarId(), this, {}, AurexaStickers::Layer::Top,
+                                 std::span(protectedAreas).first(count));
+        }
+    }
+    else AurexaStickers::clearEditorTarget(this);
+    const LLLocalClipRect bodyClip(mLayeredProfile ? profileBodyViewport() : getLocalRect(), mLayeredProfile);
     if (cover && coverRect.isValid())
         AurexaProfileDraw::rounded(coverRect,4.f,LLColor4::white,LLColor4::white,
             cover->getImage(),cover->getClipRegion());
@@ -2843,6 +3374,6 @@ void LLPanelProfileSecondLife::draw()
     }
 }
 
-bool LLPanelProfileSecondLife::handleMouseDown(S32 x,S32 y,MASK mask){return AurexaStickers::mouseDown(getAvatarId(),this,x,y,mask)||LLPanel::handleMouseDown(x,y,mask);}
+bool LLPanelProfileSecondLife::handleMouseDown(S32 x,S32 y,MASK mask){return (profileAppearance()==0&&AurexaStickers::mouseDown(getAvatarId(),this,x,y,mask))||LLPanel::handleMouseDown(x,y,mask);}
 bool LLPanelProfileSecondLife::handleHover(S32 x,S32 y,MASK mask){return AurexaStickers::hover(this,x,y)||LLPanel::handleHover(x,y,mask);}
 bool LLPanelProfileSecondLife::handleMouseUp(S32 x,S32 y,MASK mask){return AurexaStickers::mouseUp(this)||LLPanel::handleMouseUp(x,y,mask);}

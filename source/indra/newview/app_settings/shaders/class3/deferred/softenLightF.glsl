@@ -126,7 +126,7 @@ void adjustIrradiance(inout vec3 irradiance, float ambocc)
 #if defined(HAS_SSAO)
     if (aelo_stable_shadow_filter != 0)
     {
-        irradiance *= mix(0.30, 1.0, ambocc);
+        irradiance *= mix(0.20, 1.0, pow(clamp(ambocc, 0.0, 1.0), 1.35));
         return;
     }
     irradiance = mix(ssao_effect_mat * min(irradiance.rgb*ssao_irradiance_scale, vec3(ssao_irradiance_max)), irradiance.rgb, ambocc);
@@ -216,8 +216,12 @@ void main()
         vec3 v = -normalize(pos.xyz);
         if (aelo_stable_shadow_filter != 0)
         {
-            float specularOcclusion = mix(0.48, 1.0, ambocc);
-            radiance *= mix(1.0, specularOcclusion, smoothstep(0.03, 0.75, perceptualRoughness));
+            // Probe specular visibility also depends on the view angle and
+            // lobe width. Leave the direct light and authored AO term intact.
+            float noV = clamp(dot(gb.normal, v), 0.0, 1.0);
+            float roughness = perceptualRoughness * perceptualRoughness;
+            float visibility = pow(max(noV + ambocc, 0.001), exp2(-16.0 * roughness - 1.0)) - 1.0 + ambocc;
+            radiance *= mix(0.35, 1.0, clamp(visibility, 0.0, 1.0));
         }
         color = pbrBaseLight(diffuseColor, specularColor, metallic, v, gb.normal, perceptualRoughness, light_dir, sunlit_linear, scol, radiance, irradiance, colorEmissive, ao, additive, atten);
         color += materialGlint(gb.normal, v, light_dir, sunlit_linear, specularColor,

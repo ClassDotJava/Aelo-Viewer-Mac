@@ -40,6 +40,8 @@
 #include "linden_common.h"
 
 #include "llmenugl.h"
+#include "llaelooriginmotion.h"
+#include "llaelomotionrender.h"
 
 #include "llgl.h"
 #include "llmath.h"
@@ -390,6 +392,7 @@ void LLMenuItemGL::buildDrawLabel( void )
 
 void LLMenuItemGL::onCommit( void )
 {
+    const AeloOriginMotion::ScopedWidget origin(*this);
     // Check torn-off status to allow left-arrow keyboard navigation back
     // to parent menu.
     // Also, don't hide if item triggered by keyboard shortcut (and hence
@@ -1786,6 +1789,7 @@ LLMenuGL::LLMenuGL(const LLMenuGL::Params& p)
 :   LLUICtrl(p),
     mBackgroundColor( p.bg_color() ),
     mBgVisible( p.bg_visible ),
+    mOpacityOnlyPopup( p.opacity_only_popup ),
     mDropShadowed( p.drop_shadow ),
     mHasSelection(false),
     mHorizontalLayout( p.horizontal_layout ),
@@ -3252,7 +3256,7 @@ void LLMenuGL::draw( void )
 {
     static LLUICachedControl<bool> motion("AeloPortraitSpring",true);
     static LLUICachedControl<bool> reduced("AurexaReducedMotion",false);
-    const bool popup = motion && !mTornOff && !mHorizontalLayout && mBgVisible;
+    const bool popup = !AeloOriginMotion::enabled() && motion && !mTornOff && !mHorizontalLayout && mBgVisible && !usesOpacityOnlyPopup();
     const F32 duration = reduced ? AeloAppearance::popoverReducedSeconds : AeloAppearance::popoverOpenSeconds;
     const F32 phase = popup && mFadeTimer.getStarted()
         ? AeloAppearance::popoverEase(mFadeTimer.getElapsedTimeF32()/duration) : 1.f;
@@ -3262,18 +3266,20 @@ void LLMenuGL::draw( void )
         arrange();
         mNeedsArrange = false;
     }
-    if (mDropShadowed && !mTornOff && !AeloAppearance::enabled())
+    if (mDropShadowed && !mTornOff && !AeloAppearance::enabled() &&
+        (!AeloOriginMotion::drawing || AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion).shadow))
     {
         static LLUIColor color_drop_shadow = LLUIColorTable::instance().getColor("ColorDropShadow");
         gl_drop_shadow(0, getRect().getHeight(), getRect().getWidth(), 0,
-            color_drop_shadow, DROP_SHADOW_FLOATER);
+            color_drop_shadow.get() % (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f), DROP_SHADOW_FLOATER);
     }
 
     if( mBgVisible )
     {
+        const F32 opacity = getCurrentTransparency() * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f);
         if (AeloAppearance::enabled())
-            AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, getCurrentTransparency());
-        else if (AurexaGlass::enabled(this)) AurexaGlass::draw(getLocalRect(), getCurrentTransparency());
+            AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, opacity);
+        else if (AurexaGlass::enabled(this)) AurexaGlass::draw(getLocalRect(), opacity);
         else gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0, mBackgroundColor.get() % fade.mAlpha );
     }
     LLView::draw();
@@ -3287,12 +3293,24 @@ void LLMenuGL::drawBackground(LLMenuItemGL* itemp, F32 alpha)
     gl_rect_2d( 0, item_rect.getHeight(), item_rect.getWidth(), 0);
 }
 
+bool LLMenuGL::usesOpacityOnlyPopup() const
+{
+    for (const LLMenuGL* menu = this; menu;)
+    {
+        if (menu->mOpacityOnlyPopup) return true;
+        const auto* parent = menu->getParentMenuItem();
+        menu = parent ? parent->getMenu() : nullptr;
+    }
+    return false;
+}
+
 void LLMenuGL::setVisible(bool visible)
 {
     if (visible != getVisible())
     {
         if (!visible)
         {
+            if (!mTornOff && !mHorizontalLayout && mBgVisible) AeloMotionRender::close(*this);
             mFadeTimer.stop();
             clearHoverItem();
             // reset last known mouse coordinates so
@@ -3302,6 +3320,8 @@ void LLMenuGL::setVisible(bool visible)
         }
         else
         {
+            if (!mTornOff && !mHorizontalLayout && mBgVisible)
+                AeloMotionRender::open(*this, getParentMenuItem(), {}, usesOpacityOnlyPopup());
             mHasSelection = true;
             mFadeTimer.start();
         }
@@ -3394,6 +3414,7 @@ void LLMenuGL::showPopup(LLView* spawning_view, LLMenuGL* menu, S32 x, S32 y, S3
     // Fix menu rect if needed.
     menu->needsArrange();
     menu->arrangeAndClear();
+    AeloMotionRender::open(*menu, spawning_view, {}, menu->usesOpacityOnlyPopup());
 
     if ((mouse_x == 0) || (mouse_y == 0))
 
@@ -4269,6 +4290,7 @@ void LLContextMenu::show(S32 x, S32 y, LLView* spawning_view)
     // If the mouse doesn't move, the menu will stay open ala the Mac.
     // See also LLMenuGL::showPopup()
     LLMenuHolderGL::sContextMenuSpawnPos.set(x,y);
+    const LLRect pointerOrigin(x - 7, y + 7, x + 7, y - 7);
 
     arrangeAndClear();
 
@@ -4320,12 +4342,14 @@ void LLContextMenu::show(S32 x, S32 y, LLView* spawning_view)
         mSpawningViewHandle.markDead();
     }
     LLView::setVisible(true);
+    AeloMotionRender::open(*this, spawning_view ? spawning_view : getParentMenuItem(), pointerOrigin, usesOpacityOnlyPopup());
 }
 
 void LLContextMenu::hide()
 {
     if (!getVisible()) return;
 
+    AeloMotionRender::close(*this);
     LLView::setVisible(false);
 
     if (mHoverItem)

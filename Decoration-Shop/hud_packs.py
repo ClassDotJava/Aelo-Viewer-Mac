@@ -71,7 +71,8 @@ def luminance(color):
 
 
 def manifest(value):
-    check_map(value, {'schema', 'id', 'name', 'palette', 'layout', 'compass', 'motion', 'artwork', 'quality'})
+    check_map(value, {'schema', 'id', 'name', 'palette', 'layout', 'compass', 'motion', 'artwork', 'quality', 'window_motion'})
+    theme_quality.window_motion(value)
     ident, name = value.get('id'), value.get('name')
     if not integer(value.get('schema'), 1, 1) or not isinstance(ident, str) or not ID.fullmatch(ident):
         raise ValueError('Use schema 1 and a lowercase pack ID with up to 48 characters.')

@@ -285,6 +285,11 @@ bool LLFloaterReg::hideInstance(std::string_view name, const LLSD& key)
     LLFloater* instance = findInstance(name, key);
     if (instance)
     {
+        auto* host = instance->getHost();
+        auto* window = host ? static_cast<LLFloater*>(host) : instance;
+        if (AeloOriginMotion::enabled() && !AeloOriginMotion::currentWidget.rect.isEmpty() &&
+            window->startCloseMotion(LLFloater::CloseAction::Hosted))
+            return true;
         instance->closeHostedFloater();
     }
     return (instance != NULL);
@@ -502,6 +507,12 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
 
     // If hosted, we need to take that into account
     LLFloater* host = instance->getHost();
+    auto* window = host ? host : instance;
+    if (AeloOriginMotion::enabled() && window->mAeloCloseStart >= 0.)
+    {
+        instance->setVisibleAndFrontmost(true, key);
+        return;
+    }
 
     if (host)
     {
@@ -519,7 +530,8 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
         }
         else
         {
-            instance->closeHostedFloater();
+            if (!AeloOriginMotion::enabled() || !host->startCloseMotion(LLFloater::CloseAction::Hosted))
+                instance->closeHostedFloater();
         }
     }
     else
@@ -540,7 +552,8 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
         }
         else
         {
-            instance->closeHostedFloater();
+            if (!AeloOriginMotion::enabled() || !instance->startCloseMotion(LLFloater::CloseAction::Hosted))
+                instance->closeHostedFloater();
         }
     }
 }

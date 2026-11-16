@@ -71,6 +71,8 @@ void main()
                 float relativeDepth = abs(difference.z) / max(abs(pos.z), 0.1);
                 float edgeWeight = (1.0 - smoothstep(tolerance * 0.5, tolerance, distanceToPlane)) *
                     (1.0 - smoothstep(0.012, 0.028, relativeDepth));
+                if (edgeWeight <= 0.001) continue;
+                edgeWeight *= smoothstep(0.65, 0.94, dot(norm.xyz, getNorm(uv).xyz));
                 float weight = edgeWeight * (i == 1 ? 0.5 : 0.25);
                 ao += texture(lightMap, uv).g * weight;
                 total += weight;

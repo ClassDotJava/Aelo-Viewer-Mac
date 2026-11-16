@@ -17,7 +17,11 @@ LAYOUT_METRICS = frozenset(('align', 'compass_align', 'button_shape', 'dock_shap
                             'split', 'inset', 'radius'))
 SCALES = (60, 100, 125, 150, 175, 200)
 VIEWPORTS = ((1920, 1080), (2560, 1440), (3840, 2160))
-RULESET = 1
+RULESET = 2
+MOTION_DEFAULTS = dict(style='scale', open_ms=300, close_ms=200, stiffness=320,
+                       damping=30, overshoot_pct=2, stagger_ms=24, shadow=True)
+MOTION_BOUNDS = dict(open_ms=(120, 540), close_ms=(100, 440), stiffness=(180, 620),
+                     damping=(18, 52), overshoot_pct=(0, 5), stagger_ms=(0, 30))
 
 
 def bounded(value, low, high):
@@ -28,8 +32,25 @@ def pair(value, low, high):
     return isinstance(value, list) and len(value) == 2 and all(bounded(n, low, high) for n in value)
 
 
+def window_motion(theme):
+    overrides = theme.get('window_motion', {})
+    if not isinstance(overrides, dict) or overrides.keys() - MOTION_DEFAULTS.keys():
+        raise ValueError('window_motion contains unsupported settings.')
+    effective = MOTION_DEFAULTS | overrides
+    if effective['style'] not in ('scale', 'genie', 'fade') or type(effective['shadow']) is not bool:
+        raise ValueError('Window motion needs Scale, Genie, or Fade and a true or false shadow setting.')
+    for key, (low, high) in MOTION_BOUNDS.items():
+        if not bounded(effective[key], low, high):
+            raise ValueError(f'Window motion {key} must be a whole number from {low} to {high}.')
+    return effective
+
+
 def check(theme, sizes, *, strict=False):
     errors, warnings = [], []
+    try:
+        window_motion(theme)
+    except ValueError as exc:
+        errors.append(str(exc))
     quality = theme.get('quality')
     roles = theme.get('artwork', {})
     if quality is None:

@@ -28,6 +28,7 @@
 #include "linden_common.h"
 
 #include "lltoolbar.h"
+#include "llaelooriginmotion.h"
 #include "llaurexalayout.h"
 #include "llaurexaradial.h"
 #include "llaurexaglass.h"
@@ -1190,6 +1191,12 @@ void LLToolBarButton::draw()
     }
     // Let native code clear a notification on press/focus before drawing its badge.
     LLButton::draw();
+    if (AeloOriginMotion::hasMinimizedWindow(this))
+    {
+        const S32 center = getLocalRect().getCenterX();
+        gl_rect_2d(LLRect(center - 3, 4, center + 3, 2),
+            LLUIColorTable::instance().getColor("AurexaAccent").get() % getDrawContext().mAlpha);
+    }
     if(getName()=="aurexa_shop"){
         static LLUICachedControl<bool> web("AurexaShopWebEnabled",true),connected("AurexaShopConnected",false);
         if(web&&!connected)if(auto dot=LLUI::getUIImage("AurexaNotificationDot"))dot->draw(LLRect(getRect().getWidth()-13,getRect().getHeight()-1,getRect().getWidth()-1,getRect().getHeight()-13),LLColor4(.85f,.94f,.72f,getDrawContext().mAlpha));
@@ -1396,6 +1403,9 @@ LLToolBarButton* LLToolBar::createButton(const LLCommandId& id)
         LLUICtrl::CommitCallbackParam executeParam;
         executeParam.function_name = commandp->executeFunctionName();
         executeParam.parameter = commandp->executeParameters();
+        if (commandp->executeFunctionName().compare(0, 8, "Floater.") == 0 &&
+            commandp->executeParameters().isString())
+            AeloOriginMotion::setLauncher(*button, commandp->executeParameters().asString());
 
         // If we have a "stop" function then we map the command to mouse down / mouse up otherwise commit
         const std::string& executeStopFunction = commandp->executeStopFunctionName();

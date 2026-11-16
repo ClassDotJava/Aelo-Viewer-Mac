@@ -32,6 +32,9 @@ struct Tool
     const char* keywords;
     const char* floater = nullptr;
     const char* icon = "Command_Avatar_Icon";
+    const char* menuItem = nullptr;
+    const char* menuAction = nullptr;
+    const char* menuEnable = nullptr;
 };
 
 inline constexpr std::array tools{
@@ -64,12 +67,18 @@ inline constexpr std::array tools{
     Tool{"aurexa_sparkles", "Sparkles", Group::Camera, "jewelry glints gems"},
     Tool{"snapshot_native", "Standard Snapshot", Group::Camera, "classic photo", "snapshot", "Command_Snapshot_Icon"},
     Tool{"aurexa_creator", "Creator Workspace", Group::Create, "layout workbench tools"},
+    Tool{"aelo_upload_model", "Upload Model", Group::Create, "normal single mesh upload dae", nullptr, "Inv_Mesh", "Upload Model", "File.UploadModel", "File.EnableUploadModel"},
+    Tool{"aelo_upload_image", "Upload Image", Group::Create, "normal single image upload texture", nullptr, "Inv_Texture", "Upload Image", "File.UploadImage", "File.EnableUpload"},
+    Tool{"aelo_upload_sound", "Upload Sound", Group::Create, "normal single audio upload wav", nullptr, "Inv_Sound", "Upload Sound", "File.UploadSound", "File.EnableUpload"},
+    Tool{"aelo_upload_animation", "Upload Animation", Group::Create, "normal single animation upload bvh", nullptr, "Inv_Animation", "Upload Animation", "File.UploadAnim", "File.EnableUpload"},
+    Tool{"aelo_upload_material", "Upload Material", Group::Create, "normal single material upload pbr gltf", nullptr, "Inv_Material", "Upload Material", "File.UploadMaterial", "File.EnableUploadMaterial"},
+    Tool{"aelo_upload_multiple", "Upload Multiple Files", Group::Create, "normal native bulk upload folders textures sounds animations", nullptr, "Inv_Texture", "Bulk Upload", "File.UploadBulk"},
     Tool{"aelo_bulk_mesh", "Bulk Mesh Upload", Group::Create, "batch model dae gltf", "aelo_bulk_mesh", "Inv_Mesh"},
     Tool{"aurexa_live_preview", "Blender Live Preview", Group::Create, "stream mesh armature bones", "aurexa_live_preview", "Command_View_Icon"},
     Tool{"aurexa_shape_import", "Import Shape XML", Group::Create, "wearable shape import", "aurexa_shape_import", "Command_Appearance_Icon"},
     Tool{"aurexa_packer", "Product Packer", Group::Create, "box vendor inventory package"},
     Tool{"aurexa_decorate", "Build & Decorate", Group::Create, "placement grid align snap", "aurexa_decorate", "Command_Build_Icon"},
-    Tool{"build", "Build Tools", Group::Create, "edit objects rez"},
+    Tool{"build", "Build Tools", Group::Create, "edit studio objects attachments rez"},
     Tool{"aurexa_rp_inventory", "Wardrobe & Vault", Group::Roleplay, "smart tidy auto sort received items inbox tags", "aurexa_rp_inventory", "Command_Inventory_Icon"},
     Tool{"classic_inventory", "Classic Inventory", Group::Roleplay, "folders received items", "aurexa_inventory", "Command_Inventory_Icon"},
     Tool{"rp_setup", "Roleplay Settings", Group::Roleplay, "rp needs setup food drink bed shower zones closet party", "aurexa_roleplay", "Command_Preferences_Icon"},
@@ -96,6 +105,13 @@ inline constexpr const Tool* find(std::string_view id)
 {
     for (const auto& tool : tools)
         if (id == tool.id) return &tool;
+    return nullptr;
+}
+
+inline constexpr const Tool* findMenuItem(std::string_view name)
+{
+    for (const auto& tool : tools)
+        if (tool.menuItem && name == tool.menuItem) return &tool;
     return nullptr;
 }
 }

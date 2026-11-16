@@ -1079,6 +1079,7 @@
     <key>AurexaRPHUDIcon3</key>
     <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>shield</string></map>
 <key>AurexaStickerFavorites</key><map><key>Comment</key><string>Profile sticker library preferences</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
+<key>AeloHiddenProfileStickers</key><map><key>Comment</key><string>Profiles whose stickers this account hides locally</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
 <key>AurexaStickerRecent</key><map><key>Comment</key><string>Profile sticker library preferences</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
 <key>AurexaVoiceSelfScale</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
 <key>AurexaVoiceOthersScale</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>

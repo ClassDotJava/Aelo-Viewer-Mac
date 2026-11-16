@@ -11,6 +11,8 @@
 #include "llclipboard.h"
 #include "llsdjson.h"
 #include "workqueue.h"
+#include <algorithm>
+#include <array>
 #include <set>
 #include "llaurexashop.h"
 #include "llaurexarp.h"
@@ -31,11 +33,97 @@
 #include "llsdutil.h"
 #include "lldir.h"
 #include "llrender2dutils.h"
+#include <limits>
 #include <map>
+
+std::array<LLRect,AurexaStickers::placementLimit> AurexaStickers::bannerZones(const LLRect& banner)
+{
+ std::array<LLRect,placementLimit> result{};
+ constexpr S32 columns=6, gap=6, side=12, top=8, portraitOverlap=28;
+ const S32 size=llmin(48,(banner.getWidth()-2*side-(columns-1)*gap)/columns,
+                       (banner.getHeight()-portraitOverlap-top-gap)/2);
+ if(size<20)return result;
+ for(S32 row=0;row<2;++row){
+  const S32 upper=banner.mTop-top-row*(size+gap);
+  for(S32 col=0;col<columns;++col){
+   const S32 left=col<columns/2 ? banner.mLeft+side+col*(size+gap)
+      : banner.mRight-side-size-(columns-1-col)*(size+gap);
+   result[row*columns+col]=LLRect(left,upper,left+size,upper-size);
+  }
+ }
+ return result;
+}
+
 namespace {
+using AurexaStickers::placementLimit;
+using AurexaStickers::freePlacementLimit;
+struct StickerPosition {
+ F32 x=0.f,y=0.f;
+ S32 size=0;
+ F32 rotation=0.f;
+};
+using StickerPositions=std::array<StickerPosition,freePlacementLimit>;
+
+void fitStickerPositions(std::span<StickerPosition> positions, std::span<const LLRect> zones)
+{
+ if(zones.empty())return;
+ std::array<bool,placementLimit> used{};
+ for(auto& sticker:positions){
+  const F32 angle=sticker.rotation*DEG_TO_RAD;
+  const F32 span=std::abs(std::sin(angle))+std::abs(std::cos(angle));
+  F32 nearest=std::numeric_limits<F32>::max();
+  S32 bestSize=0;
+  size_t best=used.size();
+  for(size_t i=0;i<zones.size()&&i<used.size();++i){
+   if(used[i])continue;
+   const auto& zone=zones[i];
+   const S32 fit=llfloor((llmin(zone.getWidth(),zone.getHeight())-4)/span);
+   if(fit<16)continue;
+   const F32 dx=sticker.x-zone.getCenterX(),dy=sticker.y-zone.getCenterY();
+   const F32 distance=dx*dx+dy*dy;
+   if(distance>=nearest)continue;
+   nearest=distance;best=i;bestSize=fit;
+  }
+  if(best==used.size())sticker.size=0;
+  else{
+   used[best]=true;
+   sticker.x=F32(zones[best].getCenterX());
+   sticker.y=F32(zones[best].getCenterY());
+   sticker.size=llmin(sticker.size,bestSize);
+  }
+ }
+}
+
+StickerPositions stickerPositions(const LLSD& entries,const LLRect& box,std::span<const LLRect> zones)
+{
+ StickerPositions positions{};
+ const auto count=std::min(entries.size(),positions.size());
+ for(std::size_t i=0;i<count;++i){
+  const auto& row=entries[i];
+  positions[i]={F32(llclamp(row["x"].asReal(),0.,1.))*box.getWidth(),
+                F32(llclamp(row["y"].asReal(),0.,1.))*box.getHeight(),
+                llclamp(row["size"].asInteger(),16,128),F32(llclamp(row["rotation"].asReal(),-180.,180.))};
+ }
+ fitStickerPositions(std::span(positions).first(count),zones);
+ return positions;
+}
+
 std::map<std::string,LLSD> metadata,local;LLSD owned=LLSD::emptyArray(),draft=LLSD::emptyArray(),original=LLSD::emptyArray();
 LLUUID account,session;bool edit=false,busy=false,dragging=false,verified=false;S32 selected=-1,revision=0;U64 generation=0,libraryGeneration=0;F32 offsetX=0,offsetY=0;std::string message="Connect Decoration Shop to load your sticker collection.",pendingItem;
 LLHandle<LLView> dragView,profileView;
+std::array<LLRect,placementLimit> editorZones;
+size_t editorZoneCount=0;
+std::array<LLRect,16> editorProtection;
+size_t editorProtectionCount=0;
+bool shopSupportsLayers=false;
+bool modernEditor(){return AurexaStickers::freePlacement()&&shopSupportsLayers;}
+S32 editorLimit(){return S32(modernEditor()?freePlacementLimit:placementLimit);}
+StickerPositions dragPositions;
+std::span<const LLRect> activeEditorZones(){return std::span(editorZones).first(editorZoneCount);}
+bool inEditorZone(S32 x,S32 y){
+ const auto zones=activeEditorZones();
+ return zones.empty()||std::any_of(zones.begin(),zones.end(),[=](const LLRect& zone){return zone.pointInRect(x,y);});
+}
 AurexaStickerHistory<LLSD> history;std::set<LLUUID> chosen;LLSD dragBefore,ghost;int dragMode=0;F32 dragX=0,dragY=0;
 bool chosenRow(const LLSD& row){return chosen.count(row["id"].asUUID())!=0;}
 void remember(){history.remember(draft);}
@@ -48,15 +136,63 @@ bool mine(const std::string& item){for(const auto& v:llsd::inArray(owned))if(v["
 void endDrag(){if(dragging&&gFocusMgr.getMouseCapture()==dragView.get())gFocusMgr.setMouseCapture(nullptr);dragging=false;dragView=LLHandle<LLView>();}
 bool current(){return edit&&account==gAgent.getID()&&session==gAgent.getSessionID();}
 bool layoutValid(const LLSD& rows){
- if(!rows.isArray()||rows.size()>12)return false;std::set<LLUUID> ids;
+ if(!rows.isArray()||rows.size()>S32(freePlacementLimit))return false;
+ std::array<LLUUID,freePlacementLimit> ids;
+ size_t used=0;
  for(const auto& row:llsd::inArray(rows)){
-  const LLUUID id(row["id"].asString());if(!row.isMap()||id.isNull()||!ids.insert(id).second||!safe(row["item"].asString()))return false;
+  const auto id=row["id"].asUUID();
+  if(!row.isMap()||id.isNull()||std::find(ids.begin(),ids.begin()+used,id)!=ids.begin()+used||!safe(row["item"].asString()))return false;
+  ids[used++]=id;
   for(const char* key:{"x","y","size","rotation"}){const auto value=row[key];const double n=value.asReal(),lo=std::string(key)=="size"?16.:std::string(key)=="rotation"?-180.:0.,hi=std::string(key)=="size"?128.:std::string(key)=="rotation"?180.:1.;if((!value.isInteger()&&!value.isReal())||!std::isfinite(n)||n<lo||n>hi)return false;}
   if(row.has("variant")&&(!row["variant"].isInteger()||row["variant"].asInteger()<0||row["variant"].asInteger()>2))return false;
   for(const char* key:{"flip_x","flip_y"})if(row.has(key)&&!row[key].isBoolean())return false;
+  if(row.has("layer")&&row["layer"].asString()!="behind"&&row["layer"].asString()!="top")return false;
+  if(row.has("opacity")){
+   const auto value=row["opacity"]; const F64 opacity=value.asReal();
+   if((!value.isReal()&&!value.isInteger())||!std::isfinite(opacity)||opacity<0.||opacity>1.)return false;
+  }
  }return true;
 }
 
+const LLSD& editableRows(const LLSD& result)
+{
+ return AurexaStickers::freePlacement()&&result["placements_v2"].isArray()?
+     result["placements_v2"]:result["placements"];
+}
+
+std::size_t visibleStickerPieces(const LLRect& area,std::span<const LLRect> protection,std::span<LLRect> out)
+{
+ std::array<LLRect,80> next;
+ out[0]=area;
+ std::size_t count=1;
+ for(const auto& protectedRect:protection){
+  std::size_t remaining=0;
+  for(const auto& rect:out.first(count)){
+   LLRect cut=rect;
+   cut.intersectWith(protectedRect);
+   if(cut.isEmpty()){if(remaining==next.size())return 0;next[remaining++]=rect;continue;}
+   const std::array<LLRect,4> pieces{{
+    {rect.mLeft,rect.mTop,cut.mLeft,rect.mBottom},
+    {cut.mRight,rect.mTop,rect.mRight,rect.mBottom},
+    {cut.mLeft,rect.mTop,cut.mRight,cut.mTop},
+    {cut.mLeft,cut.mBottom,cut.mRight,rect.mBottom}}};
+   for(const auto& piece:pieces)if(!piece.isEmpty()){
+    if(remaining==next.size())return 0;
+    next[remaining++]=piece;
+   }
+  }
+  std::copy_n(next.begin(),remaining,out.begin());
+  count=remaining;
+  if(!count)break;
+ }
+ return count;
+}
+
+}
+bool AurexaStickers::freePlacement()
+{
+ static LLCachedControl<bool> enabled(gSavedSettings,"AeloFreeProfileStickers",true);
+ return enabled;
 }
 void AurexaStickers::registerItems(const LLSD& entries){
  ++libraryGeneration;
@@ -82,7 +218,7 @@ LLUIImagePtr AurexaStickers::image(const std::string& id,bool animate,int varian
   Loaded v;if(native){auto source=LLUI::getUIImage("AurexaSticker_"+id);if(!source)return LLUIImagePtr();v.image=new LLUIImage(id,source->getImage());v.clip=source->getClipRegion();}else{auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(key,FTT_DEFAULT,false,LLGLTexture::BOOST_UI);if(!texture)return LLUIImagePtr();v.image=new LLUIImage(key,LLPointer<LLTexture>(texture));v.clip=LLRectf(0,1,1,0);}loaded=cache.emplace(key,v).first;
  }
  auto& v=loaded->second;const F64 now=LLFrameTimer::getElapsedSeconds();v.touched=now;const int frames=llclamp(item["frames"].asInteger(),1,16);const int variants=native?llclamp(item["variants"].asInteger(),1,3):1;const int cols=native?item["atlas_cols"].asInteger():(frames==1?1:4),rows=native?item["atlas_rows"].asInteger():(frames==1?1:4);if(cols<1||rows<1)return LLUIImagePtr();
- const bool motion=animate&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
+ const bool motion=animate&&gFocusMgr.getAppHasFocus()&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
   (!item["premium"].asBoolean()||gSavedSettings.getBOOL("AurexaPremiumMotion"));
  const int frame=motion?int(std::fmod(now*llclamp(item["fps"].asReal(),1.,12.),F64(frames))):0;
  const int cell=llclamp(variant,0,variants-1)*frames+frame;const F32 w=v.clip.getWidth()/cols,h=v.clip.getHeight()/rows;
@@ -96,17 +232,18 @@ LLSD AurexaStickers::items(){return current()?owned:LLSD();}LLSD AurexaStickers:
 void AurexaStickers::open(const std::string& item){LLFloaterReg::showInstance("aurexa_stickers",LLSD(item));LLAvatarActions::showProfile(gAgent.getID());}
 void AurexaStickers::begin(const std::string& item){pendingItem=item;load();}
 void AurexaStickers::load(){
- account=gAgent.getID();session=gAgent.getSessionID();edit=true;busy=true;verified=false;endDrag();owned=draft=original=LLSD::emptyArray();selected=-1;chosen.clear();history.clear();revision=0;const auto owner=account,token=session;const U64 serial=++generation;message="Loading your sticker collection…";
- AurexaShop::loadStickers([owner,token,serial](LLSD result){if(serial!=generation||gAgent.getID()!=owner||gAgent.getSessionID()!=token)return;busy=false;if(result.has("error")){message=result["error"].asString();return;}if(!layoutValid(result["placements"])||!result["revision"].isInteger()||result["revision"].asInteger()<0){message="The shop returned an invalid sticker layout. Reload your collection.";return;}if(result["avatar"].asString()!=owner.asString()){message="Reconnect the avatar currently signed in to this viewer.";return;}verified=true;owned=result["items"];registerItems(result["catalog"]);registerItems(owned);original=draft=result["placements"];revision=result["revision"].asInteger();chooseOnly(draft.size()?0:-1);history.clear();message="Drag a thumbnail onto your profile. Ctrl-click placed stickers to select a group; corner and top handles resize and rotate.";if(!pendingItem.empty()){const auto item=pendingItem;pendingItem.clear();add(item);}});
+ account=gAgent.getID();session=gAgent.getSessionID();edit=true;busy=true;verified=false;shopSupportsLayers=false;endDrag();owned=draft=original=LLSD::emptyArray();selected=-1;chosen.clear();history.clear();revision=0;const auto owner=account,token=session;const U64 serial=++generation;message="Loading your sticker collection…";
+ AurexaShop::loadStickers([owner,token,serial](LLSD result){if(serial!=generation||gAgent.getID()!=owner||gAgent.getSessionID()!=token)return;busy=false;if(result.has("error")){message=result["error"].asString();return;}if(!layoutValid(editableRows(result))||!result["revision"].isInteger()||result["revision"].asInteger()<0){message="The shop returned an invalid sticker layout. Reload your collection.";return;}if(result["avatar"].asString()!=owner.asString()){message="Reconnect the avatar currently signed in to this viewer.";return;}verified=true;shopSupportsLayers=result["placements_v2"].isArray();owned=result["items"];registerItems(result["catalog"]);registerItems(owned);original=draft=editableRows(result);revision=result["revision"].asInteger();chooseOnly(draft.size()?0:-1);history.clear();message="Drag a thumbnail onto your profile. Ctrl-click placed stickers to select a group; corner and top handles resize and rotate.";if(!pendingItem.empty()){const auto item=pendingItem;pendingItem.clear();add(item);}});
 }
-void AurexaStickers::save(){if(!current()||busy||!verified)return;busy=true;endDrag();const U64 serial=++generation;const auto owner=account,token=session;message="Saving sticker positions…";AurexaShop::saveStickers(draft,revision,[owner,token,serial](LLSD result){if(serial!=generation||gAgent.getID()!=owner||gAgent.getSessionID()!=token)return;busy=false;if(result.has("error")){message=result["error"].asString();return;}if(!layoutValid(result["placements"])||!result["revision"].isInteger()||result["revision"].asInteger()<0){message="The shop returned an invalid sticker layout. Reload your collection.";return;}if(result["avatar"].asString()!=owner.asString()){message="Reconnect the avatar currently signed in to this viewer.";return;}original=draft=result["placements"];revision=result["revision"].asInteger();message="Sticker layout saved. Other viewers see it when your profile refreshes.";});}
+void AurexaStickers::save(){if(!current()||busy||!verified)return;busy=true;endDrag();const U64 serial=++generation;const auto owner=account,token=session;message="Saving sticker positions…";AurexaShop::saveStickers(draft,revision,modernEditor(),[owner,token,serial](LLSD result){if(serial!=generation||gAgent.getID()!=owner||gAgent.getSessionID()!=token)return;busy=false;if(result.has("error")){message=result["error"].asString();return;}if(!layoutValid(editableRows(result))||!result["revision"].isInteger()||result["revision"].asInteger()<0){message="The shop returned an invalid sticker layout. Reload your collection.";return;}if(result["avatar"].asString()!=owner.asString()){message="Reconnect the avatar currently signed in to this viewer.";return;}original=draft=editableRows(result);revision=result["revision"].asInteger();message="Sticker layout saved. Other viewers see it when your profile refreshes.";});}
 void AurexaStickers::discard(){if(!current()||busy)return;endDrag();draft=original;chooseOnly(draft.size()?0:-1);history.clear();message="Unsaved sticker changes discarded.";}
-void AurexaStickers::close(){endDrag();edit=false;verified=false;++generation;owned=draft=original=LLSD::emptyArray();selected=-1;busy=false;chosen.clear();history.clear();ghost=LLSD();profileView=LLHandle<LLView>();}
+void AurexaStickers::close(){endDrag();edit=false;verified=false;++generation;owned=draft=original=LLSD::emptyArray();selected=-1;busy=false;chosen.clear();history.clear();ghost=LLSD();profileView=LLHandle<LLView>();editorZoneCount=0;}
 void AurexaStickers::add(const std::string& item,int variant){
  if(!current()||busy||!verified||!mine(item)){message="Buy this sticker pack in Decoration Shop or its creator store first.";return;}
- if(draft.size()>=12){message="Use at most 12 profile stickers.";return;}remember();
+ if(draft.size()>=editorLimit()){message="Use at most "+std::to_string(editorLimit())+" profile stickers.";return;}remember();
  LLSD row;row["id"]=LLUUID::generateNewID();row["item"]=item;row["x"]=.75;row["y"]=.72;row["size"]=96;row["rotation"]=0.;row["flip_x"]=row["flip_y"]=false;row["variant"]=llclamp(variant,0,local.count(item)?llmax(0,metadata[item]["variants"].asInteger()-1):0);
- draft.append(row);chooseOnly(S32(draft.size())-1);recent(item);message="Sticker added. Drag the center to move, corner to resize, or top handle to rotate.";
+ if(modernEditor()){row["layer"]="behind";row["opacity"]=1.;}
+ draft.append(row);chooseOnly(S32(draft.size())-1);recent(item);message=editorZoneCount?"Sticker added. Drag into a banner spot or adjust it with the size and rotation fields.":"Sticker added. Drag the center to move, corner to resize, or top handle to rotate.";
 }
 void AurexaStickers::select(S32 index){if(index>=-1&&index<draft.size())chooseOnly(index);}
 void AurexaStickers::change(const LLSD& values){
@@ -116,6 +253,10 @@ void AurexaStickers::change(const LLSD& values){
    const F64 value=values[key].asReal(),delta=value-before[key].asReal();
    if(std::string(key)=="size")row[key]=std::clamp(row[key].asReal()*value/llmax(16.,before[key].asReal()),16.,128.);
    else row[key]=std::clamp(row[key].asReal()+delta,std::string(key)=="rotation"?-180.:0.,std::string(key)=="rotation"?180.:1.);
+  }
+  if(modernEditor()) {
+   if(values.has("layer")&&(values["layer"].asString()=="behind"||values["layer"].asString()=="top"))row["layer"]=values["layer"];
+   if(values.has("opacity")&&std::isfinite(values["opacity"].asReal()))row["opacity"]=llclamp(values["opacity"].asReal(),0.,1.);
   }
   if(values.has("variant"))row["variant"]=llclamp(values["variant"].asInteger(),0,local.count(row["item"].asString())?llmax(0,metadata[row["item"].asString()]["variants"].asInteger()-1):0);
  }
@@ -144,61 +285,135 @@ void AurexaStickers::copy(){if(!current()||chosen.empty())return;LLSD payload;pa
 void AurexaStickers::paste(){
  if(!current()||busy||!verified)return;LLWString wide;if(!LLClipboard::instance().pasteFromClipboard(wide)||wide.size()>32768)return;
  boost::system::error_code error;const auto json=boost::json::parse(wstring_to_utf8str(wide),error);if(error){message="Clipboard is not a sticker layout.";return;}const LLSD payload=LlsdFromJson(json),rows=payload["placements"];
- if(payload["format"].asString()!="aelo-profile-stickers/1"||!rows.isArray()||rows.size()<1||rows.size()+draft.size()>12){message="Paste a compatible layout with at most 12 total stickers.";return;}
+ if(payload["format"].asString()!="aelo-profile-stickers/1"||!rows.isArray()||rows.size()<1||rows.size()+draft.size()>editorLimit()){message="Paste a compatible layout within the profile sticker limit.";return;}
  LLSD clean=LLSD::emptyArray();for(const auto& value:llsd::inArray(rows)){
   const auto id=value["item"].asString();if(!mine(id)){message="Every pasted sticker must be owned by this avatar.";return;}LLSD row;row["id"]=LLUUID::generateNewID();row["item"]=id;
   for(const char* key:{"x","y","size","rotation"}){const F64 n=value[key].asReal();if((!value[key].isReal()&&!value[key].isInteger())||!std::isfinite(n)){message="Invalid pasted transform.";return;}row[key]=std::clamp(n,std::string(key)=="size"?16.:std::string(key)=="rotation"?-180.:0.,std::string(key)=="size"?128.:std::string(key)=="rotation"?180.:1.);}
-  row["x"]=llmin(1.,row["x"].asReal()+.03);row["y"]=llmax(0.,row["y"].asReal()-.03);row["variant"]=llclamp(value["variant"].asInteger(),0,local.count(id)?llmax(0,metadata[id]["variants"].asInteger()-1):0);row["flip_x"]=value["flip_x"].asBoolean();row["flip_y"]=value["flip_y"].asBoolean();clean.append(row);
+  row["x"]=llmin(1.,row["x"].asReal()+.03);row["y"]=llmax(0.,row["y"].asReal()-.03);row["variant"]=llclamp(value["variant"].asInteger(),0,local.count(id)?llmax(0,metadata[id]["variants"].asInteger()-1):0);row["flip_x"]=value["flip_x"].asBoolean();row["flip_y"]=value["flip_y"].asBoolean();
+  if(modernEditor()){row["layer"]=value["layer"].asString()=="top"?"top":"behind";
+   row["opacity"]=value.has("opacity")&&std::isfinite(value["opacity"].asReal())?llclamp(value["opacity"].asReal(),0.,1.):1.;}
+  clean.append(row);
  }
  remember();chosen.clear();for(const auto& row:llsd::inArray(clean)){draft.append(row);chosen.insert(row["id"].asUUID());}selected=S32(draft.size())-1;message="Stickers pasted as a selected group.";
 }
 void AurexaStickers::preview(const LLSD& item,LLView* source,S32 x,S32 y){
  ghost=LLSD();auto* target=profileView.get();if(!current()||busy||!target||!source||!target->isInVisibleChain()||!mine(item["id"].asString()))return;
+ if(draft.size()>=editorLimit()){message="Use at most "+std::to_string(editorLimit())+" profile stickers.";return;}
  S32 px=0,py=0;source->localPointToOtherView(x,y,&px,&py,target);const auto box=target->getLocalRect();if(!box.pointInRect(px,py))return;
+ if(!inEditorZone(px,py)){message="Drop the sticker inside a marked banner spot.";return;}
  ghost["item"]=item["id"];ghost["variant"]=item["variant"];ghost["size"]=96;ghost["x"]=F64(px)/llmax(1,box.getWidth());ghost["y"]=F64(py)/llmax(1,box.getHeight());
 }
-void AurexaStickers::dropPreview(){if(!ghost.isMap())return;const auto value=ghost;ghost=LLSD();add(value["item"].asString(),value["variant"].asInteger());if(selected>=0&&current()){draft[selected]["x"]=value["x"];draft[selected]["y"]=value["y"];}}
+void AurexaStickers::dropPreview(){if(!ghost.isMap())return;const auto value=ghost;ghost=LLSD();const auto count=draft.size();add(value["item"].asString(),value["variant"].asInteger());if(draft.size()>count){draft[selected]["x"]=value["x"];draft[selected]["y"]=value["y"];}}
 void AurexaStickers::cancelPreview(){ghost=LLSD();}
-void AurexaStickers::draw(const LLUUID& avatar,LLView* panel){
+void AurexaStickers::clearEditorTarget(LLView* panel){
+ if(profileView.get()!=panel)return;
+ if(dragging&&dragView.get()==panel){history.remember(dragBefore);endDrag();}
+ profileView=LLHandle<LLView>();editorZoneCount=editorProtectionCount=0;ghost=LLSD();
+}
+void AurexaStickers::draw(const LLUUID& avatar,LLView* panel,std::span<const LLRect> safeZones,Layer layer,
+                         std::span<const LLRect> protectedAreas){
  if(dragging&&gFocusMgr.getMouseCapture()!=dragView.get()){history.remember(dragBefore);endDrag();}
- if(!panel||avatar.isNull()||!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;const bool own=avatar==gAgent.getID()&&current();if(own)profileView=panel->getHandle();auto entries=own?draft:AurexaShop::profileStickers(avatar);if(!layoutValid(entries))return;const auto box=panel->getLocalRect();LLLocalClipRect clip(box);
- if(own&&ghost.isMap())entries.append(ghost);
- for(S32 i=0;i<entries.size()&&i<(own?13:12);++i){const auto& row=entries[i];const auto art=image(row["item"].asString(),true,row["variant"].asInteger());if(!art)continue;const S32 size=llclamp(row["size"].asInteger(),16,128);const F32 x=F32(llclamp(row["x"].asReal(),0.,1.))*box.getWidth(),y=F32(llclamp(row["y"].asReal(),0.,1.))*box.getHeight();
+ if(!panel||avatar.isNull()||!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;
+ const bool own=avatar==gAgent.getID()&&current();
+ const bool bounded=!safeZones.empty();
+ const auto box=panel->getLocalRect();
+ LLLocalClipRect clip(box);
+ if(own&&layer!=Layer::Behind){
+  profileView=panel->getHandle();
+  editorZoneCount=llmin(safeZones.size(),editorZones.size());
+  std::copy_n(safeZones.begin(),editorZoneCount,editorZones.begin());
+  editorProtectionCount=std::min(protectedAreas.size(),editorProtection.size());
+  std::copy_n(protectedAreas.begin(),editorProtectionCount,editorProtection.begin());
+  const auto marker=AurexaThemePalette::current().accent%.50f;
+  for(const auto& zone:safeZones)if(!zone.isEmpty())gl_rect_2d(zone,marker,false);
+ }
+ auto entries=own?draft:AurexaShop::profileStickers(avatar);
+ if(!layoutValid(entries))return;
+ if(own&&ghost.isMap()&&entries.size()<editorLimit())entries.append(ghost);
+ const auto positions=stickerPositions(entries,box,safeZones);
+ int animations=0;
+ for(S32 i=0;i<entries.size();++i){
+  const auto& [x,y,size,rotation]=positions[i];
+  if(size<16)continue;
+  const auto& row=entries[i];
+  const auto id=row["item"].asString();
+  const auto meta=metadata.find(id);
+  const bool animated=meta!=metadata.end()&&meta->second["frames"].asInteger()>1;
+  const bool animate=layer==Layer::Legacy || (animated&&animations++<3);
+  const bool top=row["layer"].asString()=="top";
+  if((layer==Layer::Top&&!top)||(layer==Layer::Behind&&top))continue;
+  const auto art=image(id,animate,row["variant"].asInteger());if(!art)continue;
+  const F32 opacity=row.has("opacity")?F32(row["opacity"].asReal()):1.f;
   const auto scale=LLUI::getScaleFactor();
   const auto origin=gGL.getUITranslation();
   const auto snap=[](F32 position,F32 offset,F32 f){return std::round((position+offset)*f)/f-offset;};
+  const auto drawSticker=[&]{
   gGL.pushMatrix();gGL.translatef(snap(x,origin.mV[VX],scale.mV[VX]),snap(y,origin.mV[VY],scale.mV[VY]),0);
-  gGL.rotatef(F32(llclamp(row["rotation"].asReal(),-180.,180.)),0,0,1);gGL.pushMatrix();gGL.scalef(row["flip_x"].asBoolean()?-1.f:1.f,row["flip_y"].asBoolean()?-1.f:1.f,1);
+  gGL.rotatef(rotation,0,0,1);gGL.pushMatrix();gGL.scalef(row["flip_x"].asBoolean()?-1.f:1.f,row["flip_y"].asBoolean()?-1.f:1.f,1);
   const LLRect target(-size/2,size/2,size/2,-size/2);
   static LLCachedControl<bool> sharp(gSavedSettings,"AeloSafeThemeFrames",true);
   if(!sharp||AurexaProfileDraw::densityFits(target,art->getWidth(),art->getHeight()))
-   art->draw(target,LLColor4::white%(i>=draft.size()&&own?.55f:1.f));
+   art->draw(target,LLColor4::white%(opacity*(i>=draft.size()&&own?.55f:1.f)));
   else if(art->getWidth()>0&&art->getHeight()>0){
    const auto& theme=AurexaThemePalette::current();
-   AurexaProfileDraw::rounded(target,8.f,AurexaProfileDraw::mix(theme.surface,theme.frame,.3f),theme.surface);
-   gl_line_2d(-size/4,0,size/4,0,theme.accent);
-   gl_line_2d(0,-size/4,0,size/4,theme.accent);
+   AurexaProfileDraw::rounded(target,8.f,AurexaProfileDraw::mix(theme.surface,theme.frame,.3f)%opacity,theme.surface%opacity);
+   gl_line_2d(-size/4,0,size/4,0,theme.accent%opacity);
+   gl_line_2d(0,-size/4,0,size/4,theme.accent%opacity);
   }
   gGL.popMatrix();
-  if(own&&chosenRow(row)){const auto color=AurexaThemePalette::current().accent;gl_rect_2d(-size/2-2,size/2+2,size/2+2,-size/2-2,color,false);gl_rect_2d(size/2-4,size/2+4,size/2+4,size/2-4,color);gl_line_2d(0,size/2,0,size/2+16,color);gGL.color4fv(color.mV);gl_circle_2d(0,F32(size/2+16),4,12,true);}
+  if(own&&chosenRow(row)){
+   const auto color=AurexaThemePalette::current().accent;
+   gl_rect_2d(-size/2-1,size/2+1,size/2+1,-size/2-1,color,false);
+   if(!bounded){gl_rect_2d(size/2-4,size/2+4,size/2+4,size/2-4,color);gl_line_2d(0,size/2,0,size/2+16,color);gGL.color4fv(color.mV);gl_circle_2d(0,F32(size/2+16),4,12,true);}
+  }
   gGL.popMatrix();
+  };
+  if(layer==Layer::Top){
+   const S32 radius=llceil(size*.71f)+24;
+   LLRect extent(llfloor(x)-radius,llceil(y)+radius,llceil(x)+radius,llfloor(y)-radius);
+   extent.intersectWith(box);
+   if(extent.isEmpty())continue;
+   std::array<LLRect,80> pieces;
+   const auto count=visibleStickerPieces(extent,protectedAreas,pieces);
+   for(const auto& piece:std::span(pieces).first(count)){
+    const LLLocalClipRect stickerClip(piece);
+    drawSticker();
+   }
+  }
+  else drawSticker();
  }
 }
 bool AurexaStickers::mouseDown(const LLUUID& avatar,LLView* panel,S32 x,S32 y,MASK mask){
- if(!current()||busy||avatar!=account||!gSavedSettings.getBOOL("AurexaProfileDecorations"))return false;const auto box=panel->getLocalRect();
- for(S32 i=S32(draft.size())-1;i>=0;--i){const auto& row=draft[i];const F32 cx=F32(row["x"].asReal())*box.getWidth(),cy=F32(row["y"].asReal())*box.getHeight(),angle=F32(row["rotation"].asReal())*DEG_TO_RAD;const F32 dx=x-cx,dy=y-cy;const F32 lx=std::cos(angle)*dx+std::sin(angle)*dy,ly=-std::sin(angle)*dx+std::cos(angle)*dy;const F32 half=F32(row["size"].asReal()/2);
-  const bool resize=chosenRow(row)&&std::abs(lx-half)<=7&&std::abs(ly-half)<=7,rotate=chosenRow(row)&&std::abs(lx)<=8&&std::abs(ly-half-16)<=8;
+ if(!current()||busy||avatar!=account||profileView.get()!=panel||!gSavedSettings.getBOOL("AurexaProfileDecorations"))return false;
+ if(!(mask&MASK_CONTROL)&&std::any_of(editorProtection.begin(),editorProtection.begin()+editorProtectionCount,
+       [=](const LLRect& piece){return piece.pointInRect(x,y);}))return false;
+ const auto zones=activeEditorZones();
+ const auto positions=stickerPositions(draft,panel->getLocalRect(),zones);
+ for(S32 i=S32(draft.size())-1;i>=0;--i){
+  const auto& row=draft[i];
+  const auto& [cx,cy,size,rotation]=positions[i];
+  if(size<16)continue;
+  const F32 angle=rotation*DEG_TO_RAD,dx=x-cx,dy=y-cy;
+  const F32 lx=std::cos(angle)*dx+std::sin(angle)*dy,ly=-std::sin(angle)*dx+std::cos(angle)*dy,half=size*.5f;
+  const bool handles=zones.empty()&&chosenRow(row);
+  const bool resize=handles&&std::abs(lx-half)<=7&&std::abs(ly-half)<=7,rotate=handles&&std::abs(lx)<=8&&std::abs(ly-half-16)<=8;
   if(resize||rotate||(std::abs(lx)<=half&&std::abs(ly)<=half)){
    if(mask&MASK_CONTROL){const auto id=row["id"].asUUID();if(chosen.count(id))chosen.erase(id);else chosen.insert(id);selected=chosen.empty()?-1:i;if(selected>=0&&!chosenRow(row))for(S32 k=0;k<draft.size();++k)if(chosenRow(draft[k])){selected=k;break;}return true;}
-   if(!chosenRow(row))chooseOnly(i);selected=i;offsetX=dx;offsetY=dy;dragX=F32(x);dragY=F32(y);dragMode=resize?1:rotate?2:0;dragBefore=draft;dragging=true;dragView=panel->getHandle();gFocusMgr.setMouseCapture(panel);return true;
+   if(!chosenRow(row))chooseOnly(i);selected=i;offsetX=dx;offsetY=dy;dragX=F32(x);dragY=F32(y);dragMode=resize?1:rotate?2:0;dragBefore=draft;dragPositions=positions;dragging=true;dragView=panel->getHandle();gFocusMgr.setMouseCapture(panel);return true;
   }
  }return false;
 }
 bool AurexaStickers::hover(LLView* panel,S32 x,S32 y){
- if(!current()||!dragging||dragView.get()!=panel||selected<0)return false;const auto box=panel->getLocalRect();const auto anchor=dragBefore[selected];const F32 cx=F32(anchor["x"].asReal())*box.getWidth(),cy=F32(anchor["y"].asReal())*box.getHeight();
+ if(!current()||!dragging||dragView.get()!=panel||selected<0)return false;
+ if(!inEditorZone(x,y))return true;
+ const auto box=panel->getLocalRect();const auto anchor=dragBefore[selected];const F32 cx=F32(anchor["x"].asReal())*box.getWidth(),cy=F32(anchor["y"].asReal())*box.getHeight();
  const F64 scale=2.*std::hypot(x-cx,y-cy)/std::sqrt(2.)/llmax(16.,anchor["size"].asReal());const F64 rotation=std::atan2(y-cy,x-cx)*RAD_TO_DEG-90.-anchor["rotation"].asReal();
  for(S32 i=0;i<draft.size();++i)if(chosenRow(draft[i])){
-  if(dragMode==0){draft[i]["x"]=std::clamp(dragBefore[i]["x"].asReal()+F64(x-dragX)/llmax(1,box.getWidth()),0.,1.);draft[i]["y"]=std::clamp(dragBefore[i]["y"].asReal()+F64(y-dragY)/llmax(1,box.getHeight()),0.,1.);}
+  if(dragMode==0){
+   const auto& start=dragPositions[i];
+   draft[i]["x"]=std::clamp((F64(start.x)+x-dragX)/llmax(1,box.getWidth()),0.,1.);
+   draft[i]["y"]=std::clamp((F64(start.y)+y-dragY)/llmax(1,box.getHeight()),0.,1.);
+  }
   else if(dragMode==1)draft[i]["size"]=std::clamp(dragBefore[i]["size"].asReal()*scale,16.,128.);
   else draft[i]["rotation"]=std::remainder(dragBefore[i]["rotation"].asReal()+rotation,360.);
  }return true;
@@ -210,7 +425,33 @@ void LLFloaterAurexaStickers::refresh(){
  auto* packs=getChild<LLComboBox>("packs");const auto pack=packs->getValue();packs->removeall();for(const auto& pair:metadata)packs->add(pair.second["name"].asString()+(mine(pair.first)?"":" · locked"),pair.first);packs->setValue(pack);if(packs->getValue().asString().empty()&&!metadata.empty())packs->setValue(metadata.begin()->first);
  auto* list=getChild<LLScrollListCtrl>("placements");list->deleteAllItems();const auto rows=AurexaStickers::placements();for(S32 i=0;i<rows.size();++i){LLSD row;row["value"]=i;const auto id=rows[i]["item"].asString();row["columns"][0]["column"]="name";row["columns"][0]["value"]=metadata.count(id)?metadata[id]["name"]:LLSD(id);row["columns"][1]["column"]="design";row["columns"][1]["value"]=rows[i]["variant"].asInteger()+1;auto* added=list->addElement(row);if(added&&chosenRow(rows[i]))added->setSelected(true);}
 }
-void LLFloaterAurexaStickers::fields(){const auto row=AurexaStickers::selection();for(const char* key:{"x","y","size","rotation"}){auto* control=getChild<LLSpinCtrl>(key);control->setEnabled(row.isMap());if(row.isMap())control->setValue(row[key]);}if(row.isMap())getChild<LLComboBox>("variant")->setValue(row["variant"].asString());}
+void LLFloaterAurexaStickers::fields()
+{
+ const auto row=AurexaStickers::selection();
+ for(const char* key:{"x","y","size","rotation"}){
+  auto* control=getChild<LLSpinCtrl>(key);
+  control->setEnabled(row.isMap());
+  if(row.isMap())control->setValue(row[key]);
+ }
+ auto* layer=getChild<LLComboBox>("placement_layer");
+ auto* opacity=getChild<LLSpinCtrl>("opacity");
+ layer->setEnabled(modernEditor()&&row.isMap());
+ opacity->setEnabled(modernEditor()&&row.isMap());
+ if(row.isMap()){
+  getChild<LLComboBox>("variant")->setValue(row["variant"].asString());
+  layer->setValue(row["layer"].asString()=="top"?"top":"behind");
+  opacity->setValue(row.has("opacity")?row["opacity"].asReal():1.);
+ }
+}
+bool LLFloaterAurexaStickers::handleKeyHere(KEY key,MASK mask)
+{
+ const auto* field=dynamic_cast<const LLUICtrl*>(gFocusMgr.getKeyboardFocus());
+ if(mask==MASK_CONTROL&&(key=='Z'||key=='Y')&&(!field||!field->acceptsTextInput())){
+  if(key=='Z')AurexaStickers::undo();else AurexaStickers::redo();
+  refresh();fields();return true;
+ }
+ return LLFloater::handleKeyHere(key,mask);
+}
 bool LLFloaterAurexaStickers::postBuild(){
  auto* host=getChild<LLPanel>("library_host");mGrid=new LLAurexaStickerGrid();mGrid->setRect(host->getLocalRect());host->addChild(mGrid);
  mGrid->picked=[this](const LLSD& row){AurexaStickers::select(-1);getChild<LLComboBox>("packs")->setValue(row["id"]);getChild<LLComboBox>("variant")->setValue(row["variant"].asString());};
@@ -226,7 +467,8 @@ bool LLFloaterAurexaStickers::postBuild(){
  getChild<LLButton>("front")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaStickers::layer(1);refresh();});getChild<LLButton>("back")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaStickers::layer(-1);refresh();});
  getChild<LLScrollListCtrl>("placements")->setCommitCallback([this](LLUICtrl*,const LLSD&){chosen.clear();selected=-1;for(auto* row:getChild<LLScrollListCtrl>("placements")->getAllSelected()){const S32 index=row->getValue().asInteger();if(index>=0&&index<draft.size()){chosen.insert(draft[index]["id"].asUUID());selected=index;}}fields();});
  getChild<LLComboBox>("packs")->setCommitCallback([](LLUICtrl*,const LLSD&){AurexaStickers::select(-1);});
- for(const char* key:{"x","y","size","rotation"})getChild<LLSpinCtrl>(key)->setCommitCallback([key](LLUICtrl* control,const LLSD&){LLSD value;value[key]=control->getValue();AurexaStickers::change(value);});
+ for(const char* key:{"x","y","size","rotation","opacity"})getChild<LLSpinCtrl>(key)->setCommitCallback([key](LLUICtrl* control,const LLSD&){LLSD value;value[key]=control->getValue();AurexaStickers::change(value);});
+ getChild<LLComboBox>("placement_layer")->setCommitCallback([](LLUICtrl* control,const LLSD&){LLSD value;value["layer"]=control->getValue();AurexaStickers::change(value);});
  getChild<LLComboBox>("variant")->setValue("0");getChild<LLComboBox>("variant")->setCommitCallback([this](LLUICtrl* control,const LLSD&){LLSD value;value["variant"]=control->getValue().asInteger();AurexaStickers::change(value);refresh();});return true;
 }
 void LLFloaterAurexaStickers::onOpen(const LLSD& key){LLFloater::onOpen(key);mSignature.clear();mFilter.clear();AurexaStickers::begin(key.isString()?key.asString():"");}

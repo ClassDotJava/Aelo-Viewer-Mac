@@ -32,6 +32,7 @@
 #define LL_FLOATER_H
 
 #include "llpanel.h"
+#include "llaelooriginmotion.h"
 #include "lltoolbar.h"
 #include "lluuid.h"
 //#include "llnotificationsutil.h"
@@ -311,6 +312,8 @@ public:
 
     virtual bool    handleScrollWheel(S32 x, S32 y, S32 mask);
     bool            handleAurexaViewKey(KEY key, MASK mask);
+    bool            mapOriginPointer(S32& x, S32& y) const;
+    bool            finishOriginOpening();
     F32             getAurexaViewScale() const { return mAurexaEffectiveScale; }
 
     virtual void    draw();
@@ -322,6 +325,7 @@ public:
     // This cannot be "const" until all derived floater canClose()
     // methods are const as well.  JC
     virtual bool    canClose() { return true; }
+    virtual bool    directCloseHidesWindow() const { return true; }
 
     /*virtual*/ void setVisible(bool visible); // do not override
     /*virtual*/ void onVisibilityChange ( bool new_visibility ); // do not override
@@ -417,7 +421,7 @@ protected:
     void            destroy(); // Don't call this directly.  You probably want to call closeFloater()
 
     virtual void    onClickCloseBtn(bool app_quitting = false);
-    enum class CloseAction { Button, Direct, Hosted };
+    enum class CloseAction { Button, Direct, Hosted, Minimize };
     bool            startCloseMotion(CloseAction action);
 
     virtual void    updateTitleButtons();
@@ -517,6 +521,10 @@ private:
     S32             mAurexaViewPercent = 100;
     F64             mOpenMotionStart = -1.;
     LLRect          mOpenMotionAnchor;
+    AeloOriginMotion::Anchor mAeloOrigin;
+    AeloOriginMotion::Pose mAeloInputPose;
+    LLRect          mAeloMinimizeTarget;
+    F32             mAeloCloseDuration = 0.f;
     S32             mAeloTitleLayout = -1;
     F64             mAeloCloseStart = -1.;
     F32             mAeloMotionFrom = 0.f;
@@ -610,6 +618,7 @@ public:
 
     void            setMinimizePositionVerticalOffset(S32 offset) { mMinimizePositionVOffset = offset; }
     void            getMinimizePosition( S32 *left, S32 *bottom);
+    LLRect          getOriginMinimizeRect(LLFloater* window);
     void            restoreAll();       // un-minimize all floaters
     typedef std::set<LLView*> skip_list_t;
     void pushVisibleAll(bool visible, const skip_list_t& skip_list = skip_list_t());

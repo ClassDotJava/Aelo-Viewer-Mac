@@ -31,6 +31,7 @@
 #include "llaurexaglass.h"
 #include "llviewereventrecorder.h"
 #include "llfloater.h"
+#include "llaelomotionrender.h"
 
 #include "llfocusmgr.h"
 #include "llframetimer.h"
@@ -630,10 +631,23 @@ LLControlGroup* LLFloater::getControlGroup()
 
 void LLFloater::setVisible( bool visible )
 {
+    if (visible && !getVisible() && mOpenMotionStart < 0. && AeloOriginMotion::enabled() &&
+        gFloaterView && !getHost() && !AeloOriginMotion::currentWidget.rect.isEmpty())
+    {
+        mAeloOrigin = AeloOriginMotion::resolve(AeloAppearance::windowOrigin, mInstanceName,
+            gFloaterView->calcScreenRect());
+        mAeloMotionFrom = mAeloMotionProgress = 0.f;
+        mAeloInputPose = {};
+        mOpenMotionStart = 0.;
+    }
     if (!visible)
     {
         mOpenMotionStart = -1.;
         mOpenMotionAnchor = {};
+        mAeloOrigin = {};
+        mAeloInputPose = {};
+        mAeloMinimizeTarget = {};
+        if (isMinimized()) AeloOriginMotion::setMinimized(*this, mInstanceName, false);
         mAeloCloseStart = -1.;
         mAeloMotionFrom = mAeloMotionProgress = 0.f;
         mAeloAttachedSheet = false;
@@ -1387,7 +1401,13 @@ void LLFloater::setMinimized(bool minimize)
         // If the floater has been dragged while minimized in the
         // past, then locate it at its previous minimized location.
         // Otherwise, ask the view for a minimize position.
-        if (mHasBeenDraggedWhileMinimized)
+        if (AeloOriginMotion::enabled() && gFloaterView)
+        {
+            if (mAeloMinimizeTarget.isEmpty()) mAeloMinimizeTarget = gFloaterView->getOriginMinimizeRect(this);
+            setOrigin(mAeloMinimizeTarget.mLeft, mAeloMinimizeTarget.mBottom);
+            AeloOriginMotion::setMinimized(*this, mInstanceName, getVisible());
+        }
+        else if (mHasBeenDraggedWhileMinimized)
         {
             setOrigin(mPreviousMinimizedLeft, mPreviousMinimizedBottom);
         }
@@ -1444,6 +1464,9 @@ void LLFloater::setMinimized(bool minimize)
     }
     else
     {
+        const LLRect minimizedRect = calcScreenRect();
+        mAeloMinimizeTarget = {};
+        AeloOriginMotion::setMinimized(*this, mInstanceName, false);
         // If this window has been dragged while minimized (at any time),
         // remember its position for the next time it's minimized.
         if (mHasBeenDraggedWhileMinimized)
@@ -1490,6 +1513,12 @@ void LLFloater::setMinimized(bool minimize)
         {
             mOpenMotionStart = 0.;
             mOpenMotionAnchor = AeloAppearance::windowOrigin;
+            if (AeloOriginMotion::enabled())
+            {
+                auto launcher = AeloOriginMotion::launcher(mInstanceName);
+                mAeloOrigin = launcher.rect.isEmpty() ? AeloOriginMotion::Anchor{minimizedRect, {}} : launcher;
+                mAeloMotionFrom = mAeloMotionProgress = 0.f;
+            }
         }
         setFrontmost();
         // Reshape *after* setting mMinimized
@@ -1980,7 +2009,7 @@ bool LLFloater::handleMouseUp(S32 x, S32 y, MASK mask)
 // virtual
 bool LLFloater::handleMouseDown(S32 x, S32 y, MASK mask)
 {
-    mOpenMotionStart = -1.;
+    if (!AeloOriginMotion::enabled()) mOpenMotionStart = -1.;
     if( mMinimized )
     {
         // Offer the click to titlebar buttons.
@@ -2005,6 +2034,36 @@ bool LLFloater::handleMouseDown(S32 x, S32 y, MASK mask)
         }
         return handled;
     }
+}
+
+bool LLFloater::mapOriginPointer(S32& x, S32& y) const
+{
+    if (isMinimized() && !AeloOriginMotion::launcher(mInstanceName).rect.isEmpty()) return false;
+    if (mAeloCloseStart >= 0.) return false;
+    if (mOpenMotionStart < 0.) return true;
+    const auto& pose = mAeloInputPose;
+    if (pose.alpha <= 0.f) return false;
+    const F32 logicalY = (F32(y) - pose.y) / pose.scaleY;
+    if (pose.pinch == 0.f) x = llfloor((F32(x) - pose.x) / pose.scaleX);
+    else
+    {
+        const auto box = calcScreenRect();
+        const F32 center = F32(box.mLeft) + F32(box.getWidth()) * .5f;
+        const F32 v = llclamp((logicalY - F32(box.mBottom)) / F32(llmax(1, box.getHeight())), 0.f, 1.f);
+        x = llfloor(pose.xFrom(F32(x), center, v));
+    }
+    y = llfloor(logicalY);
+    return true;
+}
+
+bool LLFloater::finishOriginOpening()
+{
+    if (!AeloOriginMotion::enabled() || mOpenMotionStart < 0.) return false;
+    mOpenMotionStart = -1.;
+    mAeloMotionProgress = 1.f;
+    mAeloInputPose = {};
+    dirtyRect();
+    return true;
 }
 
 // virtual
@@ -2074,8 +2133,12 @@ void LLFloater::setVisibleAndFrontmost(bool take_focus,const LLSD& key)
         if (window.mAeloCloseStart < 0.)
         {
             window.mOpenMotionAnchor = AeloAppearance::windowOrigin;
+            if (AeloOriginMotion::enabled() && gFloaterView)
+                window.mAeloOrigin = AeloOriginMotion::resolve(window.mOpenMotionAnchor,
+                    window.mInstanceName, gFloaterView->calcScreenRect());
             window.mAeloMotionProgress = 0.f;
         }
+        window.mAeloMinimizeTarget = {};
         window.mAeloMotionFrom = window.mAeloMotionProgress;
         window.mOpenMotionStart = 0.;
     };
@@ -2167,6 +2230,8 @@ void LLFloater::setDocked(bool docked, bool pop_on_undock)
 void LLFloater::onClickMinimize(LLFloater* self)
 {
     if (!self)
+        return;
+    if (AeloOriginMotion::enabled() && !self->isMinimized() && self->startCloseMotion(CloseAction::Minimize))
         return;
     self->setMinimized( !self->isMinimized() );
 }
@@ -2295,35 +2360,67 @@ bool windowMotionEnabled()
     static LLUICachedControl<bool> reduced("AurexaReducedMotion", false);
     return !reduced && !AeloAppearance::tokens.reduceMotion && gFocusMgr.getAppHasFocus();
 }
+
+bool originMotionAvailable()
+{
+    return AeloOriginMotion::available();
+}
 }
 
 bool LLFloater::startCloseMotion(CloseAction action)
 {
     if (mAeloCloseStart >= 0.) return true;
-    if (!windowMotionEnabled() || sQuitting || getParent() != gFloaterView || !isInVisibleChain() ||
-        isMinimized() || isDocked() || getHost() || getIsChrome() || !isBackgroundVisible() ||
-        dynamic_cast<LLModalDialog*>(this) || !canClose())
+    const bool origin = AeloOriginMotion::enabled();
+    const bool minimizing = action == CloseAction::Minimize;
+    if ((origin ? !originMotionAvailable() : !windowMotionEnabled()) || sQuitting ||
+        (origin ? !dynamic_cast<LLFloaterView*>(getParent()) : getParent() != gFloaterView) ||
+        !isInVisibleChain() || isMinimized() || getHost() || (minimizing ? !isMinimizeable() : !canClose()) ||
+        (origin && action == CloseAction::Direct && !directCloseHidesWindow()) ||
+        (!origin && (isDocked() || getIsChrome() || !isBackgroundVisible() || dynamic_cast<LLModalDialog*>(this))))
         return false;
 
     const auto handle = getHandle();
     const F64 start = LLFrameTimer::getElapsedSeconds();
-    mAeloMotionFrom = mOpenMotionStart < 0. ? 1.f : mAeloMotionProgress;
+    const bool wasOpening = mOpenMotionStart >= 0.;
+    mAeloMotionFrom = wasOpening ? mAeloMotionProgress : 1.f;
     mAeloCloseStart = start;
     mOpenMotionStart = -1.;
     dirtyRect();
-    const F32 seconds = usePopoverSpring(*this) && !mOpenMotionAnchor.isEmpty()
-        ? AeloAppearance::popoverCloseSeconds : windowCloseSeconds;
+    if (origin && !wasOpening)
+    {
+        const auto* source = mAeloOrigin.view.get();
+        if (!source || !source->isInVisibleChain()) mAeloOrigin = AeloOriginMotion::launcher(mInstanceName);
+    }
+    if (minimizing)
+    {
+        auto* floaterView = static_cast<LLFloaterView*>(getParent());
+        mAeloMinimizeTarget = floaterView->getOriginMinimizeRect(this);
+        if (!wasOpening)
+        {
+            mAeloOrigin = AeloOriginMotion::launcher(mInstanceName);
+            if (mAeloOrigin.rect.isEmpty()) floaterView->localRectToScreen(mAeloMinimizeTarget, &mAeloOrigin.rect);
+        }
+    }
+    const F32 seconds = origin ? AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion).close
+        : usePopoverSpring(*this) && !mOpenMotionAnchor.isEmpty() ? AeloAppearance::popoverCloseSeconds : windowCloseSeconds;
+    mAeloCloseDuration = seconds;
     LLEventTimer::run_after(seconds, [handle, start, action]
     {
         if (auto* window = handle.get(); window && window->mAeloCloseStart == start)
         {
+            const auto source = window->mAeloOrigin.view;
+            const bool returnFocus = AeloOriginMotion::enabled() && window->hasFocus();
             window->mAeloCloseStart = -1.;
             switch (action)
             {
                 case CloseAction::Button: window->onClickCloseBtn(); break;
                 case CloseAction::Direct: window->closeFloater(); break;
                 case CloseAction::Hosted: window->closeHostedFloater(); break;
+                case CloseAction::Minimize: window->setMinimized(true); break;
             }
+            if (returnFocus && !gFocusMgr.getKeyboardFocus())
+                if (auto* control = dynamic_cast<LLUICtrl*>(source.get());
+                    control && control->isInVisibleChain() && control->getEnabled()) control->setFocus(true);
         }
     });
     return true;
@@ -2372,7 +2469,8 @@ void LLFloater::draw()
     static LLUICachedControl<F32> chatOpacity("AurexaChatWindowOpacity", 1.f);
     const bool chat = mInstanceName == "im_container" || mInstanceName == "aurexa_nearby" ||
         mInstanceName == "nearby_chat" || mInstanceName == "impanel";
-    const F32 alpha = getCurrentTransparency() * (orbit && chat ? llclamp(F32(chatOpacity), 0.f, 1.f) : 1.f);
+    const F32 alpha = getCurrentTransparency() * (orbit && chat ? llclamp(F32(chatOpacity), 0.f, 1.f) : 1.f)
+        * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f);
     const S32 titleLayout = (AurexaGlass::leftWindowControls() ? 1 : 0) + (AurexaGlass::macOS() ? 2 : 0);
     if (titleLayout != mAeloTitleLayout)
     {
@@ -2383,7 +2481,8 @@ void LLFloater::draw()
     // draw background
     if( isBackgroundVisible() && alpha > 0.f )
     {
-        if (!AurexaGlass::macOS()) drawShadow(this);
+        if (!AurexaGlass::macOS() && (!AeloOriginMotion::drawing ||
+            AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion).shadow)) drawShadow(this);
 
         S32 left = LLPANEL_BORDER_WIDTH;
         S32 top = getRect().getHeight() - LLPANEL_BORDER_WIDTH;
@@ -2520,7 +2619,7 @@ void    LLFloater::drawShadow(LLPanel* panel)
         shadow_color.mV[VALPHA] *= 0.5f;
     }
     gl_drop_shadow(left, top, right, bottom,
-        shadow_color % getCurrentTransparency(),
+        shadow_color % (getCurrentTransparency() * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f)),
         ll_round(shadow_offset));
 }
 
@@ -3266,6 +3365,37 @@ void LLFloaterView::getMinimizePosition(S32 *left, S32 *bottom)
     *bottom = snap_rect_local.mBottom;
 }
 
+LLRect LLFloaterView::getOriginMinimizeRect(LLFloater* window)
+{
+    static LLUICachedControl<S32> minimizedWidth("UIMinimizedWidth", 0);
+    const S32 width = llmax(1, S32(minimizedWidth));
+    const S32 height = llmax(1, S32(LLFloater::getDefaultParams().header_height));
+    const auto usable = getLocalSnapRect();
+    const auto* owner = AeloOriginMotion::bottomDock.view.get();
+    LLRect dock = mToolbarBottomRect;
+    if (owner && owner->isInVisibleChain()) screenRectToLocal(AeloOriginMotion::bottomDock.rect, &dock);
+    const S32 baseline = dock.isEmpty() ? usable.mBottom + 8 : llmax(usable.mBottom + 4, dock.getCenterY() - height / 2);
+
+    const auto vacant = [&](const LLRect& candidate)
+    {
+        for (auto* child : *getChildList())
+            if (const auto* other = dynamic_cast<LLFloater*>(child); other && other != window && other->getVisible() &&
+                ((other->isMinimized() && candidate.overlaps(other->getRect())) ||
+                 (!other->mAeloMinimizeTarget.isEmpty() && candidate.overlaps(other->mAeloMinimizeTarget)))) return false;
+        return true;
+    };
+    const auto slot = [&](S32 left, S32 bottom) { return LLRect(left, bottom + height, left + width, bottom); };
+    for (S32 y = baseline; y + height <= usable.mTop; y = llmax(y + height + 5, dock.mTop + 5))
+        for (S32 x = usable.mRight - width - 6; x >= usable.mLeft; x -= width + 6)
+        {
+            const auto candidate = slot(x, y);
+            if ((dock.isEmpty() || !dock.overlaps(candidate)) && vacant(candidate)) return candidate;
+        }
+    S32 left, bottom;
+    getMinimizePosition(&left, &bottom);
+    return slot(left, bottom);
+}
+
 
 void LLFloaterView::destroyAllChildren()
 {
@@ -3465,6 +3595,8 @@ void LLFloaterView::adjustToFitScreen(LLFloater* floater, bool allow_partial_out
 void LLFloaterView::drawWindow(LLView* child)
 {
     auto* window = dynamic_cast<LLFloater*>(child);
+    if (window && AeloOriginMotion::enabled() && window->isMinimized() &&
+        !AeloOriginMotion::launcher(window->mInstanceName).rect.isEmpty()) return;
     if (!window || (window->mAeloCloseStart < 0. && window->mOpenMotionStart < 0.))
     {
         child->draw();
@@ -3472,6 +3604,54 @@ void LLFloaterView::drawWindow(LLView* child)
     }
 
     const bool closing = window->mAeloCloseStart >= 0.;
+    if (AeloOriginMotion::enabled())
+    {
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        if (!originMotionAvailable() || mFocusCycleMode || window->getHost() || window->isMinimized())
+        {
+            window->mOpenMotionStart = -1.;
+            window->mAeloMotionProgress = 1.f;
+            window->mAeloInputPose = {};
+            if (!closing) child->draw();
+            return;
+        }
+        if (!closing && window->mOpenMotionStart == 0.) window->mOpenMotionStart = now;
+        const auto recipe = AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion);
+        const F64 start = closing ? window->mAeloCloseStart : window->mOpenMotionStart;
+        const F32 t = F32((now - start) / (closing ? window->mAeloCloseDuration : recipe.open));
+        if (t >= 1.f && !closing)
+        {
+            window->mOpenMotionStart = -1.;
+            window->mAeloMotionProgress = 1.f;
+            window->mAeloInputPose = {};
+            child->draw();
+            return;
+        }
+        window->mAeloMotionProgress = AeloOriginMotion::progress(window->mAeloMotionFrom,
+            closing ? 0.f : 1.f, t, recipe);
+        const LLRect bounds = window->calcScreenRect();
+        auto transform = AeloOriginMotion::pose(bounds, window->mAeloOrigin.bounds(),
+            window->mAeloMotionProgress, recipe.style);
+        const bool useFrame = window->isBackgroundVisible();
+        const F64 refresh = start + .12 * std::floor((now - start) / .12);
+        const F64 freshSince = closing ? start : llmax(refresh, AeloOriginMotion::lastInteraction);
+        const auto drawWindow = [child] { child->draw(); };
+        const auto* frame = useFrame ? AeloMotionRender::snapshot(*child, bounds, freshSince, drawWindow) : nullptr;
+        if (frame)
+        {
+            if (recipe.shadow && !AurexaGlass::macOS())
+                AeloMotionRender::live(transform, [window] { window->drawShadow(window); });
+            AeloMotionRender::composite(*frame, transform, F32(now - start), closing ? 0.f : recipe.stagger);
+        }
+        else
+        {
+            transform.pinch = transform.bend = 0.f;
+            AeloMotionRender::live(transform, drawWindow);
+        }
+        window->mAeloInputPose = transform;
+        window->dirtyRect();
+        return;
+    }
     const bool spring = usePopoverSpring(*window) && !window->mOpenMotionAnchor.isEmpty();
     const bool anchored = !window->mOpenMotionAnchor.isEmpty();
     const bool camera = window->getInstanceName() == "camera";

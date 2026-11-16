@@ -28,6 +28,7 @@
 
 // self include
 #include "lltooltip.h"
+#include "llaelomotionrender.h"
 #include "llaurexaglass.h"
 
 // Library includes
@@ -331,6 +332,23 @@ void LLToolTip::snapToChildren()
 
 void LLToolTip::setVisible(bool visible)
 {
+    if (AeloOriginMotion::enabled())
+    {
+        if (visible == getVisible()) return;
+        mFadeTimer.stop();
+        if (visible)
+        {
+            mVisibleTimer.start();
+            AeloMotionRender::open(*this);
+        }
+        else
+        {
+            mVisibleTimer.stop();
+            AeloMotionRender::close(*this);
+        }
+        LLPanel::setVisible(visible);
+        return;
+    }
     // fade out tooltip over time
     if (visible)
     {
@@ -390,7 +408,7 @@ void LLToolTip::draw()
     {
         static LLUICachedControl<bool> reduced("AurexaReducedMotion", false);
         static LLUICachedControl<bool> motion("AeloPortraitSpring",true);
-        if (motion)
+        if (motion && !AeloOriginMotion::enabled())
         {
             const F32 duration = reduced ? AeloAppearance::popoverReducedSeconds : AeloAppearance::popoverOpenSeconds;
             alpha = AeloAppearance::popoverEase(getVisibleTime()/duration);
@@ -514,6 +532,7 @@ void LLToolTipMgr::createToolTip(const LLToolTip::Params& params)
         // keep tooltip up when we mouse over it
         mMouseNearRect.unionWith(mToolTip->getRect());
     }
+    AeloMotionRender::open(*mToolTip, nullptr, params.sticky_rect.isProvided() ? LLRect(params.sticky_rect) : LLRect());
 }
 
 

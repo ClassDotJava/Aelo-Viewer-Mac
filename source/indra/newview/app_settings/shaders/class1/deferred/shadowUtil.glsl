@@ -52,11 +52,52 @@ uniform vec2 screen_res;
 uniform int sun_up_factor;
 uniform int aelo_stable_shadow_filter;
 uniform float aelo_shadow_softness;
+uniform vec4 aelo_light_projection;
+uniform float aelo_contact_strength;
+
+#if defined(SUN_SHADOW)
+vec4 getPosition(vec2 pos_screen);
+
+float nearContactShadow(vec3 position, vec3 normal, vec3 lightDir, vec2 uv, float visibility, float cosine)
+{
+    float distanceFade = 1.0 - smoothstep(7.0, 15.0, -position.z);
+    if (distanceFade <= 0.0 || visibility <= 0.07 || cosine <= 0.04 || aelo_contact_strength <= 0.0)
+        return visibility;
+
+    vec3 origin = position + normal * 0.025;
+    vec2 halfTexel = 0.5 / screen_res;
+    float blockage = 0.0;
+    const float steps[4] = float[4](0.045, 0.095, 0.18, 0.32);
+    for (int i = 0; i < 4; ++i)
+    {
+        float distance = steps[i];
+        vec3 ray = origin + lightDir * distance;
+        if (ray.z >= -0.05) break;
+        vec2 tap = aelo_light_projection.xy * ray.xy / -ray.z + aelo_light_projection.zw;
+        if (any(lessThan(tap, halfTexel)) || any(greaterThan(tap, 1.0 - halfTexel))) break;
+        if (all(lessThan(abs(tap - uv), halfTexel))) continue;
+
+        float separation = getPosition(tap).z - ray.z;
+        float thickness = 0.035 + 0.22 * distance;
+        float hit = smoothstep(0.006, 0.018, separation) * (1.0 - smoothstep(thickness * 0.5, thickness, separation));
+        blockage = max(blockage, hit * (1.0 - 1.65 * distance));
+    }
+    float contact = clamp(blockage * distanceFade * smoothstep(0.04, 0.24, cosine) * aelo_contact_strength, 0.0, 0.75);
+    return visibility * (1.0 - contact);
+}
+#endif
 
 float stablePCF(sampler2DShadow shadowMap, vec3 uvz, vec2 texel, float radius)
 {
-    // Use shadow-map coordinates without screen-pixel snapping. Five
-    // hardware PCF lookups, the same budget as the original filter.
+    if (radius < 0.45)
+    {
+        // With a high-resolution map, keep the hardware antialiasing and
+        // tighten the transition across its single-texel footprint.
+        float coverage = texture(shadowMap, uvz);
+        return mix(coverage, smoothstep(0.32, 0.68, coverage), 1.0 - smoothstep(0.12, 0.45, radius));
+    }
+    // Use shadow-map coordinates without screen-pixel snapping. Only run
+    // the second ring on penumbrae, where the first five taps disagree.
     vec2 major = vec2(0.9239, 0.3827) * texel * radius;
     vec2 minor = vec2(-0.3827, 0.9239) * texel * radius;
     float sum = 2.0 * texture(shadowMap, uvz);
@@ -64,7 +105,15 @@ float stablePCF(sampler2DShadow shadowMap, vec3 uvz, vec2 texel, float radius)
     sum += texture(shadowMap, uvz - vec3(major, 0.0));
     sum += texture(shadowMap, uvz + vec3(minor, 0.0));
     sum += texture(shadowMap, uvz - vec3(minor, 0.0));
-    return sum / 6.0;
+    if (sum <= 0.02 || sum >= 5.98) return sum / 6.0;
+
+    vec2 diagonalA = (major + minor) * 0.58;
+    vec2 diagonalB = (major - minor) * 0.58;
+    sum += texture(shadowMap, uvz + vec3(diagonalA, 0.0));
+    sum += texture(shadowMap, uvz - vec3(diagonalA, 0.0));
+    sum += texture(shadowMap, uvz + vec3(diagonalB, 0.0));
+    sum += texture(shadowMap, uvz - vec3(diagonalB, 0.0));
+    return sum * 0.1;
 }
 
 float pcfShadow(sampler2DShadow shadowMap, vec3 norm, vec4 stc, float bias_mul, vec2 pos_screen, vec3 light_dir)
@@ -211,7 +260,8 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     {
         return 1.0f; // lit beyond the far split...
     }
-    //shadow = min(dp_directional_light,shadow);
+    if (aelo_stable_shadow_filter != 0)
+        return nearContactShadow(pos, norm, light_dir, pos_screen, clamp(shadow, 0.0, 1.0), dp_directional_light);
     return shadow;
 #else
     return 1.0;

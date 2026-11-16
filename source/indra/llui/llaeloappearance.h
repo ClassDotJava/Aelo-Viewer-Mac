@@ -138,10 +138,14 @@ inline constexpr bool enabled() { return false; }
 struct WindowTransform
 {
     F32 scale = 1.f, offsetX = 0.f, offsetY = 0.f;
+    F32 verticalScale = 0.f;
+    F32 yScale() const { return verticalScale > 0.f ? verticalScale : scale; }
     F32 x(F32 value) const { return scale * value + offsetX; }
-    F32 y(F32 value) const { return scale * value + offsetY; }
+    F32 y(F32 value) const { return yScale() * value + offsetY; }
 };
 inline WindowTransform windowTransform;
+inline S32 captureOffsetX = 0, captureOffsetY = 0;
+inline bool skipMotionBlur = false;
 inline LLRect windowOrigin;
 inline constexpr F32 popoverOpenSeconds = .24f;
 inline constexpr F32 popoverCloseSeconds = .15f;
@@ -482,7 +486,7 @@ inline void surface(const LLRect& bounds, Material kind, F32 alpha, bool focused
         shape(shadow, curve + 4.f, LLColor4::black % (.05f * alpha));
     }
     const Shape profile = kind == Material::Dock ? tokens.themeShape : Shape::Squircle;
-    const bool glass = !tokens.reduceTransparency && tokens.finish != Finish::Solid && sampleScene &&
+    const bool glass = !skipMotionBlur && !tokens.reduceTransparency && tokens.finish != Finish::Solid && sampleScene &&
         profile == Shape::Squircle;
     const LLColor4 line = AurexaProfileDraw::mix(tint, focused ? tokens.accent : tokens.edge,
         focused ? .55f : recipe.border);

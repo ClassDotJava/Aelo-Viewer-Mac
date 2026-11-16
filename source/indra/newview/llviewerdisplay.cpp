@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelorealism.h"
 #include "llaeloappearance.h"
 #include "llaelophotostudio.h"
 #include "llaurexavisibility.h"
@@ -567,6 +568,9 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     {
         LLGLSLShader::initProfile();
     }
+    AeloRealism::Frame realism(!gSnapshot && !gResizeScreenTexture && !gTeleportDisplay &&
+        !gDisconnected && !gShaderProfileFrame && !AeloPhoto::cameraMode() &&
+        LLStartUp::getStartupState() == STATE_STARTED && gFocusMgr.getAppHasFocus());
 
     //LLGLState::verify(false);
 
@@ -816,6 +820,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 if (gFrameCount > 1 && !for_snapshot)
                 { //for some reason, ATI 4800 series will error out if you
                   //try to generate a shadow before the first frame is through
+                    AeloRealism::Scope timing(AeloRealism::Pass::Shadows);
                     gPipeline.generateSunShadow(*LLViewerCamera::getInstance());
                 }
 
@@ -1045,7 +1050,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         if (LLPipeline::sRenderDeferred)
         {
-            gPipeline.renderDeferredLighting();
+            {
+                AeloRealism::Scope timing(AeloRealism::Pass::Lighting);
+                gPipeline.renderDeferredLighting();
+            }
         }
 
         LLPipeline::sUnderWaterRender = false;
@@ -1628,7 +1636,10 @@ void render_ui(F32 zoom_factor, int subfield)
     }
 
     // apply gamma correction and post effects
-    gPipeline.renderFinalize();
+    {
+        AeloRealism::Scope timing(AeloRealism::Pass::Post);
+        gPipeline.renderFinalize();
+    }
     updateAppearanceBlur();
 
     {

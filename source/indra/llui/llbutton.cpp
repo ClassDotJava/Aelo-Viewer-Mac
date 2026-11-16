@@ -32,6 +32,7 @@
 
 #define LLBUTTON_CPP
 #include "llbutton.h"
+#include "llaelooriginmotion.h"
 #include "llaurexasound.h"
 
 // Linden library includes
@@ -355,6 +356,7 @@ void LLButton::playAurexaClick(bool release)
 // virtual
 void LLButton::onCommit()
 {
+    const AeloOriginMotion::ScopedWidget origin(*this);
     if (AurexaGlass::hudButtonFeedback())
         mAurexaReleasedAt = LLFrameTimer::getElapsedSeconds();
     // WARNING: Sometimes clicking a button destroys the floater or
@@ -493,6 +495,7 @@ bool LLButton::handleUnicodeCharHere(llwchar uni_char)
     if(' ' == uni_char
         && !gKeyboard->getKeyRepeated(' '))
     {
+        const AeloOriginMotion::ScopedWidget origin(*this);
         if (mIsToggle)
         {
             toggleState();
@@ -510,6 +513,7 @@ bool LLButton::handleKeyHere(KEY key, MASK mask )
     bool handled = false;
     if( mCommitOnReturn && KEY_RETURN == key && mask == MASK_NONE && !gKeyboard->getKeyRepeated(key))
     {
+        const AeloOriginMotion::ScopedWidget origin(*this);
         if (mIsToggle)
         {
             toggleState();
@@ -631,6 +635,7 @@ bool LLButton::handleMouseUp(S32 x, S32 y, MASK mask)
         // If mouseup in the widget, it's been clicked
         if (pointInView(x, y) && modernHit(x, y))
         {
+            const AeloOriginMotion::ScopedWidget origin(*this, true);
             if (AurexaGlass::hudButtonFeedback())
                 mAurexaReleasedAt = LLFrameTimer::getElapsedSeconds();
             if (getSoundFlags() & MOUSE_UP)

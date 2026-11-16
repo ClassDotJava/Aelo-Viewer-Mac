@@ -14,18 +14,37 @@ class OrbitTests(unittest.TestCase):
         registrations = "\n".join((N / file).read_text(encoding="utf-8") for file in (
             "llviewerfloaterreg.cpp", "llaeloaccountswitch.cpp"))
         registered = set(re.findall(r'LLFloaterReg::add\("([^"]+)"', registrations))
-        shortcuts = re.findall(r'Tool\{"([^"]+)", "[^"]+", Group::\w+, "[^"]+"(?:, "([^"]+)"(?:, "[^"]+")?)?\}', catalog)
+        shortcuts = re.findall(
+            r'Tool\{"([^"]+)", "[^"]+", Group::\w+, "[^"]+"'
+            r'(?:, (?:"([^"]+)"|nullptr)(?:, "[^"]+")?(?:, "([^"]+)", "([^"]+)"(?:, "([^"]+)")?)?)?\}', catalog)
+        menu_items = {item.get("name"): item for item in
+                      ET.parse(N / "skins/default/xui/en/menu_viewer.xml").iter("menu_item_call")}
+        upload_callbacks = set()
         self.assertGreater(len(shortcuts), 30)
-        self.assertEqual(len(shortcuts), len({name for name, _ in shortcuts}))
-        for name, floater in shortcuts:
+        self.assertEqual(len(shortcuts), len({name for name, *_ in shortcuts}))
+        for name, floater, menu_item, action, enabled in shortcuts:
             with self.subTest(name=name):
                 if floater:
                     self.assertIn(floater, registered)
                     self.assertNotIn(name, commands)
+                elif menu_item:
+                    item = menu_items[menu_item]
+                    condition = item.find("menu_item_call.on_enable")
+                    self.assertEqual(enabled, condition.get("function") if condition is not None else "")
+                    self.assertEqual(action, item.find("menu_item_call.on_click").get("function"))
+                    upload_callbacks.add(action)
                 else:
                     self.assertIn(name, commands)
+        self.assertEqual(upload_callbacks, {"File.UploadModel", "File.UploadImage", "File.UploadSound",
+                                            "File.UploadAnim", "File.UploadMaterial", "File.UploadBulk"})
         for name in ("rp_setup", "aelo_bulk_mesh", "aelo_watch_together", "aurexa_rp_inventory", "rp_activity"):
-            self.assertIn(name, dict(shortcuts))
+            self.assertIn(name, {name for name, *_ in shortcuts})
+        orbit = (N / "llrptopbar.cpp").read_text(encoding="utf-8")
+        dispatch = orbit.split('void Orbit::runCommand(', 1)[1].split('void Orbit::stopVoice()', 1)[0]
+        self.assertIn('CommitCallbackRegistry::getValue(shortcut->menuAction)', dispatch)
+        self.assertIn('(*action)(this, LLSD())', dispatch)
+        self.assertIn('EnableCallbackRegistry::getValue(shortcut->menuEnable)', orbit)
+        self.assertIn('mMenu.push_back({shortcut.title, "Build / Upload", {}, &shortcut})', orbit)
 
     def test_orbit_owns_hover_and_focus_and_window_motion_uses_native_draw(self):
         hud = (N / "llrptopbar.cpp").read_text(encoding="utf-8")
@@ -36,8 +55,8 @@ class OrbitTests(unittest.TestCase):
         llui = N.parent / "llui"
         floater = (llui / "llfloater.cpp").read_text(encoding="utf-8")
         transition = floater.split("void LLFloaterView::drawWindow(", 1)[1].split("void LLFloaterView::draw()", 1)[0]
-        self.assertIn('"AurexaReducedMotion"', transition)
-        self.assertIn("LLUI::translate", transition)
+        self.assertIn("AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion)", transition)
+        self.assertIn("gGL.translatef", transition)
         self.assertNotIn("setShape", transition)
         self.assertIn("child->draw()", transition)
         view = (llui / "llview.cpp").read_text(encoding="utf-8")

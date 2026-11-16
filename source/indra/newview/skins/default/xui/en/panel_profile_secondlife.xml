@@ -21,6 +21,8 @@ Account: [ACCTTYPE]
   </panel>
   <menu_button layout="topleft" follows="right|top" left="512" top="28" height="32" width="40" label="..." halign="center" name="agent_actions_menu" tool_tip="Profile actions" />
   <button name="aelo_activity" left="408" top="28" width="96" height="32" label="Activity" layout="topleft" follows="right|top" tool_tip="View Aelo badges and activity" />
+  <button name="profile_readable_mode" left="32" top="268" width="92" height="32" label="Readable" layout="topleft" follows="left|top" visible="false" tool_tip="Hide artwork and decorations for this profile" />
+  <button name="profile_offer_teleport" left="32" top="268" width="108" height="32" label="Offer teleport" layout="topleft" follows="left|top" visible="false" tool_tip="Offer this resident a teleport" />
   <text name="aelo_role" left="184" top="168" width="364" height="20" layout="topleft" follows="left|top|right" text_color="AurexaText" font="SansSerifBold" use_ellipses="true" visible="false" />
   <panel name="online_layout" follows="left|top" layout="topleft" height="20" visible="false" left="184" top="190" width="260">
     <icon name="online_icon" image_name="Profile_Friend_Online" layout="topleft" follows="left|top" top="0" left="5" height="10" width="10" />
@@ -57,8 +59,10 @@ Account: [ACCTTYPE]
       </panel>
     </layout_panel>
     <layout_panel name="about_panel" follows="all" layout="topleft" height="128" auto_resize="true" user_resize="false" min_height="86">
-      <text name="aurexa_about_label" left="14" top="10" width="400" height="18" layout="topleft" font="SansSerifBold" text_color="AurexaMuted" follows="left|top|right">ABOUT</text>
+      <text name="aurexa_about_label" left="14" top="10" right="-14" height="18" layout="topleft" font="SansSerifBold" text_color="AurexaMuted" follows="left|top|right">About</text>
       <text_editor name="sl_description_edit" trusted_content="false" always_show_icons="true" commit_on_focus_lost="false" enabled="false" top="32" left="10" right="-10" bottom="-8" follows="all" layout="topleft" bg_readonly_color="Transparent" border_visible="false" font="SansSerif" h_pad="4" max_length="65000" parse_urls="true" word_wrap="true" text_color="AurexaText" text_readonly_color="AurexaText" bg_visible="false" />
+      <text name="profile_about_reading" left="14" right="-14" top="34" height="64" layout="topleft" clip="true" word_wrap="true" allow_scroll="false" max_length="65000" parse_urls="true" trusted_content="false" text_color="AurexaText" visible="false" />
+      <button name="profile_about_more" left="14" top="98" width="94" height="24" layout="topleft" label="Show more" visible="false" tool_tip="Expand the full profile description" />
     </layout_panel>
     <layout_panel name="about_buttons_panel" follows="all" layout="topleft" height="32" auto_resize="false" user_resize="false" visible="false">
       <button name="save_description_changes" label="Save" top="0" height="30" width="84" enabled="false" follows="top|right" layout="topleft" right="-114" />
@@ -68,6 +72,10 @@ Account: [ACCTTYPE]
     <layout_panel name="groups_panel" follows="all" layout="topleft" height="140" auto_resize="true" user_resize="false" min_height="112">
       <text name="group_label" value="Groups &amp; communities" top="10" left="14" right="-1" height="20" follows="left|top|right" layout="topleft" font="SansSerifBold" text_color="AurexaText" />
       <group_list name="group_list" top="38" left="8" right="-8" bottom="-8" follows="all" layout="topleft" border_visible="false" color="Transparent" for_agent="false" profile_cards="true" no_items_msg="No public groups to show." no_filtered_items_msg="No matching groups." opaque="false" />
+      <button name="profile_groups_more" right="-14" top="8" width="84" height="24" layout="topleft" label="Show all" visible="false" />
+      <line_editor name="profile_groups_search" left="14" right="-14" top="40" height="26" layout="topleft" label="Find a group" visible="false" tool_tip="Search public groups by name" />
+      <text name="profile_groups_empty" left="14" right="-14" top="42" height="24" layout="topleft" text_color="AurexaMuted" visible="false">No public groups to show.</text>
+      <panel name="profile_group_tiles" left="14" right="-14" top="42" height="72" layout="topleft" visible="false" background_visible="false" mouse_opaque="false" />
     </layout_panel>
     <layout_panel name="activity_bottom" height="100" min_height="100" layout="topleft" auto_resize="false" user_resize="false" visible="false" />
     <layout_panel name="aurexa_details" height="260" min_height="230" auto_resize="true" user_resize="false" layout="topleft" visible="false">
@@ -91,7 +99,7 @@ Account: [ACCTTYPE]
           <text name="offline_text" value="Offline" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" text_color="AurexaText" />
         </layout_panel>
       </layout_stack>
-      <text name="aurexa_details_label" left="14" top="10" width="400" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText" follows="left|top|right">Profile details</text>
+      <text name="aurexa_details_label" left="14" top="10" right="-14" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText" follows="left|top|right">Profile details</text>
     </layout_panel>
   </layout_stack>
   <loading_indicator name="progress_indicator" left="278" top="394" height="24" width="24" follows="left|top" layout="topleft" visible="true" />
@@ -107,6 +115,9 @@ Account: [ACCTTYPE]
     <text name="aurexa_search_label" left="14" top="12" width="220" height="22" layout="topleft" font="SansSerif" text_color="AurexaText" follows="left|top">Search visibility</text>
     <text name="aurexa_age_label" left="14" top="44" width="220" height="22" layout="topleft" font="SansSerif" text_color="AurexaText" follows="left|top">Birthdate &amp; SL age</text>
   </panel>
+  <scroll_container name="profile_body_scroll" left="24" top="306" right="-24" bottom="-52" follows="all" layout="topleft" visible="false" border_visible="false" is_opaque="false" size="18">
+    <panel name="profile_body" left="0" top="0" width="512" height="460" layout="topleft" background_visible="false" mouse_opaque="false" />
+  </scroll_container>
   <button name="aurexa_primary" left="32" top="754" width="220" height="34" label="Edit Profile" layout="topleft" follows="left|bottom" draw_focus_border="true" />
   <button name="aurexa_decorate" left="264" top="754" width="146" height="34" label="Decorate" layout="topleft" follows="left|bottom" draw_focus_border="true" />
   <button name="aurexa_toggle_details" left="422" top="754" width="126" height="34" label="Details" layout="topleft" follows="right|bottom" draw_focus_border="true" />
