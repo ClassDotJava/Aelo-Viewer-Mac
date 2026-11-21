@@ -212,7 +212,7 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
     }
 }
 
-ImportedModel standardBody(const Rig& standard)
+ImportedModel standardBody(const Rig& standard, bool selfShape)
 {
     ImportedModel body;
     const auto& bones = standard.joints();
@@ -224,9 +224,23 @@ ImportedModel standardBody(const Rig& standard)
         if (bone.base) pivots[i] += bone.skinPivot;
     }
     constexpr std::array<const char*, 3> meshes{"avatar_head.llm", "avatar_upper_body.llm", "avatar_lower_body.llm"};
-    for (const char* filename : meshes)
+    constexpr std::array meshIDs{LLAvatarAppearanceDefines::MESH_ID_HEAD, LLAvatarAppearanceDefines::MESH_ID_UPPER_BODY,
+                                 LLAvatarAppearanceDefines::MESH_ID_LOWER_BODY};
+    constexpr std::array skinLayers{LLAvatarAppearanceDefines::TEX_HEAD_BODYPAINT, LLAvatarAppearanceDefines::TEX_UPPER_BODYPAINT,
+                                    LLAvatarAppearanceDefines::TEX_LOWER_BODYPAINT};
+    for (std::size_t meshIndex = 0; meshIndex < meshes.size(); ++meshIndex)
     {
-        std::unique_ptr<LLPolyMesh> mesh(LLPolyMesh::getMesh(filename));
+        std::unique_ptr<LLPolyMesh> reference;
+        LLPolyMesh* mesh = nullptr;
+        if (selfShape && isAgentAvatarValid())
+        {
+            mesh = gAgentAvatarp->getSelfPreviewMesh(meshIDs[meshIndex]);
+        }
+        else
+        {
+            reference.reset(LLPolyMesh::getMesh(meshes[meshIndex]));
+            mesh = reference.get();
+        }
         if (!mesh || !mesh->hasWeights()) return {};
         std::vector<bool> used(bones.size(), false);
         for (U32 i = 0; i < mesh->getNumJointNames(); ++i)
@@ -236,6 +250,7 @@ ImportedModel standardBody(const Rig& standard)
             used[index] = true;
         }
         Surface surface;
+        if (selfShape) surface.skinLayer = skinLayers[meshIndex];
         // Classic avatar weights index a depth-first palette containing each skin joint
         // and its closest base ancestor if that ancestor is not already last.
         auto append = [&](int index)
@@ -265,8 +280,10 @@ ImportedModel standardBody(const Rig& standard)
             const auto bone = std::floor(packed);
             const auto fraction = packed - bone;
             if (fraction > 0.f && bone + 1.f >= static_cast<float>(surface.skin.size())) return {};
+            const auto& uv = mesh->getTexCoords()[i];
             surface.vertices[i] = {{p[0], p[1], p[2]}, {n[0], n[1], n[2]},
-                                   {bone + std::min(0.9999f, 1.f - fraction), bone + 1.f + fraction, 0.f, 0.f}};
+                                   {bone + std::min(0.9999f, 1.f - fraction), fraction > 0.f ? bone + 1.f + fraction : 0.f, 0.f, 0.f},
+                                   {uv.mV[0], uv.mV[1]}};
         }
         for (S32 face = 0; face < mesh->getNumFaces(); ++face)
         {

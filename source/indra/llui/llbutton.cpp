@@ -998,12 +998,14 @@ void LLButton::draw()
     LLUIImage* const native_image = imagep;
     const bool modern = modernSurface();
     const bool modern_ui = AeloAppearance::enabled() && AurexaGlass::enabled(this);
+    const bool native_theme=AeloNativePremium::find(AurexaGlass::premiumStyle())&&AurexaGlass::enabled(this);
     const auto appearance_role = AeloAppearance::Role(mAeloRole);
     const auto& unselected_name = mImageUnselected ? mImageUnselected->getName() : LLStringUtil::null;
     const bool shared_pack = AurexaGlass::drawPackSurface && AurexaGlass::enabled(this);
-    const bool check = (modern_ui || shared_pack) && !mScaleImage && unselected_name.find("Checkbox") != std::string::npos;
-    const bool radio = (modern_ui || shared_pack) && !mScaleImage && unselected_name.find("Radio") != std::string::npos;
-    if (!modern_ui && AurexaGlass::enabled(this))
+    if(native_theme)label_color=AurexaGlass::ink(label_color,this);
+    const bool check = (modern_ui || shared_pack || native_theme) && !mScaleImage && unselected_name.find("Checkbox") != std::string::npos;
+    const bool radio = (modern_ui || shared_pack || native_theme) && !mScaleImage && unselected_name.find("Radio") != std::string::npos;
+    if (!modern_ui && !native_theme && AurexaGlass::enabled(this))
     {
         label_color = AurexaGlass::ink(label_color, this);
         if (imagep && (imagep->getName().find("Checkbox_") == 0 || imagep->getName().find("RadioButton_") == 0))
@@ -1064,7 +1066,7 @@ void LLButton::draw()
     const bool styled_surface = (mScaleImage || fit_themed_art) && native_image &&
         AurexaGlass::buttonSurface(native_image->getName()) && AurexaGlass::enabled(this);
     const bool pack_chrome = styled_surface && AurexaGlass::drawPackSurface;
-    const bool theme_chrome = pack_chrome || (!modern_ui && styled_surface && AurexaGlass::buttonStylesEnabled() &&
+    const bool theme_chrome = (native_theme && styled_surface) || pack_chrome || (!modern_ui && styled_surface && AurexaGlass::buttonStylesEnabled() &&
         !character_buttons && !AurexaGlass::loginView(this));
     const bool premium_chrome = !modern_ui && styled_surface && !theme_chrome && !AurexaGlass::artStyle().empty();
     const bool orbit_chrome = !modern_ui && styled_surface && !theme_chrome && !premium_chrome &&
@@ -1131,7 +1133,15 @@ void LLButton::draw()
         const bool traffic = !packed && AurexaGlass::macOS() &&
             (mark == Glyph::Close || mark == Glyph::Minimize || mark == Glyph::Restore);
         const F32 radius = llmin(face.getWidth(), face.getHeight()) * .5f;
-        if (traffic)
+        const bool nativeTitle=AurexaGlass::nativeSurface(mark==Glyph::Close?AeloNativePremium::Surface::Close:
+            mark==Glyph::Minimize?AeloNativePremium::Surface::Minimize:AeloNativePremium::Surface::Button,
+            face,alpha*(enabled?1.f:.55f),emphasis,!reduced_motion);
+        if(nativeTitle)
+        {
+            LLRect markBox(face);markBox.stretch(-3);
+            glyph(mark,markBox,tokens.ink%alpha);
+        }
+        else if (traffic)
         {
             const LLColor4 paint = mark == Glyph::Close ? rgb(0xFA695F) :
                 mark == Glyph::Minimize ? rgb(0xEDB844) : rgb(0x5CC766);
@@ -1215,7 +1225,7 @@ void LLButton::draw()
             if (!pack_drawn)
                 AeloAppearance::button(getLocalRect(), appearance_role, alpha, selected, pressed, focused, emphasis, enabled);
         }
-        const auto ink = pack_drawn ? AurexaGlass::packInk % (enabled ? 1.f : .65f) :
+        const auto ink = pack_drawn ? (native_theme?AeloAppearance::tokens.ink:AurexaGlass::packInk) % (enabled ? 1.f : .65f) :
             AeloAppearance::buttonInk(appearance_role, selected, enabled);
         if (!ll::ui::SearchableControl::getHighlighted())
             label_color = ink;
@@ -1238,7 +1248,7 @@ void LLButton::draw()
         const LLRect indicator(0, middle + (size + 1) / 2, size, middle - size / 2);
         const F32 radius = radio ? size * .5f : 5.f;
         const auto& token = AeloAppearance::tokens;
-        const bool pack_indicator = shared_pack && AurexaGlass::packSurface(
+        const bool pack_indicator = (shared_pack || native_theme) && AurexaGlass::packSurface(
             selected || pressed || focused ? AurexaGlass::PackSurface::Selected :
             emphasis > .15f ? AurexaGlass::PackSurface::Hover : AurexaGlass::PackSurface::Button,
             indicator, alpha * (enabled ? 1.f : .55f));
@@ -1250,7 +1260,7 @@ void LLButton::draw()
             AeloAppearance::shape(inner, radius - 1.f, (selected ? token.accent : token.surface) % alpha);
         if (selected || getTentative())
         {
-            const auto mark = pack_indicator ? LLColor4::white : selected ? token.onAccent : token.ink;
+            const auto mark = native_theme?token.ink:pack_indicator ? LLColor4::white : selected ? token.onAccent : token.ink;
             if (radio)
             {
                 inner.stretch(-4);
@@ -1265,7 +1275,7 @@ void LLButton::draw()
                 LLUI::setLineWidth(1.f);
             }
         }
-        label_color = pack_indicator ? LLColor4::white % (enabled ? 1.f : .65f) :
+        label_color = pack_indicator ? (native_theme?token.ink:LLColor4::white) % (enabled ? 1.f : .65f) :
             enabled ? token.ink : token.muted;
     }
     else if (imagep != NULL)
@@ -1331,7 +1341,7 @@ void LLButton::draw()
 
     // Invisible hit regions can request a fallback outline. Artwork-backed
     // buttons already have a native hover image, glow, or themed surface.
-    if (!modern_ui && mDrawHoverBorder && transparent_focus && emphasis > .01f)
+    if (!modern_ui && !native_theme && mDrawHoverBorder && transparent_focus && emphasis > .01f)
     {
         static LLUIImagePtr ring = LLUI::getUIImage("AurexaSlotHover");
         static LLCachedControl<F32> strength(*LLUI::getInstance()->mSettingGroups["config"], "AurexaHoverGlow", .16f);
@@ -1339,7 +1349,7 @@ void LLButton::draw()
             (alpha * emphasis * llclamp(F32(strength) * 3.f, 0.f, 1.f)));
     }
 
-    if (!modern_ui && getCurrentLabel().empty() && !AurexaGlass::artStyle().empty() && enabled && imagep &&
+    if (!modern_ui && !native_theme && getCurrentLabel().empty() && !AurexaGlass::artStyle().empty() && enabled && imagep &&
         AurexaGlass::buttonSurface(imagep->getName()) && getRect().getWidth()>24)
     {
         static LLCachedControl<bool> motion(*LLUI::getInstance()->mSettingGroups["config"], "AurexaPremiumMotion", true);

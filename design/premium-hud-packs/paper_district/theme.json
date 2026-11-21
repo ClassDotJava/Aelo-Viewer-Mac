@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "paper_district",
+  "name": "Paper District",
+  "palette": {
+    "surface": [
+      19,
+      36,
+      88
+    ],
+    "raised": [
+      38,
+      67,
+      149
+    ],
+    "edge": [
+      207,
+      187,
+      149
+    ],
+    "text": [
+      255,
+      246,
+      224
+    ],
+    "accent": [
+      250,
+      114,
+      77
+    ]
+  },
+  "layout": {
+    "align": "center",
+    "gap": 8,
+    "inset": 16,
+    "split": 20,
+    "compass_align": "center",
+    "button_shape": "ticket",
+    "dock_shape": "ticket",
+    "radius": 8
+  },
+  "compass": {
+    "width": 114,
+    "track": "steps",
+    "roof": [
+      20,
+      12,
+      12,
+      5,
+      5,
+      5,
+      5,
+      5,
+      12,
+      12,
+      20
+    ],
+    "floor": [
+      84,
+      92,
+      92,
+      100,
+      100,
+      100,
+      100,
+      100,
+      92,
+      92,
+      84
+    ]
+  },
+  "motion": {
+    "style": "glint",
+    "period": 8
+  },
+  "artwork": {
+    "dock": "dock.png",
+    "button": "button.png",
+    "hover": "hover.png",
+    "selected": "selected.png",
+    "drawer": "drawer.png",
+    "status": "status.png",
+    "window": "window.png",
+    "compass": "compass.png",
+    "wallpaper": "wallpaper.png",
+    "motion_art": "motion_art.png"
+  }
+}

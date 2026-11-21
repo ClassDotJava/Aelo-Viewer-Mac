@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "rprigpreview/llrplocalbodymask.h"
 #include "llaelophotostudio.h"
 #include "llaelomaterialize.h"
 #include "llaurexashop.h"
@@ -5240,6 +5241,7 @@ bool LLVOAvatar::shouldAlphaMask()
 //-----------------------------------------------------------------------------
 U32 LLVOAvatar::renderSkinned()
 {
+    RPRigPreview::LocalBodyMask::Scope localMask(isSelf());
     if(AeloPhoto::hideObject(this))return 0;
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
@@ -7497,6 +7499,7 @@ void LLVOAvatar::dirtyMesh()
 }
 void LLVOAvatar::dirtyMesh(S32 priority)
 {
+    if(isSelf())RPRigPreview::LocalBodyMask::invalidate();
     mDirtyMesh = llmax(mDirtyMesh, priority);
 }
 
@@ -7506,6 +7509,13 @@ void LLVOAvatar::dirtyMesh(S32 priority)
 LLViewerJoint*  LLVOAvatar::getViewerJoint(S32 idx)
 {
     return dynamic_cast<LLViewerJoint*>(mMeshLOD[idx]);
+}
+
+LLPolyMesh* LLVOAvatar::getSelfPreviewMesh(S32 mesh)
+{
+    if (!isSelf() || !isBuilt() || mesh < 0 || static_cast<std::size_t>(mesh) >= mMeshLOD.size()) return nullptr;
+    auto* joint = mMeshLOD[mesh];
+    return joint && !joint->mMeshParts.empty() ? joint->mMeshParts.front()->getMesh() : nullptr;
 }
 
 //-----------------------------------------------------------------------------

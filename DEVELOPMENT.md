@@ -526,17 +526,21 @@ looping determine the visual override. Unknown states, AFK, appearance editing,
 teleports and (by default) sitting pause playback. Only assets whose START request
 was issued by this service are stopped; assets already signaled by another
 system are not claimed. It does not stop all animations, revoke permissions or
-change any other viewer's behavior. It avoids repeated request flooding when an
-asset does not start or a non-looping animation ends.
+change any other viewer's behavior. Stand recovery uses the motion actually
+playing, keeps brief gaps in the simulator's standing signal from interrupting
+playback, and backs off up to 30 seconds when an animation repeatedly fails.
+A finished one-shot stand moves on when cycling is on and replays otherwise.
 
 Metadata `aurexa_ao.xml` stores original inventory UUIDs in named sets plus their
 preferred movement assignments, stand interval, sit option and enabled state.
 Inventory links are resolved and deduplicated; only animation items in the
 agent's inventory outside Trash can be assigned. No inventory item is copied,
-moved or deleted. On restart, enabled sets request normal background inventory
-fetch. Missing/unavailable items fall back to normal movement. Invalid metadata
-is preserved with editing disabled. Writes use temporary files and rename;
-write failures report session-only changes.
+moved or deleted by the AO. Saved items are fetched by ID when needed, so
+moving or renaming an animation does not change its assignment. The AO list
+distinguishes loading items, Trash, and links that could not be found. Vault
+cleanup skips assigned items. Saves use unique temporary files and atomic
+replacement, keep a previous backup, and retry transient write errors. Both
+the current format and existing version-one sets load from the account folder.
 
 Toolbar command `aurexa_ao` opens setup; Shift-click toggles on/off. Empty sets
 open setup instead. Enabled state controls the toolbar highlight. A separate

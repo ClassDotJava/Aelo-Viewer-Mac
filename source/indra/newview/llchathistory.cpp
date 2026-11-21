@@ -2194,16 +2194,19 @@ private:
 class AurexaHistoryBubble final: public LLPanel {
 public:
  enum class Style { Legacy, Framed, Grouped, Compact };
- AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style,LLTextEditor& editor,
+ AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style,const LLStyle::Params& nameStyle,LLTextEditor& editor,
                      Style appearance, bool continuation):
-     LLPanel(LLPanel::Params()),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),
+     LLPanel(LLPanel::Params()),mEditor(editor),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),
      mStyle(appearance),mTopCap(!continuation),mMine(chat.mFromID==gAgent.getID() && chat.mSourceType==CHAT_SOURCE_AGENT),
      mBirth(chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()) {
   setFollows(FOLLOWS_LEFT|FOLLOWS_RIGHT|FOLLOWS_TOP);
+  mHeaderNameColor=nameStyle.color();mHeaderReadonlyColor=nameStyle.readonly_color();
   if(mHeader){
+   if(auto* panel=dynamic_cast<LLPanel*>(mHeader))mHeaderBackground=panel->isBackgroundVisible();
+   mHeaderName=mHeader->findChild<LLTextBox>("user_name");mHeaderTime=mHeader->findChild<LLTextBox>("time_box");
    if(appearance==Style::Compact)
     if(auto* panel=dynamic_cast<LLPanel*>(mHeader))panel->setBackgroundVisible(false);
-   mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);
+   mHeaderBaseHeight=mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);
   }
   LLTextBox::Params p;p.name="aurexa_pack_text_message";p.wrap=true;p.clip_partial=false;p.read_only=true;p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.allow_scroll=false;p.max_text_length=65536;p.font=AurexaChat::font();p.text_color=style.color();p.text_readonly_color=style.readonly_color();
   mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
@@ -2227,7 +2230,7 @@ public:
  }
  bool joinNext(Style style) {
   if(mStyle!=style || mMedia || (style!=Style::Grouped && style!=Style::Framed)) return false;
-  mBottomCap=false; return true;
+  mBottomCap=false;reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();return true;
  }
  void reshape(S32 width,S32 height,bool called_from_parent=true) override {
   (void)height;
@@ -2235,9 +2238,9 @@ public:
   const S32 shift = orbit ? (width > 260 ? 18 : 8) : (width > 260 ? 32 : 12);
   const bool legacy=mStyle==Style::Legacy;
   const bool compact=mStyle==Style::Compact || (legacy && AurexaConversation::compactRows());
-  mInset=llclamp(legacy?(compact?10:14):compact?8:AeloHudPack::chatInset(),6,llmax(6,(width-shift-40)/2));
-  mBottom=legacy?(compact?7:14):compact?3:mInset;
-  const S32 bodyWidth=llmax(1,width-shift-2*mInset);
+  const auto spacing=AurexaShop::chatInsets(width-shift,compact,mTopCap,mBottomCap);
+  mInset=spacing[0];mRightInset=spacing[2];mTopInset=spacing[1];mBottom=spacing[3];
+  const S32 bodyWidth=llmax(1,width-shift-mInset-mRightInset);
   const auto* parent = gFloaterView ? gFloaterView->getParentFloater(this) : nullptr;
   const auto* font = parent ? LLFontGL::scaledWindowFont(AurexaChat::font(), parent->getAurexaViewScale()) : mBody->getFont();
   mBody->setFont(font);
@@ -2247,8 +2250,8 @@ public:
   const S32 mediaHeight = mMedia ? mMedia->preferredHeight() : 0;
   const S32 gap = mHeader && (mHasBody || mMedia) ? 5 : 0;
   if (mHeader)
-      mHeaderHeight = llmax(mHeaderHeight, font->getLineHeight()+10);
-  LLPanel::reshape(width, bodyHeight + mediaHeight + mHeaderHeight + gap + 2*mBottom, called_from_parent);
+      mHeaderHeight = llmax(AurexaShop::chatUsesArtwork()?24:mHeaderBaseHeight,font->getLineHeight()+6);
+  LLPanel::reshape(width, bodyHeight + mediaHeight + mHeaderHeight + gap + mTopInset+mBottom, called_from_parent);
   mBody->reshape(bodyWidth, bodyHeight);
   const S32 x = (mMine ? shift : 0) + mInset;
   const S32 bottom = mBottom;
@@ -2267,12 +2270,17 @@ public:
  void draw() override {
   const bool orbit = RPTopBar::enabled();
   const S32 pad = orbit ? (getRect().getWidth() > 260 ? 18 : 8) : (getRect().getWidth() > 260 ? 32 : 12);
+  const bool compact=mStyle==Style::Compact || (mStyle==Style::Legacy&&AurexaConversation::compactRows());
+  const auto spacing=AurexaShop::chatInsets(getRect().getWidth()-pad,compact,mTopCap,mBottomCap);
+  if(spacing!=std::array<S32,4>{mInset,mTopInset,mRightInset,mBottom}){
+   reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();
+  }
   LLRect box=getLocalRect();if(mMine)box.mLeft+=pad;else box.mRight-=pad;
   const F32 age=F32(LLFrameTimer::getTotalSeconds()-mBirth);
   const bool modern = AeloAppearance::enabled();
   static LLCachedControl<bool> conversationLayout(gSavedSettings,"AeloConversationLayout",true);
   const bool animated=(conversationLayout || mStyle==Style::Legacy) &&
-      mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
+      mTopCap&&mBottomCap&&mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
   LLViewDrawContext arrival_context(animated ? AurexaShop::chatFade(age) : 1.f);
   LLUI::pushMatrix();
   if (animated) LLUI::translate(0.f, -AurexaShop::chatArrival(age));
@@ -2293,10 +2301,12 @@ public:
           const auto& theme=AurexaThemePalette::current();
           const auto fill=decorated?AurexaShop::chatSurface(mMine):
               AurexaProfileDraw::mix(theme.surface,theme.accent,mMine?.13f:.045f);
+          if(!AurexaShop::chatUsesArtwork()){
           if(mTopCap && mBottomCap)
               AurexaProfileDraw::rounded(box,8.f,fill % getDrawContext().mAlpha,fill % getDrawContext().mAlpha);
           else
               gl_rect_2d(box,fill % getDrawContext().mAlpha);
+          }
           if(decorated)
               AurexaShop::drawChatBubble(box,age,mMine,getDrawContext().mAlpha,mTopCap,mBottomCap);
           else
@@ -2320,17 +2330,30 @@ public:
   const LLColor4 ink = mStyle==Style::Compact ? AurexaThemePalette::current().text :
       modern && !decorated ? AeloAppearance::tokens.ink
       : orbit && !decorated ? AurexaConversation::messageInk() : AurexaShop::chatText(mMine,age);
+  const bool embedded=AurexaShop::chatUsesArtwork()&&mStyle!=Style::Compact;
+  if(auto* panel=dynamic_cast<LLPanel*>(mHeader))panel->setBackgroundVisible(!embedded&&mStyle!=Style::Compact&&mHeaderBackground);
+  if(embedded&&(!mEmbeddedHeader||mHeaderInk!=ink)){
+   if(mHeaderName){mHeaderName->setColor(ink);mHeaderName->setReadOnlyColor(ink);}
+   if(mHeaderTime){mHeaderTime->setColor(ink);mHeaderTime->setReadOnlyColor(ink);}
+   mHeaderInk=ink;
+  }else if(!embedded&&mEmbeddedHeader){
+   if(mHeaderName){mHeaderName->setColor(mHeaderNameColor);mHeaderName->setReadOnlyColor(mHeaderReadonlyColor);}
+   if(mHeaderTime){const auto color=LLUIColorTable::instance().getColor("ChatTimestampColor");mHeaderTime->setColor(color);mHeaderTime->setReadOnlyColor(color);}
+  }
+  mEmbeddedHeader=embedded;
   if(ink!=mInk){mInk=ink;mBody->setColor(ink);mBody->setReadOnlyColor(ink);}
   const S32 x = (mMine ? pad : 0) + mInset;
   const S32 y = mBottom + (mMedia ? mMedia->preferredHeight() : 0) +
       (animated ? ll_round(AurexaShop::chatTextShift(mMine,age)) : 0);
   if (mBody->getRect().mLeft != x || mBody->getRect().mBottom != y) mBody->setOrigin(x, y);
-  AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mSender,AurexaShop::chatStyled()?AurexaShop::chatSurface(mMine).mV[0]<.5f:!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
+  AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mSender,AurexaShop::chatStyled()?AurexaShop::chatSurface(mMine):AurexaThemePalette::current().surface));
         LLPanel::draw();LLUI::popMatrix();
  }
-private:LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
- S32 mHeaderHeight=0,mInset=10,mBottom=7;LLUUID mSender;Style mStyle;
+private:LLTextEditor& mEditor;LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
+ S32 mHeaderHeight=0,mHeaderBaseHeight=0,mInset=10,mRightInset=10,mTopInset=7,mBottom=7;LLUUID mSender;Style mStyle;
  bool mTopCap=true,mBottomCap=true,mMine=false,mHasBody=true;F64 mBirth=0.;
+ LLTextBox *mHeaderName=nullptr,*mHeaderTime=nullptr;LLUIColor mHeaderNameColor,mHeaderReadonlyColor;
+ LLColor4 mHeaderInk;bool mHeaderBackground=true,mEmbeddedHeader=false;
 };
 }
 
@@ -2490,7 +2513,7 @@ void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, cons
         // header itself because it owns the existing interaction.
         LLView* header=grouped || (style==BubbleStyle::Compact && system && !teleport_separator)
             ? nullptr : getHeader(chat,name_params,args);
-        auto* bubble=new AurexaHistoryBubble(chat,header,body_message_params,*mEditor,style,joined);
+        auto* bubble=new AurexaHistoryBubble(chat,header,body_message_params,name_params,*mEditor,style,joined);
         mPreviousBubble=teleport_separator?LLHandle<LLView>():bubble->getHandle();
         bubble->reshape(llmax(1,mEditor->getDocumentView()->getRect().getWidth()-mLeftWidgetPad-mRightWidgetPad-mEditor->getHPad()),40);
         LLInlineViewSegment::Params p;p.view=bubble;p.force_newline=true;p.left_pad=mLeftWidgetPad;p.right_pad=mRightWidgetPad;

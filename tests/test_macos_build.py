@@ -14,12 +14,15 @@ class MacTests(unittest.TestCase):
         self.calls=[]
         contents=self.app/'Contents'
         natives=['MacOS/Aelo Viewer','Resources/SLPlugin.app/Contents/MacOS/SLPlugin',
+                 'MacOS/aelo-replay/ffmpeg',
                  'Resources/SLPlugin.app/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework',
                  'Frameworks/libopenal.dylib','Frameworks/libalut.dylib','Frameworks/libllwebrtc.dylib']
         for name in natives:
             p=contents/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'\xcf\xfa\xed\xfeTEST');p.chmod(0o755)
         for name in ('aurexa_icon.icns','AurexaViewer.nib','app_settings/aurexa_audio/soft-pop.wav','app_settings/aurexa_audio/aurexa-dawn.wav'):
             p=contents/'Resources'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture')
+        for name in ('encoder.json','GPL-3.0.txt','THIRD_PARTY_NOTICES.txt'):
+            (contents/'MacOS/aelo-replay'/name).write_text('fixture')
         p=self.source/'indra/newview/res/aurexa_icon.icns';p.parent.mkdir(parents=True);p.write_bytes(b'fixture')
         (self.source/'indra/newview/slplugin.entitlements').write_text('fixture entitlements')
         self.info=dict(CFBundleIdentifier='com.aurexa.viewer',CFBundleExecutable='Aelo Viewer',CFBundleName='Aelo Viewer',CFBundleIconFile='aurexa_icon.icns',NSMainNibFile='AurexaViewer.nib',LSMinimumSystemVersion='12.0',CFBundleVersion='2026.10.0.31')
@@ -59,9 +62,9 @@ class MacTests(unittest.TestCase):
         env=build.environment_for_build({'PATH':'old','AUTOBUILD_PLATFORM_OVERRIDE':'windows64','AUTOBUILD_VSVER':'170'},self.root,self.root/'venv',2)
         self.assertEqual(env['AUTOBUILD_PLATFORM'],'darwin64');self.assertNotIn('AUTOBUILD_PLATFORM_OVERRIDE',env);self.assertNotIn('AUTOBUILD_VSVER',env)
     def test_bundle_minimum_and_architecture(self):
-        result=self.validate();self.assertEqual(result['minimum_macos'],'14.0');self.assertEqual(result['native_components'],6)
+        result=self.validate();self.assertEqual(result['minimum_macos'],'14.0');self.assertEqual(result['native_components'],7)
         lipo_calls = [call for call in self.calls if call[0] == 'lipo']
-        self.assertEqual(len(lipo_calls), 6)
+        self.assertEqual(len(lipo_calls), 7)
         self.assertEqual({call[1] for call in lipo_calls}, {str(path) for path in package.macho_files(self.app)})
         for call in lipo_calls:
             self.assertEqual(call[2:], ['-verify_arch', 'arm64', 'x86_64'])
@@ -106,7 +109,7 @@ class MacTests(unittest.TestCase):
             if args[0] == 'lipo' and args[1] == plugin and 'arm64' in args:
                 raise RuntimeError('missing ARM')
             return self.cli(args, **kwargs)
-        self.assertEqual(self.validate(runner)['native_components'], 7)
+        self.assertEqual(self.validate(runner)['native_components'], 8)
         self.assertIn(['lipo', str(plugin), '-verify_arch', 'x86_64'], self.calls)
         self.assertIn(['otool', '-m', '-L', str(plugin)], self.calls)
 
@@ -166,9 +169,9 @@ class MacTests(unittest.TestCase):
     def test_successful_build_stamp_and_incremental(self):
         with patch.object(build.common,'run') as runner,patch.object(package,'validate_bundle',return_value={'fixture':True}):
             build.build_native(self.source,{},self.root/'venv','fingerprint')
-            self.assertEqual(runner.call_count,2);runner.reset_mock()
+            self.assertEqual(runner.call_count,3);runner.reset_mock()
             build.build_native(self.source,{},self.root/'venv','fingerprint')
-            self.assertEqual(runner.call_count,1)
+            self.assertEqual(runner.call_count,2)
     def test_package_and_checksums(self):
         def export(source,kit,target):target.write_bytes(b'fixture source archive')
         original=(self.app/'Contents/Info.plist').read_bytes()

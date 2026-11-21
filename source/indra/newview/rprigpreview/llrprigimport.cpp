@@ -388,7 +388,7 @@ ImportedModel parse(std::string_view bytes, const Rig& rig, const std::atomic_bo
 }
 }
 
-ImportedModel importGlb(const std::string& path, const Rig& standard, const std::atomic_bool& cancelled)
+ImportedModel importGlb(const std::string& path, const Rig& standard, const std::atomic_bool& cancelled, std::string* sourceBytes)
 {
     try
     {
@@ -411,7 +411,9 @@ ImportedModel importGlb(const std::string& path, const Rig& standard, const std:
         std::string bytes(static_cast<std::size_t>(size), '\0');
         stream.seekg(0);
         require(static_cast<bool>(stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))), "The GLB could not be read.");
-        return parse(bytes, standard, cancelled);
+        auto result = parse(bytes, standard, cancelled);
+        if (sourceBytes && result.error.empty() && !cancelled) *sourceBytes = std::move(bytes);
+        return result;
     }
     catch (const ImportError& error)
     {

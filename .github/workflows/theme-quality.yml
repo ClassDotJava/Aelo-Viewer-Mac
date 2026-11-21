@@ -8,6 +8,9 @@ on:
     paths:
       - 'source/indra/llui/llaeloframepolicy.h'
       - 'source/indra/llui/llaelo*motion*.h'
+      - 'source/indra/llui/llaelonativepremium.h'
+      - 'tests/test_native_premium_contract.py'
+      - 'design/native-premium-2026/**'
       - 'tests/test_origin_motion_083.py'
       - 'source/indra/newview/**'
       - 'design/premium-hud-packs/**'
@@ -33,16 +36,10 @@ jobs:
           /tmp/theme-quality-policy
       - name: Check window motion and inverse input geometry
         run: python -m unittest discover -s tests -p test_origin_motion_083.py -v
-      - name: Check locally available theme artwork
+      - name: Check built-in premium theme resources
         run: |
-          shopt -s nullglob
-          entries=(design/premium-hud-packs/*.zip)
-          for theme in chromaforge lumen_grove sunstone_relay; do
-            if [ -f "design/premium-hud-packs/$theme/theme.json" ]; then
-              entries+=("design/premium-hud-packs/$theme")
-            fi
-          done
-          python Decoration-Shop/theme_visual_fixtures.py "${entries[@]}" --output theme-results
+          python -m unittest discover -s tests -p test_native_premium_contract.py -v
+          python tools/audit_native_themes.py --output theme-results
       - name: Theme matrix summary
         if: always()
         shell: python
@@ -95,8 +92,9 @@ jobs:
               Path('hosted-theme-report.json').write_text(json.dumps(report, indent=2)+'\n')
               failed = False
               for row in report['items']:
-                  summary.write(f"- **{row['theme']}** — {row['status']}\n")
-                  failed |= row['status'] == 'fail'
+                  archived = row.get('delivery') == 'archived'
+                  summary.write(f"- **{row['theme']}** — {'archived ZIP' if archived else row['status']}\n")
+                  failed |= not archived and row['status'] == 'fail'
               raise SystemExit(int(failed))
       - uses: actions/upload-artifact@v4
         if: always()

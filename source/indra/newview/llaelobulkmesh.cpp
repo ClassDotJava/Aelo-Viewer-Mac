@@ -144,8 +144,15 @@ void LLPanelAeloBulkMesh::nextPrepare(){
  for(S32 i=0;i<S32(mRows.size());++i)if(mRows[i].checked&&(mRows[i].state==State::Pending||mRows[i].state==State::Cancelled)){prepare(i,true);return;}
  mPreparing=false;status("Preparation finished. Review individual files if needed, then check the total and confirm Upload selected.");refresh();
 }
-void LLPanelAeloBulkMesh::confirm(){
- if(!canDrop()||mPreparing)return;std::vector<std::string> paths;for(const auto& row:mRows)if(row.checked&&uploadChoice(row.state))paths.push_back(row.file);
+void LLPanelAeloBulkMesh::confirm(bool all){
+ if(!canDrop())return;
+ const bool skip=getChild<LLCheckBoxCtrl>("skip_errors")->getValue().asBoolean();
+ for(auto& row:mRows){
+  if(all)row.checked=uploadChoice(row.state);
+  if(skip&&(row.state==State::Failed||row.state==State::Uncertain))row.checked=false;
+ }
+ std::vector<std::string> paths;for(const auto& row:mRows)if(row.checked&&uploadChoice(row.state))paths.push_back(row.file);
+ if(paths.empty()){status("There are no prepared files in this selection.");refresh();return;}
  for(auto& row:mRows)if(row.checked&&uploadChoice(row.state))row.fileValid=false;
  mChecking=true;const auto handle=getHandle();checkFiles(paths,[handle](const LLSD& infos){if(auto* self=dynamic_cast<LLPanelAeloBulkMesh*>(handle.get())){for(auto& row:self->mRows)for(const auto& info:llsd::inArray(infos))if(info["file"].asString()==row.file)row.fileValid=!info.has("error")&&S64(info["bytes"].asReal())==row.bytes&&S64(info["modified"].asReal())==row.modified&&info["hash"].asString()==row.checksum;self->confirmChecked();}});refresh();
 }
@@ -158,7 +165,6 @@ void LLPanelAeloBulkMesh::confirmChecked(){
  }
  if(approved.empty()){status("Select prepared files first.");return;}
  if(!can_afford_transaction(S32(total))){status("Your L$ balance is below the selected total. No upload was sent.");return;}
- if(gSavedPerAccountSettings.getBOOL("AurexaUploadSkipSmall")&&total<gSavedPerAccountSettings.getS32("AurexaUploadNoAskUnder")){mApproved=total;mSpent=0;mSendIDs=approved;mAuthorized=true;mPaused=false;nextUpload();refresh();return;}
  mConfirming=true;const U64 generation=mGeneration;const auto handle=getHandle();const auto agent=mAccount,session=mSession,region=mRegion;
  if(gSavedSettings.getBOOL("AurexaShopWebEnabled")){
   AurexaShopUpload::confirmCosts(S32(total),0,std::to_string(approved.size())+" reviewed mesh uploads",[handle,generation,agent,session,region,approved,total](){auto* self=dynamic_cast<LLPanelAeloBulkMesh*>(handle.get());if(!self||generation!=self->mGeneration)return;self->mConfirming=false;if(!self->sameSession()||self->mAccount!=agent||self->mSession!=session||self->mRegion!=region){self->status("The queue or session changed. Confirm the current batch again.");return;}self->mApproved=total;self->mSpent=0;self->mSendIDs=approved;self->mAuthorized=true;self->mPaused=false;self->nextUpload();self->refresh();},[handle,generation](){auto* self=dynamic_cast<LLPanelAeloBulkMesh*>(handle.get());if(self&&self->mGeneration==generation){self->mConfirming=false;self->refresh();}});refresh();return;
@@ -214,24 +220,38 @@ void LLPanelAeloBulkMesh::refresh(){
  if(chosen.notNull())list->selectByID(chosen);
  list->setScrollPos(scroll);
  LLSD cards=LLSD::emptyArray();F32 stages=0;std::string results;
- for(const auto& item:mRows){LLSD card;card["name"]=gDirUtilp->getBaseFileName(item.file);card["state"]=label(item.state);card["fee"]=item.prepared?"L$"+std::to_string(item.prepared->price):item.paid>=0?"Paid L$"+std::to_string(item.paid):"No quote";card["preview"]=item.preview;card["progress"]=AeloBulkMeshQueue::stage(item.state);card["detail"]=item.message;stages+=AeloBulkMeshQueue::stage(item.state);cards.append(card);results+=card["name"].asString()+" — "+card["state"].asString()+" — "+card["fee"].asString()+"\n"+item.message+"\n\n";}
+ S32 uploaded=0, needsReview=0;
+ S64 confirmedSpent=0;
+ for(const auto& item:mRows){LLSD card;card["id"]=item.id;card["selected"]=item.id==chosen;card["checked"]=item.checked;card["name"]=gDirUtilp->getBaseFileName(item.file);card["state"]=label(item.state);card["fee"]=item.prepared?"L$"+std::to_string(item.prepared->price):item.paid>=0?"Paid L$"+std::to_string(item.paid):"No quote";card["preview"]=item.preview;card["progress"]=AeloBulkMeshQueue::stage(item.state);card["detail"]=item.message;stages+=AeloBulkMeshQueue::stage(item.state);cards.append(card);results+=card["name"].asString()+" — "+card["state"].asString()+" — "+card["fee"].asString()+"\n"+item.message+"\n\n";}
+ for(const auto& item:mRows)
+ {
+  if(item.state==State::Done){++uploaded;confirmedSpent+=llmax(0,item.paid);}
+  if(item.state==State::Failed||item.state==State::Uncertain)++needsReview;
+ }
+ getChild<LLTextBox>("results_summary")->setText(std::to_string(uploaded)+" uploaded · "+
+     std::to_string(needsReview)+" need review · L$"+std::to_string(confirmedSpent)+" confirmed spent");
+ getChild<LLTextBox>("empty_grid")->setVisible(mRows.empty());
  if(mCards)mCards->rows(cards);getChild<LLProgressBar>("batch_progress")->setValue(mRows.empty()?0.f:stages/F32(mRows.size())*100.f);getChild<LLTextEditor>("results")->setText(results.empty()?"Uploaded items, failures and charges will appear here.":results);
  refreshActions();
 }
 void LLPanelAeloBulkMesh::refreshActions(){
  const F64 now=LLFrameTimer::getElapsedSeconds();
  S64 total=0; S32 ready=0, waiting=0, done=0;
+ S32 allReady=0,allWaiting=0;
  bool prepareAny=false, retryAny=false, failedAny=false, totalValid=true, optionsAny=false, selectReady=false;
+ const bool skip=getChild<LLCheckBoxCtrl>("skip_errors")->getValue().asBoolean();
  for(const auto& row:mRows){
   const bool quoted=row.state==State::Ready&&row.prepared&&unchanged(row)&&AeloBulkMeshPolicy::fresh(row.prepared->quoted,now);
   selectReady|=quoted;
   failedAny|=row.state==State::Failed;
   if(row.state==State::Done)++done;
+  const bool candidate=uploadChoice(row.state)&&(!skip||(row.state!=State::Failed&&row.state!=State::Uncertain));
+  if(candidate){if(quoted)++allReady;else ++allWaiting;}
   if(!row.checked)continue;
   retryAny|=AeloBulkMeshPolicy::retryable(row.state);
   prepareAny|=needsQuote(row.state)||(row.state==State::Ready&&!quoted);
   optionsAny|=row.state!=State::Done&&row.state!=State::Uncertain;
-  if(!uploadChoice(row.state))continue;
+  if(!candidate)continue;
   if(quoted){
    std::int64_t next=total;
    totalValid&=AeloBulkMeshPolicy::addPrice(next,row.prepared->price);
@@ -251,7 +271,10 @@ void LLPanelAeloBulkMesh::refreshActions(){
  enable("use_folder",editing);enable("prepare",editing&&prepareAny);enable("retry",editing&&retryAny);
  enable("checked_retry",editing&&chosen==State::Uncertain);enable("select_ready",editing&&selectReady);
  enable("upload",editing&&ready>0&&waiting==0&&totalValid);
+ enable("upload_all",editing&&allReady>0&&allWaiting==0);
+ getChild<LLCheckBoxCtrl>("skip_errors")->setEnabled(editing);
  enable("retry_failed",editing&&failedAny);
+ enable("new_batch",editing&&!mRows.empty());
  enable("pause",mPreparing||mWorking>=0||mAuthorized||mSending>=0);
  enable("resume",!mReading&&!mChecking&&mPaused&&mSending<0&&sameSession()&&
      (mAuthorized||std::any_of(mRows.begin(),mRows.end(),[](const Row& row){return row.checked&&needsQuote(row.state);})));
@@ -261,11 +284,58 @@ void LLPanelAeloBulkMesh::refreshActions(){
 }
 bool LLPanelAeloBulkMesh::postBuild(){
  auto* host=getChild<LLPanel>("cards_host");mCards=new LLAeloMeshCards();mCards->setRect(host->getLocalRect());host->addChild(mCards);
+ auto* packaging=getChild<LLButton>("packaging");packaging->setVisible(gSavedSettings.getBOOL("AeloPackagingAssistant"));
+ packaging->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_creator", LLSD("packaging"));});
  getChild<LLButton>("buy_linden")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterBuyCurrency::buyCurrency();});
  getChild<LLButton>("export_report")->setClickedCallback([this](LLUICtrl*,const LLSD&){exportReport();});
+ getChild<LLButton>("new_batch")->setClickedCallback([this](LLUICtrl*,const LLSD&)
+ {
+  if(!canDrop())return;
+  const auto handle=getHandle();
+  const auto ticket=mGeneration;
+  LLSD args;args["MESSAGE"]="Clear this local queue and start a new batch? Uploaded items and charges stay in your account.";
+  LLNotificationsUtil::add("GenericAlertYesCancel",args,LLSD(),[handle,ticket](const LLSD& notice,const LLSD& response)
+  {
+   auto* self=dynamic_cast<LLPanelAeloBulkMesh*>(handle.get());
+   if(!self||ticket!=self->mGeneration||!self->canDrop()||LLNotificationsUtil::getSelectedOption(notice,response)!=0)return false;
+   ++self->mGeneration;
+   self->mRows.clear();
+   self->mSendIDs.clear();
+   self->mApproved=self->mSpent=0;
+   self->getChild<LLTabContainer>("queue_pages")->selectTab(0);
+   self->status("Add files to begin the new batch.");
+   self->refresh();
+   return false;
+  });
+ });
  getChild<LLButton>("retry_failed")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(!canDrop())return;for(auto& row:mRows){row.checked=row.state==State::Failed;if(row.checked){row.state=State::Pending;row.prepared.reset();}}++mGeneration;mPreparing=true;getChild<LLTabContainer>("queue_pages")->selectTab(0);nextPrepare();refresh();});
  getChild<LLScrollListCtrl>("files")->setCommitOnSelectionChange(true);
  getChild<LLButton>("add")->setClickedCallback([this](LLUICtrl*,const LLSD&){addFiles();});
+ const auto changeView=[this](bool grid)
+ {
+  getChild<LLPanel>("cards_host")->setVisible(grid);
+  getChild<LLScrollListCtrl>("files")->setVisible(!grid);
+  getChild<LLButton>("grid_view")->setToggleState(grid);
+  getChild<LLButton>("list_view")->setToggleState(!grid);
+ };
+ getChild<LLButton>("grid_view")->setClickedCallback([changeView](LLUICtrl*,const LLSD&){changeView(true);});
+ getChild<LLButton>("list_view")->setClickedCallback([changeView](LLUICtrl*,const LLSD&){changeView(false);});
+ changeView(true);
+ mCards->setPick([this](const LLUUID& id,bool check,bool open)
+ {
+  if(!canDrop())return;
+  const auto found=std::find_if(mRows.begin(),mRows.end(),[&](const Row& row){return row.id==id;});
+  if(found==mRows.end())return;
+  auto* list=getChild<LLScrollListCtrl>("files");
+  list->selectByID(id);
+  if(check)
+  {
+   found->checked=!found->checked;
+   ++mGeneration;
+  }
+  refresh();
+  if(open)prepare(selected(),false);
+ });
  getChild<LLScrollListCtrl>("files")->setCommitCallback([this](LLUICtrl*,const LLSD&){
   if(mAuthorized||mConfirming)return;bool changed=false;for(auto* item:getChild<LLScrollListCtrl>("files")->getAllData())for(auto& row:mRows)if(row.id==item->getUUID()){const bool checked=item->getColumn(0)->getValue().asBoolean();changed|=checked!=row.checked;row.checked=checked;}if(changed)++mGeneration;refreshActions();
  });
@@ -294,7 +364,9 @@ bool LLPanelAeloBulkMesh::postBuild(){
   const auto id=mRows[index].id;const auto handle=getHandle();const U64 generation=mGeneration;LLSD args;args["MESSAGE"]="Only retry if you verified this file was NOT delivered and NOT charged. Otherwise close this notice and resolve the original upload. Prepare a new attempt?";
   LLNotificationsUtil::add("GenericAlertYesCancel",args,LLSD(),[handle,id,generation](const LLSD& notice,const LLSD& response){auto* self=dynamic_cast<LLPanelAeloBulkMesh*>(handle.get());if(!self||self->mGeneration!=generation||LLNotificationsUtil::getSelectedOption(notice,response)!=0)return false;for(auto& row:self->mRows)if(row.id==id&&row.state==State::Uncertain){row.state=State::Pending;row.message="User checked the previous outcome; new fee review required.";}self->refresh();return false;});
  });
- getChild<LLButton>("upload")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm();});
+ getChild<LLCheckBoxCtrl>("skip_errors")->setCommitCallback([this](LLUICtrl*,const LLSD&){refreshActions();});
+ getChild<LLButton>("upload")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm(false);});
+ getChild<LLButton>("upload_all")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm(true);});
  getChild<LLButton>("open_inventory")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_inventory");});
  getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=true;clearReview();++mFileTicket;mChecking=false;for(auto& row:mRows)if(row.state==State::Preparing){row.state=State::Pending;row.message="Preparation paused. Resume continues validation.";}status(mSending>=0?"Pausing after the current server response.":"Queue paused. Completed uploads are retained.");refresh();});
  getChild<LLButton>("resume")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=false;if(mAuthorized)nextUpload();else{mPreparing=true;nextPrepare();}refresh();});
@@ -371,10 +443,14 @@ bool AeloBulkMesh::drop(S32 rawX,S32 rawY,const std::string& payload,bool commit
 void LLPanelAeloBulkMesh::reshape(S32 width,S32 height,bool fromParent){
  LLPanel::reshape(width,height,fromParent);if(!findChild<LLView>("queue_pages"))return;
  const auto place=[&](const char* name,S32 x,S32 top,S32 w,S32 h){getChild<LLView>(name)->setShape(LLRect(x,height-top,x+w,height-top-h));};
- place("heading",16,8,width-32,30);place("intro",16,46,width-32,42);place("batch_progress",16,96,width-32,8);place("queue_pages",8,118,width-16,llmax(100,height-278));
- place("summary",16,height-146,width-168,42);place("buy_linden",width-136,height-142,120,30);
- const char* buttons[]={"prepare","upload","pause","resume","cancel"};const S32 buttonWidth=llmax(40,(width-64)/5);for(int i=0;i<5;++i)place(buttons[i],16+i*(buttonWidth+8),height-94,buttonWidth,32);
- place("status",16,height-52,width-32,42);
+ place("heading",16,8,width-183,30);place("packaging",width-154,8,138,30);
+ place("intro",16,41,width-32,24);place("batch_progress",16,72,width-32,8);
+ place("queue_pages",8,89,width-16,llmax(125,height-222));
+ place("summary",16,height-124,width-150,39);place("buy_linden",width-128,height-123,112,28);
+ const char* buttons[]={"prepare","pause","resume","cancel","upload","upload_all"};
+ const S32 buttonWidth=llmax(60,(width-72)/6);
+ for(int i=0;i<6;++i)place(buttons[i],16+i*(buttonWidth+8),height-80,buttonWidth,30);
+ place("status",16,height-40,width-32,34);
 }
 void LLPanelAeloBulkMesh::exportReport(){
  LLSD report;report["version"]=1;report["currency"]="L$";report["avatar"]=mAccount;report["rows"]=LLSD::emptyArray();

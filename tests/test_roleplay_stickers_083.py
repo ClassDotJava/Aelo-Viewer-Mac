@@ -3,16 +3,16 @@ from pathlib import Path
 import itertools,json,os,re,shutil,struct,subprocess,tempfile,unittest,xml.etree.ElementTree as E
 R=Path(__file__).resolve().parents[1];N=R/'source/indra/newview';T=N/'skins/default/textures';X=N/'skins/default/xui/en'
 
-def policy(code):
+def policy(code, standard='c++17'):
  if os.name=='nt':
   from test_contact_ui_083 import compile_run
-  compile_run(code)
+  compile_run(code, standard)
  else:
   compiler=shutil.which('c++') or shutil.which('g++')
   if not compiler:raise unittest.SkipTest('Standalone C++ compiler unavailable')
   with tempfile.TemporaryDirectory() as folder:
    p=Path(folder);(p/'test.cpp').write_text(code)
-   subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror','-I'+str(N),str(p/'test.cpp'),'-o',str(p/'test')],check=True,capture_output=True)
+   subprocess.run([compiler,'-std='+standard,'-Wall','-Wextra','-Werror','-I'+str(N),str(p/'test.cpp'),'-o',str(p/'test')],check=True,capture_output=True)
    subprocess.run([str(p/'test')],check=True)
 
 class RoleplayStickers(unittest.TestCase):
@@ -188,8 +188,13 @@ int main(){using namespace AurexaRPFoodPolicy;
 }
 ''')
  def test_xui_controls_fit_and_native_callbacks_resolve(self):
-  for file,cpp in [('floater_aurexa_roleplay.xml','llfloateraurexarp.cpp'),('floater_aurexa_stickers.xml','llaurexastickers.cpp')]:
-   root=E.parse(X/file).getroot();names={e.get('name') for e in root.iter()};code=(N/cpp).read_text()
+  roleplay=(N/'llfloateraurexarp.cpp').read_text(encoding='utf-8')
+  start=roleplay.index('bool LLFloaterAeloHomeActions::postBuild()')
+  end=roleplay.index('void LLFloaterAurexaRP::bindFood()',start)
+  for file,code in [('floater_aurexa_roleplay.xml',roleplay[:start]+roleplay[end:]),
+                    ('floater_aelo_rp_home_actions.xml',roleplay[start:end]),
+                    ('floater_aurexa_stickers.xml',(N/'llaurexastickers.cpp').read_text(encoding='utf-8'))]:
+   root=E.parse(X/file).getroot();names={e.get('name') for e in root.iter()}
    for name in re.findall(r'getChild<[^>]+>\("([^"]+)"\)',code):self.assertIn(name,names,(file,name))
    for parent in root.iter():
     controls=[e for e in parent if all(e.get(k) is not None for k in ('left','top','width','height')) and e.tag not in ('panel','scroll_container','tab_container')]

@@ -38,8 +38,12 @@ struct Image {
  LLRectf getClipRegion()const{return uv;}
  Image* getImage(){return this;}
 } frameImage;
-enum class Rendered {Nothing, NineSlice, WholeCell, CustomTrim, Loading};
+enum class Rendered {Nothing, NineSlice, WholeCell, CustomTrim, Loading, NewMaster};
 Rendered rendered=Rendered::Nothing;
+bool newReady=false;
+namespace AeloDecorationArt {
+ bool draw(const std::string& id,const LLRect&,float){if(newReady&&id=="crimson_court_frame"){rendered=Rendered::NewMaster;return true;}return false;}
+}
 std::string selected="moonveil_frame", artEndpoint="shop";
 std::map<std::string,int> remoteArt;
 std::string endpoint(){return "shop";}
@@ -50,13 +54,20 @@ struct Selection {
 };
 Selection profileItems(const LLUUID&){return {};}
 Image* profileArtwork(const std::string&,float){return selected=="loading"?nullptr:&frameImage;}
+using LLUIImagePtr=Image*;
+bool sharpFrames=false, tierAvailable=false;
+bool sharpUploadedProfileFrames(){return sharpFrames;}
+bool drawUploadedProfileFrame(const std::string&,const LLRect&,float){
+ if(tierAvailable)rendered=Rendered::NineSlice;
+ return tierAvailable;
+}
 struct AurexaThemePalette {static AurexaThemePalette current(){return {};} LLColor4 accent;};
 struct AurexaShop{static void drawCardFrame(const LLUUID&,LLView*);};
 namespace AurexaProfileDraw {
  bool profileTrim(const LLRect&,Image*,const LLRectf&,float){rendered=Rendered::CustomTrim;return true;}
 }
 namespace AurexaPremium {
- void frame(const std::string&,const LLRect&,float,bool,float,bool,bool){assert(rendered==Rendered::NineSlice);}
+ void frame(const std::string&,const LLRect&,float,bool,float,bool,bool){assert(rendered==Rendered::CustomTrim);}
 }
 void checkBounds(int x,int y,int w,int h){assert(x==3&&y==3&&w==664&&h==744);}
 void gl_draw_scaled_image_with_border(int x,int y,int w,int h,Image*,LLColor4,bool,const LLRectf& uv,const LLRectf& center){
@@ -75,19 +86,28 @@ void gl_rect_2d(const LLRect&,LLColor4,bool){rendered=Rendered::Loading;}
 int main(){
  LLView profile;
  AurexaShop::drawCardFrame({},&profile);
- assert(rendered==Rendered::NineSlice);
+ assert(rendered==Rendered::CustomTrim);
  selected="contact_sheet_frame";
  AurexaShop::drawCardFrame({},&profile);
- assert(rendered==Rendered::NineSlice);
+ assert(rendered==Rendered::CustomTrim);
  frameImage.uv=LLRectf(.251f,.749f,.499f,.501f);
  selected="kitty_hotline_frame";
  remoteArt[selected]=1;
  AurexaShop::drawCardFrame({},&profile);
- assert(rendered==Rendered::WholeCell);
+ assert(rendered==Rendered::CustomTrim);
  selected="custom_abcdef0123456789";
  remoteArt[selected]=1;
  AurexaShop::drawCardFrame({},&profile);
  assert(rendered==Rendered::CustomTrim);
+ sharpFrames=true;
+ AurexaShop::drawCardFrame({},&profile);
+ assert(rendered==Rendered::CustomTrim);
+ tierAvailable=true;
+ AurexaShop::drawCardFrame({},&profile);
+ assert(rendered==Rendered::NineSlice);
+ newReady=true;selected="crimson_court_frame";
+ AurexaShop::drawCardFrame({},&profile);
+ assert(rendered==Rendered::NewMaster); // Official new art wins over retired atlases and remote caches.
  selected="loading";
  AurexaShop::drawCardFrame({},&profile);
  assert(rendered==Rendered::Loading);
@@ -128,10 +148,10 @@ int main(){
    bool left=true,right=true,top=true,bottom=true;
    for(size_t j=i;j<i+6;++j){
     const auto& v=gGL.vertices[j];
-    left &= v.x<=box.mLeft+28.f;
-    right &= v.x>=box.mRight-28.f;
-    top &= v.y>=box.mTop-24.f;
-    bottom &= v.y<=box.mBottom+9.f;
+    left &= v.x<=box.mLeft+72.f;
+    right &= v.x>=box.mRight-72.f;
+    top &= v.y>=box.mTop-72.f;
+    bottom &= v.y<=box.mBottom+72.f;
     assert(v.x>=box.mLeft && v.x<=box.mRight && v.y>=box.mBottom && v.y<=box.mTop);
     assert(v.u>=atlas.mLeft && v.u<=atlas.mRight && v.v>=atlas.mBottom && v.v<=atlas.mTop);
    }
@@ -158,6 +178,7 @@ struct LLColor4{static LLColor4 white;LLColor4 operator%(float)const{return {};}
 struct Image{LLRectf clip{0,1,.625f,.375f};int slices=0,draws=0;void setScaleRegion(LLRectf){++slices;}void draw(LLRect,LLColor4){++draws;}void* getImage(){return this;}LLRectf getClipRegion(){return clip;}}image;
 bool ready=true,reduced=false;int whole=0,fallback=0;LLRect drawn{};LLRectf sampled{};
 bool known(const std::string&){return true;}std::map<std::string,int> remoteArt;
+namespace AeloDecorationArt{bool known(const std::string&){return false;}void draw(const std::string&,LLRect,float){assert(false);}}
 Image* artwork(const std::string&){return ready?&image:nullptr;}
 std::string frameStyle(const std::string&){return "moonveil";}
 struct Settings{bool getBOOL(const char*){return reduced;}}gSavedSettings;

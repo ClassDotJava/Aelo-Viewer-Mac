@@ -6,19 +6,18 @@
 #include "llagent.h"
 #include "llinventorymodel.h"
 #include "llmodel.h"
+#include "lltextureentry.h"
 #include "llviewerjointattachment.h"
 #include "llviewerinventory.h"
 #include "llvoavatarself.h"
 #include "llvovolume.h"
+#include "glm/gtc/matrix_transform.hpp"
 
 namespace RPRigPreview
 {
 namespace
 {
-constexpr std::size_t maxFaces = 48;
 constexpr std::size_t maxParts = 96;
-constexpr std::size_t maxVertices = 150000;
-constexpr std::size_t maxIndices = 540000;
 
 bool visitMeshes(const LLViewerObject* root, const auto& visitor)
 {
@@ -76,7 +75,7 @@ std::vector<WornMesh> listSelfMeshes()
     return result;
 }
 
-ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item)
+ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRigid, SnapshotPolicy::Counts limits)
 {
     if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt())
         return unavailable("Your avatar is still loading.");
@@ -85,7 +84,18 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item)
         return unavailable("This mesh is no longer worn. Refresh the list.");
 
     ImportedModel model;
-    std::size_t vertices = 0, indices = 0;
+    LLJoint* anchor = nullptr;
+    int anchorIndex = -1;
+    if (includeRigid)
+        for (const auto& [point, attachment] : gAgentAvatarp->mAttachmentPoints)
+            if (attachment && attachment->isObjectAttached(root))
+            {
+                anchor = attachment->getParent();
+                while (anchor && (anchorIndex = rig.find(anchor->getName())) < 0) anchor = anchor->getParent();
+                break;
+            }
+    SnapshotPolicy::Counts used;
+    bool hiddenFaces = false, visibleFaces = false;
     const bool complete = visitMeshes(root, [&](const LLVOVolume& part)
     {
         const auto* volume = part.getVolume();
@@ -97,19 +107,23 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item)
         const auto* skin = part.getSkinInfo();
         if (!skin)
         {
-            if (part.isSkinInfoUnavaliable()) return true;
+            if (part.isSkinInfoUnavaliable() && !includeRigid) return true;
+            if (part.isSkinInfoUnavaliable() && anchorIndex >= 0) {}
+            else
+            {
             model.error = "The worn mesh has no available skin weights yet.";
             return false;
+            }
         }
-        if (skin->mJointNames.empty() || skin->mJointNames.size() > LL_MAX_JOINTS_PER_MESH_OBJECT ||
-            skin->mInvBindMatrix.size() != skin->mJointNames.size())
+        if (skin && (skin->mJointNames.empty() || skin->mJointNames.size() > LL_MAX_JOINTS_PER_MESH_OBJECT ||
+            skin->mInvBindMatrix.size() != skin->mJointNames.size()))
         {
             model.error = "The worn mesh has unsupported skin data.";
             return false;
         }
         std::vector<SkinJoint> palette;
-        palette.reserve(skin->mJointNames.size());
-        for (std::size_t i = 0; i < skin->mJointNames.size(); ++i)
+        palette.reserve(skin ? skin->mJointNames.size() : 1);
+        for (std::size_t i = 0; skin && i < skin->mJointNames.size(); ++i)
         {
             const int joint = rig.find(skin->mJointNames[i]);
             if (joint < 0)
@@ -119,22 +133,59 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item)
             }
             palette.push_back({joint, glm::make_mat4(skin->mInvBindMatrix[i].getF32ptr())});
         }
-        const glm::mat4 bindShape = glm::make_mat4(skin->mBindShapeMatrix.getF32ptr());
+        glm::mat4 bindShape(1.f);
+        if (skin) bindShape = glm::make_mat4(skin->mBindShapeMatrix.getF32ptr());
+        else
+        {
+            if(part.mDrawable.isNull())
+            {
+                model.error = "A worn attachment is still drawing. Refresh the avatar when it finishes loading.";
+                return false;
+            }
+            const auto world = part.getRenderMatrix();
+            const auto& parentWorld = anchor->getWorldMatrix();
+            bindShape = glm::inverse(glm::make_mat4(&parentWorld.mMatrix[0][0])) * glm::make_mat4(&world.mMatrix[0][0]);
+            if (!part.isVolumeGlobal()) bindShape = glm::scale(bindShape, glm::make_vec3(part.getScale().mV));
+            palette.push_back({anchorIndex, glm::mat4(1.f)});
+        }
         const auto normalMatrix = glm::transpose(glm::inverse(glm::mat3(bindShape)));
         for (S32 f = 0; f < volume->getNumVolumeFaces(); ++f)
         {
+            const auto* te = f < part.getNumTEs() ? part.getTE(static_cast<U8>(f)) : nullptr;
+            if (te && SnapshotPolicy::hiddenLegacyFace(te->getColor().mV[3], te->getGLTFRenderMaterial() != nullptr))
+            { hiddenFaces = true; continue; }
+            visibleFaces = true;
             const auto& face = volume->getVolumeFace(f);
-            if (!face.mPositions || !face.mIndices || !face.mWeights || face.mNumIndices <= 0 || face.mNumVertices <= 0)
+            if (!face.mPositions || !face.mIndices || (skin && !face.mWeights) || face.mNumIndices <= 0 || face.mNumVertices <= 0)
                 continue;
-            vertices += static_cast<std::size_t>(face.mNumVertices);
-            indices += static_cast<std::size_t>(face.mNumIndices);
-            if (vertices > maxVertices || indices > maxIndices || model.surfaces.size() >= maxFaces)
+            if (!SnapshotPolicy::reserve(used, limits,
+                {static_cast<std::size_t>(face.mNumVertices), static_cast<std::size_t>(face.mNumIndices), 1}))
             {
-                model.error = "This worn mesh is too large for the preview budget.";
+                model.error = "This attachment exceeds the available 3D preview limit.";
                 return false;
             }
             Surface surface;
             surface.skin = palette;
+            if (f < part.getNumTEs())
+            {
+                if (te)
+                {
+                    using namespace LLAvatarAppearanceDefines;
+                    switch (LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID()))
+                    {
+                    case BAKED_HEAD: surface.skinLayer = TEX_HEAD_BODYPAINT; break;
+                    case BAKED_UPPER: surface.skinLayer = TEX_UPPER_BODYPAINT; break;
+                    case BAKED_LOWER: surface.skinLayer = TEX_LOWER_BODYPAINT; break;
+                    default:
+                        if (!LLAvatarAppearanceDictionary::isBakedImageId(te->getID()))
+                        {
+                            surface.textureObject = part.getID();
+                            surface.textureFace = f;
+                        }
+                        break;
+                    }
+                }
+            }
             surface.vertices.resize(face.mNumVertices);
             surface.indices.assign(face.mIndices, face.mIndices + face.mNumIndices);
             for (S32 v = 0; v < face.mNumVertices; ++v)
@@ -144,11 +195,13 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item)
                 vertex.position = glm::vec3(bindShape * glm::vec4(position, 1.f));
                 const auto normal = face.mNormals ? glm::make_vec3(face.mNormals[v].getF32ptr()) : glm::vec3(0.f, 0.f, 1.f);
                 vertex.normal = normalMatrix * normal;
-                const auto* weights = face.mWeights[v].getF32ptr();
+                if (face.mTexCoords)
+                    vertex.uv = {face.mTexCoords[v].mV[0], face.mTexCoords[v].mV[1]};
+                const auto* weights = skin ? face.mWeights[v].getF32ptr() : nullptr;
                 float sum = 0.f;
                 for (std::size_t w = 0; w < vertex.weights.size(); ++w)
                 {
-                    const float packed = weights[w];
+                    const float packed = weights ? weights[w] : (w == 0 ? .9999f : 0.f);
                     if (!std::isfinite(packed) || packed < 0.f) continue;
                     const float joint = std::floor(packed);
                     if (joint >= static_cast<float>(palette.size())) continue;
@@ -174,7 +227,9 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item)
     });
     if (!complete && model.error.empty()) return unavailable("This attachment has too many parts to preview.");
     if (!model.error.empty()) return unavailable(model.error.c_str());
-    if (model.surfaces.empty()) return unavailable("No loaded rigged surfaces were found on this attachment.");
+    // A completely hidden attachment contributes nothing to a full-outfit capture.
+    if (model.surfaces.empty() && !(includeRigid && hiddenFaces && !visibleFaces))
+        return unavailable("No loaded rigged surfaces were found on this attachment.");
     return model;
 }
 }

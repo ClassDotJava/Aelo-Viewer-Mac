@@ -31,6 +31,7 @@
 #include "llpanellogin.h"
 #include "llaurexarlv.h"
 #include "llaurexarp.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llaurexaonboarding.h"
 #include "llfloateraurexarp.h"
 #include "llaurexastickers.h"
@@ -112,6 +113,13 @@
 #include "rpsocial.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
+#include "llaelooutfitcard.h"
+#include "llaeloshoecontact.h"
+#include "llaeloreplay.h"
+#include "rpstorebuilder/llrpstorebuilder.h"
+#include "llaeloweather.h"
+#include "llaelophotosession.h"
+#include "llaelosurfaceplacement.h"
 #include "llaelobulkmesh.h"
 #include "llaelonowplaying.h"
 #include "llaurexaalpha.h"
@@ -362,7 +370,8 @@ void LLViewerFloaterReg::registerFloaters()
     {
         return;
     }
-    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){AurexaRP::setEnabled(!AurexaRP::enabled());});
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){RPCreatorMode::roleplay();});
+    RPCreatorMode::registerUI();
     LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("AurexaRP.Enabled", [](LLUICtrl*,const LLSD&){return AurexaRP::enabled();});
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("Aurexa.Inventory", [](LLUICtrl*, const LLSD&)
     {
@@ -387,6 +396,18 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
     LLFloaterReg::add("aelo_bulk_mesh", "floater_aelo_bulk_mesh.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloBulkMesh>);
     LLFloaterReg::add("aelo_photo_studio", "floater_aelo_photo_studio.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloPhotoStudio>);
+    LLFloaterReg::add("aelo_outfit_capture", "floater_aelo_outfit_capture.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<RPOutfitCards::Capture>);
+    LLFloaterReg::add("aelo_outfit_catalog", "floater_aelo_outfit_catalog.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<RPOutfitCatalog::Catalog>);
+    LLFloaterReg::add("aelo_outfit_card", "floater_aelo_outfit_card.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<AeloOutfitCard::Floater>);
+    LLFloaterReg::add("aelo_shoe_contact", "floater_aelo_shoe_contact.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloShoeContact>);
+    LLFloaterReg::add("aelo_replay", "floater_aelo_replay.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<AeloReplay::Floater>);
+    LLFloaterReg::add("rp_creator_stores", "floater_rp_creator_stores.xml", &LLFloaterReg::build<RPStoreBuilder::Browser>);
+    LLFloaterReg::add("rp_creator_store", "floater_rp_creator_stores.xml", &LLFloaterReg::build<RPStoreBuilder::Browser>);
+    LLFloaterReg::add("rp_store_editor", "floater_rp_store_editor.xml", &LLFloaterReg::build<RPStoreBuilder::Editor>);
+    LLFloaterReg::add("aelo_weather", "floater_aelo_weather.xml", &LLFloaterReg::build<AeloWeather::Floater>);
+    LLFloaterReg::add("aelo_photo_session", "floater_aelo_photo_session.xml", &LLFloaterReg::build<AeloPhotoSession::Floater>);
+    LLFloaterReg::add("aelo_surface_placement", "floater_aelo_surface_placement.xml", &LLFloaterReg::build<AeloSurfacePlacement::Floater>);
+    LLFloaterReg::add("aelo_rp_home_actions", "floater_aelo_rp_home_actions.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloHomeActions>);
     LLFloaterReg::add("aelo_flycam", "floater_aelo_flycam.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloFlycam>);
     LLFloaterReg::add("aelo_now_playing", "floater_aelo_now_playing.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloNowPlaying>);
     LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);

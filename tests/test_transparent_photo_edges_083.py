@@ -30,17 +30,18 @@ int main(){LLRenderTarget src,dst;gradeCutout(src,dst);assert(!alphaGrading&&sta
   policy(r'''
 #include <cassert>
 #include <vector>
-bool gCubeSnapshot=false,matte=false;int highlights=0,debug=0,previews=0,grids=0;
+bool gCubeSnapshot=false,gSnapshot=false,matte=false;int highlights=0,debug=0,previews=0,grids=0,placements=0;
 namespace AeloPhoto{bool mattePass(){return matte;}}
 namespace AurexaLivePreview{void render(){++previews;}}
 namespace AurexaTools{void renderGrid(){++grids;}}
+namespace AeloSurfacePlacement{void render(){++placements;}}
 struct Pipeline{std::vector<int> mHighlightFaces;void renderHighlights(){++highlights;}void renderDebug(){++debug;}void draw(){
 '''+code+r'''
 }};
-int main(){Pipeline p;matte=true;p.draw();assert(highlights==0&&debug==0&&previews==0&&grids==0);matte=false;p.draw();assert(highlights==1&&debug==1&&previews==1&&grids==1);gCubeSnapshot=true;p.draw();assert(highlights==1&&debug==1);}
+int main(){Pipeline p;matte=true;p.draw();assert(highlights==0&&debug==0&&previews==0&&grids==0&&placements==0);matte=false;p.draw();assert(highlights==1&&debug==1&&previews==1&&grids==1&&placements==1);gCubeSnapshot=true;p.draw();assert(highlights==1&&debug==1&&placements==1);gCubeSnapshot=false;gSnapshot=true;p.draw();assert(placements==1);}
 ''')
 
- def test_live_backdrop_is_black_and_capture_mattes_stay_black_white(self):
+ def test_capture_mattes_stay_black_white_and_review_uses_checkerboard(self):
   text=(N/'llaelophotostudio.cpp').read_text(encoding='utf-8')
   a=text.index('void AeloPhoto::renderBackground()');code=text[a:text.index('void AeloPhoto::drawGuides(',a)]
   a=text.index('bool AeloPhoto::backgroundColor(');background=text[a:text.index('bool AeloPhoto::gradingCutout(',a)]
@@ -48,6 +49,8 @@ int main(){Pipeline p;matte=true;p.draw();assert(highlights==0&&debug==0&&previe
   policy(r'''
 #include <cassert>
 #include <vector>
+#include <string>
+#include <algorithm>
 using S32=int;using F32=float;
 enum {GL_BLEND,GL_CULL_FACE,GL_FALSE,GL_TRUE,GL_LEQUAL};
 bool local=false,empty=false,studioActive=true,isolating=true,choosingSubject=false,capturing=false;int matte=-1;
@@ -59,9 +62,13 @@ struct LLTexUnit{enum{TT_TEXTURE};void unbind(int){}};
 struct LLRender{enum{MM_PROJECTION,MM_MODELVIEW,TRIANGLES};};
 struct GL{LLTexUnit unit;void flush(){}void matrixMode(int){}void pushMatrix(){}void popMatrix(){}void loadIdentity(){}LLTexUnit* getTexUnit(int){return &unit;}void diffuseColor4fv(const float* color){assert(color[0]==color[1]&&color[1]==color[2]&&color[3]==0);shades.push_back(color[0]);}void begin(int){}void end(){}void vertex3f(float x,float y,float z){assert(x>=-1&&x<=1&&y>=-1&&y<=1&&z==1);++vertices;}}gGL;
 struct Program{void bind(){}void unbind(){}}gDebugProgram;
-struct LLRect{};struct LLColor4{float mV[4];LLColor4():mV{}{}LLColor4(float x,float y,float z,float w):mV{x,y,z,w}{}};
+struct LLRect{int getWidth()const{return 40;}int getHeight()const{return 40;}};struct LLColor4{float mV[4];LLColor4():mV{}{}LLColor4(float x,float y,float z,float w):mV{x,y,z,w}{}
+ LLColor4 operator*(float scale)const{return {mV[0]*scale,mV[1]*scale,mV[2]*scale,mV[3]};}
+ LLColor4 operator+(const LLColor4& b)const{return {mV[0]+b.mV[0],mV[1]+b.mV[1],mV[2]+b.mV[2],mV[3]+b.mV[3]};}};
+struct LLUIColorTable{static LLUIColorTable& instance(){static LLUIColorTable colors;return colors;}LLColor4 getColor(const char* name){return std::string(name)=="AurexaText"?LLColor4(.9f,.9f,.9f,1):LLColor4(.1f,.1f,.1f,1);}};
+template<class T>T llmin(T a,T b){return std::min(a,b);}std::vector<float> previewShades;
 namespace AeloPhoto{bool mattePass(){return capturing&&matte>=0&&matte<2;}bool isolatingSubjects(){return local||(studioActive&&isolating);}bool backgroundColor(LLColor4&);void renderBackground();}
-void gl_rect_2d(LLRect,LLColor4 color){assert(color.mV[0]==0&&color.mV[1]==0&&color.mV[2]==0&&color.mV[3]==1);++rectangles;}
+void gl_rect_2d(int left,int top,int right,int bottom,LLColor4 color){assert(right-left==20&&top-bottom==20&&left>=0&&top<=40&&color.mV[3]==1);previewShades.push_back(color.mV[0]);++rectangles;}
 struct LLPanel{void draw(){}LLRect getLocalRect(){return {};}};
 struct Preview:LLPanel{void draw(){
 '''+preview+r'''
@@ -77,7 +84,7 @@ int main(){
  LLPipeline::sReflectionRender=true;clear();AeloPhoto::renderBackground();assert(vertices==0);LLPipeline::sReflectionRender=false;
  choosingSubject=true;AeloPhoto::renderBackground();assert(vertices==0);choosingSubject=false;
  local=studioActive=false;AeloPhoto::renderBackground();assert(vertices==0);
- Preview p;p.draw();assert(rectangles==1);
+ Preview p;p.draw();assert(rectangles==4&&previewShades[0]!=previewShades[1]&&previewShades[0]==previewShades[3]);
 }
 ''')
 

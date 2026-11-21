@@ -9,6 +9,65 @@
   <combo_box name="background" left="495" top="8" width="112" height="26" layout="topleft" tool_tip="Choose a background for the preview" />
   <button name="fit_model" left="616" top="8" width="98" height="26" layout="topleft" label="Fit model" tool_tip="Center and zoom to the imported mesh" />
   <button name="focus" left="833" top="8" width="98" height="26" layout="topleft" label="Focus view" tool_tip="Toggle the Objects, Rig, and Motion panels" />
+  <button name="rig_mode" left="798" top="8" width="110" height="26" layout="topleft" label="Advanced" visible="false" />
+
+  <text name="rig_title" left="12" top="11" width="150" height="24" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText">Rig Preview</text>
+  <button name="rig_simple_tab" left="178" top="9" width="90" height="27" layout="topleft" follows="left|top" label="Simple" />
+  <button name="rig_revisions_tab" left="278" top="9" width="112" height="27" layout="topleft" follows="left|top" label="Revisions" />
+  <text name="rig_stage_title" left="12" top="50" width="520" height="21" layout="topleft" follows="left|top" font="SansSerifBold" text_color="AurexaText">My avatar · Front</text>
+  <panel name="simple_panel" left="620" top="48" width="312" height="550" layout="topleft" background_visible="false" visible="false">
+    <scroll_container name="simple_scroll" left="0" top="0" width="312" height="550" layout="topleft" follows="all" opaque="false">
+      <panel name="simple_content" left="0" top="0" width="286" height="520" layout="topleft" follows="left|top" background_visible="false">
+        <panel name="simple_steps" left="0" top="0" width="286" height="354" layout="topleft" follows="left|top">
+          <panel name="drop_step" left="0" top="0" width="286" height="94" layout="topleft" background_visible="true" bg_alpha_color="AurexaControl">
+            <text name="simple_item_title" left="12" top="12" width="190" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">1 · Drop your item</text>
+            <text name="simple_item_label" left="12" top="42" width="154" height="36" layout="topleft" use_ellipses="true" text_color="AurexaMuted">No item loaded</text>
+            <button name="simple_browse" left="177" top="42" width="97" height="30" layout="topleft" label="Browse…" tool_tip="Open a local GLB file" />
+          </panel>
+          <panel name="body_step" left="0" top="103" width="286" height="121" layout="topleft" background_visible="true" bg_alpha_color="AurexaControl">
+            <text name="simple_body_title" left="12" top="12" width="262" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">2 · Pick your body</text>
+            <combo_box name="simple_rig" left="12" top="40" width="262" height="30" layout="topleft" />
+            <button name="simple_parts" left="12" top="78" width="262" height="30" layout="topleft" label="Choose worn body parts…" />
+          </panel>
+          <panel name="fit_step" left="0" top="233" width="286" height="121" layout="topleft" background_visible="true" bg_alpha_color="AurexaControl">
+            <text name="simple_check_title" left="12" top="12" width="262" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">3 · Check fit</text>
+            <text name="simple_result" left="12" top="38" width="262" height="37" layout="topleft" word_wrap="true" text_color="AurexaMuted">Load your item to start.</text>
+            <button name="simple_check" left="12" top="80" width="262" height="30" layout="topleft" label="Check fit" />
+          </panel>
+        </panel>
+        <panel name="revisions" left="0" top="0" width="286" height="254" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" visible="false">
+          <text name="revisions_label" left="8" top="0" width="266" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Revisions</text>
+          <line_editor name="revision_note" left="8" top="25" width="266" height="27" layout="topleft" label="Note for the next import" max_length_chars="120" />
+          <combo_box name="revision_picker" left="8" top="58" width="266" height="27" layout="topleft" />
+          <button name="revision_compare" left="8" top="90" width="106" height="26" layout="topleft" label="Compare" />
+          <button name="revision_toggle" left="140" top="90" width="134" height="26" layout="topleft" label="Show prior" />
+          <check_box name="revision_watch" left="8" top="123" width="266" height="22" layout="topleft" label="Reload after file changes" />
+          <text name="revision_result" left="8" top="150" width="266" height="51" layout="topleft" word_wrap="true" text_color="AurexaMuted">Reimport this file to compare versions.</text>
+        </panel>
+        <panel name="body_parts" left="0" top="359" width="286" height="537" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" visible="false">
+          <combo_box name="part_head" left="8" top="5" width="266" height="26" layout="topleft" tool_tip="Select the worn mesh that provides your head." />
+          <combo_box name="part_body" left="8" top="36" width="266" height="26" layout="topleft" tool_tip="Select the worn mesh that provides your body." />
+          <combo_box name="part_hands" left="8" top="67" width="266" height="26" layout="topleft" tool_tip="Select a separate worn mesh that provides your hands." />
+          <combo_box name="part_feet" left="8" top="98" width="266" height="26" layout="topleft" tool_tip="Select a separate worn mesh that provides your feet." />
+          <check_box name="part_default_feet" left="8" top="130" width="266" height="22" layout="topleft" label="Use standard feet" />
+          <text name="body_coverage" left="8" top="155" width="266" height="42" layout="topleft" word_wrap="true" text_color="AurexaMuted">Standard parts stay visible until mesh coverage is confirmed.</text>
+          <check_box name="standard_extremities" left="8" top="203" width="266" height="24" label="Show standard hands and feet" layout="topleft" />
+          <text name="standard_part_label" left="8" top="233" width="266" height="20" text_color="AurexaMuted" layout="topleft">Always show standard parts</text>
+          <check_box name="standard_head" left="8" top="258" width="132" height="24" label="Head" layout="topleft" />
+          <check_box name="standard_torso" left="141" top="258" width="132" height="24" label="Body" layout="topleft" />
+          <check_box name="standard_left_hand" left="8" top="288" width="132" height="24" label="Left hand" layout="topleft" />
+          <check_box name="standard_right_hand" left="141" top="288" width="132" height="24" label="Right hand" layout="topleft" />
+          <check_box name="standard_left_foot" left="8" top="318" width="132" height="24" label="Left foot" layout="topleft" />
+          <check_box name="standard_right_foot" left="141" top="318" width="132" height="24" label="Right foot" layout="topleft" />
+          <check_box name="world_body_mask" left="8" top="352" width="266" height="26" control_name="AeloLocalBodyMask" label="Hide replaced parts in-world locally" layout="topleft" />
+          <check_box name="show_wear" left="8" top="389" width="266" height="24" layout="topleft" label="Show what I’m wearing" />
+          <scroll_list name="wear_items" left="8" top="424" width="266" height="85" layout="topleft" multi_select="true" draw_heading="false" tool_tip="Select the individual worn meshes to show. Hold Ctrl or Command to select several." visible="false">
+            <column name="name" label="Worn mesh" width="258" />
+          </scroll_list>
+        </panel>
+      </panel>
+    </scroll_container>
+  </panel>
 
   <panel name="left_panel" left="12" top="48" width="170" height="394" layout="topleft" background_visible="false">
     <text name="objects_label" left="0" top="0" width="170" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Object</text>
@@ -28,6 +87,8 @@
 
   <panel name="viewport_host" left="194" top="48" width="538" height="575" layout="topleft" background_visible="false"
          tool_tip="Drag to orbit. Shift-drag to pan. Scroll to zoom." />
+  <panel name="revision_viewport" left="12" top="78" width="285" height="520" layout="topleft" visible="false" background_visible="false" />
+  <text name="prior_stage_title" left="12" top="50" width="285" height="21" layout="topleft" visible="false" font="SansSerifBold" text_color="AurexaText">Prior revision</text>
   <text name="rig_status" left="194" top="628" width="538" height="26" layout="topleft" text_color="AurexaText" word_wrap="true">Loading skeleton…</text>
 
   <panel name="right_panel" left="744" top="48" width="188" height="606" layout="topleft" background_visible="false">

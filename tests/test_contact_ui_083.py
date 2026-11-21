@@ -18,10 +18,10 @@ def visual_studio():
     return Path(found)/'VC/Auxiliary/Build/vcvars64.bat'
 
 
-def compile_run(code):
+def compile_run(code, standard='c++17'):
     with tempfile.TemporaryDirectory() as folder:
         p=Path(folder);(p/'test.cpp').write_text(code,encoding='utf-8')
-        command=f'cl /nologo /std:c++17 /EHsc /W4 /WX /utf-8 /I"{NV}" /I"{UI}" "{p/"test.cpp"}" /Fe:"{p/"test.exe"}" /Fo:"{p/"test.obj"}"'
+        command=f'cl /nologo /std:{standard} /EHsc /W4 /WX /utf-8 /I"{NV}" /I"{UI}" "{p/"test.cpp"}" /Fe:"{p/"test.exe"}" /Fo:"{p/"test.obj"}"'
         batch=p/'compile.cmd';batch.write_text(f'@echo off\ncall "{visual_studio()}" >nul\n{command}\n',encoding='utf-8')
         result=subprocess.run(['cmd.exe','/d','/c',str(batch)],text=True,capture_output=True)
         if result.returncode:raise AssertionError(result.stdout+result.stderr)
@@ -32,7 +32,9 @@ class ContactUI(unittest.TestCase):
     def test_equipped_nametag_skips_native_plate_even_while_art_loads(self):
         source=(NV/'llhudnametag.cpp').read_text(encoding='utf-8')
         start=source.index('    const bool name_avatar=')
-        render=source[start:source.index('    const bool portrait_name=',start)]
+        # Only plate selection is under test. The later Materialize progress
+        # ring has independent GL dependencies and is not part of this fixture.
+        render=source[start:source.index('        const auto loading = AeloMaterialize::tagProgress',start)]+'    }\n'
         shop=(NV/'llaurexashop.cpp').read_text(encoding='utf-8')
         start=shop.index('bool AurexaShop::nameTagEquipped(')
         equipped=shop[start:shop.index('bool AurexaShop::drawNameTag(',start)]
@@ -54,6 +56,9 @@ bool nameTagEquipped(const LLUUID&);
 ''' + equipped + r'''
 std::vector<std::string> calls;
 struct LLColor4 { LLColor4 operator%(F32) const{return {};} };
+bool modern=false;
+namespace AeloAppearance {struct Tokens {LLColor4 surface;} tokens;}
+void plate(int,F32,LLColor4){calls.push_back("plate");}
 namespace AurexaChat { LLColor4 floatingInk(LLColor4 c){return c;} }
 struct Accent { LLColor4 get() const{return {};} } accent;
 struct Image {
@@ -80,14 +85,18 @@ void render(){calls.clear();
 ''' + render + r'''
 }
 int main(){
+ for(bool mode:{false,true}){modern=mode;decorations=true;hasTag=true;artReady=true;avatar.avatar=true;mSourceObject=&avatar;layout.name_height=40.f;
  render();assert((calls==std::vector<std::string>{"shop"}));
  artReady=false;render();assert((calls==std::vector<std::string>{"shop"}));
- hasTag=false;render();assert((calls==std::vector<std::string>{"badge","accent","shop"}));
- hasTag=true;decorations=false;render();assert((calls==std::vector<std::string>{"badge","accent","shop"}));
- decorations=true;avatar.avatar=false;render();assert((calls==std::vector<std::string>{"badge","accent"}));
- mSourceObject=nullptr;render();assert((calls==std::vector<std::string>{"badge","accent"}));
+ const auto plain=modern?std::vector<std::string>{"plate","shop"}:std::vector<std::string>{"badge","accent","shop"};
+ hasTag=false;render();assert(calls==plain);
+ hasTag=true;decorations=false;render();assert(calls==plain);
+ const auto object=modern?std::vector<std::string>{"plate"}:std::vector<std::string>{"badge","accent"};
+ decorations=true;avatar.avatar=false;render();assert(calls==object);
+ mSourceObject=nullptr;render();assert(calls==object);
  mSourceObject=&avatar;avatar.avatar=true;layout.name_height=0.f;render();assert(calls.empty());
  assert(!AurexaShop::nameTagEquipped(LLUUID{true}));
+ }
 }
 ''')
 
@@ -190,11 +199,12 @@ int main(){
 ''')
 
 
-def sdk_syntax(sources=None,log_name='contact-ui-sdk-syntax.log'):
+def sdk_syntax(sources=None,log_name='contact-ui-sdk-syntax.log',checkout=None):
     """Check types without PCH, objects or linking. Baseline SDK headers emit
     warnings when parsed outside their normal PCH; production flags stay intact.
     """
-    log=ROOT/'build-work/viewer/build-vc170-64/newview/secondlife-bin.dir/Release/secondlife-bin.tlog/CL.command.1.tlog'
+    prepared=ROOT/(checkout or 'build-work/viewer')
+    log=prepared/'build-vc170-64/newview/secondlife-bin.dir/Release/secondlife-bin.tlog/CL.command.1.tlog'
     flags=next(s for s in log.read_text(encoding='utf-16').splitlines() if s.startswith('/c '))
     parse=ctypes.windll.shell32.CommandLineToArgvW
     parse.argtypes=[ctypes.c_wchar_p,ctypes.POINTER(ctypes.c_int)]
@@ -215,7 +225,7 @@ def sdk_syntax(sources=None,log_name='contact-ui-sdk-syntax.log'):
         if sources is None:sources=(NV/'llaurexashoes.cpp',NV/'llhudnametag.cpp',UI/'lltoolbar.cpp')
         for index,source in enumerate(sources):
             options=['/nologo','/Zs','/Y-','/EHsc','/W3','/WX-','/utf-8','/external:W0',
-                     '/I'+str(source.parent),'/I'+str(ROOT/'build-work/viewer'/source.relative_to(ROOT/'source').parent),'/I'+str(UI),'/I'+str(ROOT/'source/indra/llrender'),'/I'+str(NV),'/I'+str(ROOT/'build-work/viewer/indra/newview'),*selected,str(source)]
+                     '/I'+str(source.parent),'/I'+str(prepared/source.relative_to(ROOT/'source').parent),'/I'+str(UI),'/I'+str(ROOT/'source/indra/llrender'),'/I'+str(NV),'/I'+str(prepared/'indra/newview'),*selected,str(source)]
             response=p/f'syntax-{index}.rsp'
             response.write_text(subprocess.list2cmdline(options),encoding='utf-8')
             batch=p/f'syntax-{index}.cmd'

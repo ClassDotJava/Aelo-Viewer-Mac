@@ -29,6 +29,7 @@
 #include "llaurexastickers.h"
 #include "llpanelprofile.h"
 #include "llaurexashop.h"
+#include "llaurexashoes.h"
 #include "rpsocial.h"
 #include "llaurexasocial.h"
 #include "llvoavatar.h"
@@ -2820,17 +2821,21 @@ void LLPanelProfileSecondLife::updateAurexaLayout()
         if (mDescriptionEdit) layoutShowcase();
         return;
     }
-    const S32 width=getRect().getWidth()-64;
+    mFrameLayoutInsets=profileAppearance()==0 ? AurexaShop::profileFrameInsets(getAvatarId()) : std::array<S32,4>{};
+    const S32 left=llmax(32,mFrameLayoutInsets[0]),right=llmax(32,mFrameLayoutInsets[2]);
+    const S32 footer=llmax(0,mFrameLayoutInsets[3]-8);
+    const S32 width=getRect().getWidth()-left-right;
     const bool own=getSelfProfile();
     const S32 details=own ? 126 : 154;
     const S32 main=width-details-(own ? 170 : 12);
-    primary->setRect(LLRect(32,46,32+main,12));
-    getChild<LLButton>("aurexa_toggle_details")->setRect(LLRect(getRect().getWidth()-32-details,46,getRect().getWidth()-32,12));
-    getChild<LLButton>("aurexa_decorate")->setRect(LLRect(44+main,46,190+main,12));
+    primary->setRect(LLRect(left,46+footer,left+main,12+footer));
+    getChild<LLButton>("aurexa_toggle_details")->setRect(LLRect(getRect().getWidth()-right-details,46+footer,getRect().getWidth()-right,12+footer));
+    getChild<LLButton>("aurexa_decorate")->setRect(LLRect(left+12+main,46+footer,left+158+main,12+footer));
     const S32 privacy_height=getChild<LLComboBox>("hide_age")->getVisible() ? 76 : 40;
     auto* settings=getChild<LLView>("settings_panel");
-    settings->reshape(getRect().getWidth()-64,privacy_height);settings->setOrigin(32,60);
-    LLRect rect=stack->getRect();rect.mBottom=own && mAllowEdit ? 72+privacy_height : 60;
+    settings->reshape(width,privacy_height);settings->setOrigin(left,60+footer);
+    LLRect rect=stack->getRect();rect.mLeft=left;rect.mRight=getRect().getWidth()-right;
+    rect.mBottom=(own && mAllowEdit ? 72+privacy_height : 60)+footer;
     stack->reshape(rect.getWidth(),rect.getHeight());stack->setOrigin(rect.mLeft,rect.mBottom);
     const S32 field_left=settings->getRect().getWidth()-254;
     getChild<LLComboBox>("show_in_search")->setRect(LLRect(field_left,privacy_height-8,field_left+240,privacy_height-36));
@@ -2899,20 +2904,24 @@ void LLPanelProfileSecondLife::refreshShowcaseGroups()
 
 void LLPanelProfileSecondLife::layoutShowcase()
 {
-    const S32 width = getRect().getWidth();
-    const S32 height = getRect().getHeight();
+    mFrameLayoutInsets = profileAppearance()==0 ? AurexaShop::profileFrameInsets(getAvatarId()) : std::array<S32,4>{};
+    const S32 leftOutset=llmax(0,mFrameLayoutInsets[0]-16), rightOutset=llmax(0,mFrameLayoutInsets[2]-16);
+    const S32 topOutset=llmax(0,mFrameLayoutInsets[1]-12), bottomOutset=llmax(0,mFrameLayoutInsets[3]-10);
+    const S32 width = llmax(1,getRect().getWidth()-leftOutset-rightOutset);
+    const S32 height = getRect().getHeight()-topOutset;
     const bool wide = width >= 700;
     const bool own = getSelfProfile();
     const bool sideActions = width >= (own ? 740 : 870);
-    const S32 headerBottom = sideActions ? 234 : 270;
+    const S32 headerBase = sideActions ? 234 : 270;
+    const S32 headerBottom = headerBase + (getChild<LLView>("aelo_footwear")->getVisible() ? 22 : 0);
     const S32 right = width - 28;
     const S32 actionTop = sideActions ? 175 : 228;
     const S32 primaryLeft = right - (own ? 328 : 436);
     const auto place = [](LLView* view, S32 topEdge, S32 x, S32 y, S32 w, S32 h) {
         view->setShape(LLRect(x, topEdge-y, x+llmax(1,w), topEdge-y-h));
     };
-    const auto header = [this, height, &place](const char* name, S32 x, S32 y, S32 w, S32 h) {
-        place(getChild<LLView>(name), height, x, y, w, h);
+    const auto header = [this, height, leftOutset, &place](const char* name, S32 x, S32 y, S32 w, S32 h) {
+        place(getChild<LLView>(name), height, x+leftOutset, y, w, h);
     };
     const S32 nameRight = sideActions ? primaryLeft - 12 : right;
     header("aurexa_profile_banner", 16, 12, width-32, 142);
@@ -2928,6 +2937,7 @@ void LLPanelProfileSecondLife::layoutShowcase()
     header("profile_readable_mode", right-128, actionTop, 88, 30);
     header("agent_actions_menu", right-32, actionTop, 32, 30);
     header("aelo_activity", sideActions ? right-136 : 20, sideActions ? 208 : 230, 90, 22);
+    header("aelo_footwear", 20, headerBase, right - 20, 18);
 
     if (auto* tabs = getParentByType<LLTabContainer>(); tabs && tabs->getTabCount()>0)
     {
@@ -2941,7 +2951,7 @@ void LLPanelProfileSecondLife::layoutShowcase()
     }
 
     auto* viewport = getChild<LLScrollContainer>("profile_body_scroll");
-    viewport->setShape(LLRect(16,height-headerBottom-12,width-16,10));
+    viewport->setShape(LLRect(leftOutset+16,height-headerBottom-12,leftOutset+width-16,llmax(10,bottomOutset)));
     auto* body = getChild<LLPanel>("profile_body");
     const S32 bodyWidth = llmax(1,viewport->getRect().getWidth()-viewport->getSize()-2);
     constexpr S32 gap = 12, inset = 14, tileHeight = 74;
@@ -3064,6 +3074,15 @@ void LLPanelProfileSecondLife::layoutShowcase()
 
 void LLPanelProfileSecondLife::draw()
 {
+    auto* footwear = getChild<LLTextBox>("aelo_footwear");
+    const auto& footwearText = AurexaShoes::footwearSummary();
+    const bool showFootwear = mLayeredProfile && getSelfProfile() && !footwearText.empty();
+    if (showFootwear && footwear->getText() != footwearText) footwear->setText(footwearText);
+    if (footwear->getVisible() != showFootwear)
+    {
+        footwear->setVisible(showFootwear);
+        if (mLayeredProfile) layoutShowcase();
+    }
     const auto role=AurexaShop::roleLabel(getAvatarId());
     const auto appearance = profileAppearance();
     const bool decorationsEnabled = gSavedSettings.getBOOL("AurexaProfileDecorations");
@@ -3077,6 +3096,8 @@ void LLPanelProfileSecondLife::draw()
     const bool editingAbout = getChild<LLView>("about_buttons_panel")->getVisible();
     auto* activeSlot = activity && !editingAbout && !getChild<LLView>("aurexa_details")->getVisible()
         ? getChild<LLLayoutPanel>("activity_" + activity.position) : nullptr;
+    const auto frameInsets=appearance==0 ? AurexaShop::profileFrameInsets(getAvatarId()) : std::array<S32,4>{};
+    if(frameInsets!=mFrameLayoutInsets)updateAurexaLayout();
     if (mLayeredProfile)
     {
         auto* activityButton = getChild<LLButton>("aelo_activity");
@@ -3201,12 +3222,11 @@ void LLPanelProfileSecondLife::draw()
             AurexaShop::drawCardFrame(getAvatarId(), this);
         }
     }
-    if (freeStickers)
-        AurexaStickers::draw(getAvatarId(), this, {}, AurexaStickers::Layer::Behind);
     if (mLayeredProfile)
     {
         const S32 headerBottom = getChild<LLView>("profile_body_scroll")->getRect().mTop+12;
-        profileCard(LLRect(16,bounds.mTop-153,bounds.mRight-16,headerBottom), true);
+        profileCard(LLRect(llmax(16,mFrameLayoutInsets[0]),bounds.mTop-llmax(0,mFrameLayoutInsets[1]-12)-153,
+                           bounds.mRight-llmax(16,mFrameLayoutInsets[2]),headerBottom), true);
         const auto chipSurface = AurexaProfileDraw::mix(profileSurface(), profileColor("AurexaText"), .10f);
         for (const char* name : {"aelo_role", "online_layout", "friend_layout"})
         {
@@ -3305,73 +3325,49 @@ void LLPanelProfileSecondLife::draw()
     {
         if (mLayeredProfile)
         {
-            const auto banner = profileRelative(getChild<LLView>("aurexa_profile_banner"), this);
             const auto portraitTop = profileRelative(mSecondLifePicLayout, this).mTop;
             {
                 const LLLocalClipRect abovePortrait(LLRect(bounds.mLeft,bounds.mTop,bounds.mRight,portraitTop));
                 AurexaShop::drawCardFrame(getAvatarId(), this);
             }
-            if (showStickers && !freeStickers)
-            {
-                const auto zones = AurexaStickers::bannerZones(banner);
-                AurexaStickers::draw(getAvatarId(), this, zones);
-            }
         }
         else
         {
             AurexaShop::drawCardFrame(getAvatarId(),this);
-            if (showStickers && !freeStickers) AurexaStickers::draw(getAvatarId(),this);
         }
-        if (freeStickers)
+    }
+    {
+        const LLLocalClipRect bodyClip(mLayeredProfile ? profileBodyViewport() : getLocalRect(), mLayeredProfile);
+        if (cover && coverRect.isValid())
+            AurexaProfileDraw::rounded(coverRect,4.f,LLColor4::white,LLColor4::white,
+                cover->getImage(),cover->getClipRegion());
+        if (spotify && spotify->getVisible())
         {
-            std::array<LLRect, 16> protectedAreas;
-            size_t count = 0;
-            const auto protect = [&](LLView* view, const LLRect& clip)
+            const LLRect box = profileRelative(spotify,this);
+            const LLColor4 background(.08f,.08f,.08f,1.f);
+            AurexaProfileDraw::rounded(box, 5.f, background, background);
+            if (auto logo = LLUI::getUIImage("AeloSpotifyWordmark"); logo && logo->getWidth() > 0)
             {
-                if (!view || !view->isInVisibleChain()) return;
-                auto rect = profileRelative(view, this);
-                rect.stretch(3);
-                rect.intersectWith(clip);
-                if (!rect.isEmpty() && count < protectedAreas.size()) protectedAreas[count++] = rect;
-            };
-            protect(mSecondLifePicLayout, bounds);
-            if (mLayeredProfile) {
-                const S32 headerBottom = getChild<LLView>("profile_body_scroll")->getRect().mTop + 12;
-                protectedAreas[count++] = LLRect(13, bounds.mTop - 150, bounds.mRight - 13, headerBottom - 3);
+                const S32 height = ll_round(76.f * logo->getHeight() / logo->getWidth());
+                logo->draw(box.getCenterX()-38, box.getCenterY()-height/2, 76, height);
             }
-            else {
-                for (const auto* name : {"display_name", "user_name", "aelo_role", "about_buttons_panel",
-                                         "aurexa_primary", "aurexa_decorate", "aurexa_toggle_details"})
-                    protect(findChild<LLView>(name), bounds);
-            }
-            protect(mAgentActionMenuButton, bounds);
-            protect(findChild<LLView>("aelo_activity"), bounds);
-            const LLRect viewport = mLayeredProfile ? profileBodyViewport() : bounds;
-            for (const auto* name : {"about_panel", "groups_panel", "aurexa_details", "settings_panel"})
-                protect(findChild<LLView>(name), viewport);
-            if (activeSlot) protect(activeSlot, viewport);
-            if (mLayeredProfile && viewport.mRight < bounds.mRight)
-                protectedAreas[count++] = LLRect(viewport.mRight - 2, viewport.mTop, bounds.mRight, viewport.mBottom);
-            AurexaStickers::draw(getAvatarId(), this, {}, AurexaStickers::Layer::Top,
-                                 std::span(protectedAreas).first(count));
         }
+    }
+    // Stickers are the final profile pass, above frames, cards and media art.
+    // Do not inherit the body viewport clip or cut holes over profile controls.
+    if (showStickers)
+    {
+        if (freeStickers)
+            AurexaStickers::draw(getAvatarId(), this, {}, AurexaStickers::Layer::Foreground);
+        else if (mLayeredProfile)
+        {
+            const auto banner = profileRelative(getChild<LLView>("aurexa_profile_banner"), this);
+            const auto zones = AurexaStickers::bannerZones(banner);
+            AurexaStickers::draw(getAvatarId(), this, zones);
+        }
+        else AurexaStickers::draw(getAvatarId(), this);
     }
     else AurexaStickers::clearEditorTarget(this);
-    const LLLocalClipRect bodyClip(mLayeredProfile ? profileBodyViewport() : getLocalRect(), mLayeredProfile);
-    if (cover && coverRect.isValid())
-        AurexaProfileDraw::rounded(coverRect,4.f,LLColor4::white,LLColor4::white,
-            cover->getImage(),cover->getClipRegion());
-    if (spotify && spotify->getVisible())
-    {
-        const LLRect box = profileRelative(spotify,this);
-        const LLColor4 background(.08f,.08f,.08f,1.f);
-        AurexaProfileDraw::rounded(box, 5.f, background, background);
-        if (auto logo = LLUI::getUIImage("AeloSpotifyWordmark"); logo && logo->getWidth() > 0)
-        {
-            const S32 height = ll_round(76.f * logo->getHeight() / logo->getWidth());
-            logo->draw(box.getCenterX()-38, box.getCenterY()-height/2, 76, height);
-        }
-    }
 }
 
 bool LLPanelProfileSecondLife::handleMouseDown(S32 x,S32 y,MASK mask){return (profileAppearance()==0&&AurexaStickers::mouseDown(getAvatarId(),this,x,y,mask))||LLPanel::handleMouseDown(x,y,mask);}

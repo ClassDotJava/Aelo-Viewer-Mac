@@ -2,13 +2,17 @@
  * SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexashoes.h"
+#include "llaurexafootwear.h"
 #include "llaurexashoecontact.h"
 #include "llaurexapose.h"
 #include "llagent.h"
+#include "llagentwearables.h"
+#include "llappearancemgr.h"
 #include "llvoavatarself.h"
 #include "llviewerjointattachment.h"
 #include "llvovolume.h"
 #include "llviewercontrol.h"
+#include "llviewerregion.h"
 #include "llvolume.h"
 #include "lltextureentry.h"
 #include "llgltfmaterial.h"
@@ -17,6 +21,7 @@
 #include "llmatrix4a.h"
 #include "lljoint.h"
 #include "llworld.h"
+#include "workqueue.h"
 #include <limits>
 #include <vector>
 #include <cmath>
@@ -26,6 +31,244 @@ namespace {
 std::string message="Automatic shoe height is off.";
 bool once=false;F64 onceUntil=0.;
 LLUUID owner;bool running=false;F32 original=0.f,last=0.f;F64 next=0.,last_send=0.;
+
+struct FootFrame
+{
+    LLVector3 toe;
+    LLVector3 forward;
+    LLVector3 side;
+    F32 length = 0.f;
+};
+
+struct FootwearProbe
+{
+    LLUUID avatar;
+    LLUUID region;
+    U64 generation = 0;
+    F64 nextScan = 0.;
+    bool pending = false;
+    std::string summary;
+    std::string details;
+};
+
+FootwearProbe selfProbe, hoverProbe;
+
+bool footFrame(LLVOAvatar& avatar, const char* footName, const char* toeName, FootFrame& frame)
+{
+    auto* foot = avatar.getJoint(footName);
+    auto* toe = avatar.getJoint(toeName);
+    if (!foot || !toe) return false;
+    frame.toe = toe->getWorldPosition();
+    frame.forward = frame.toe - foot->getWorldPosition();
+    frame.length = frame.forward.length();
+    frame.forward.mV[VZ] = 0.f;
+    if (!frame.toe.isFinite() || !std::isfinite(frame.length) || frame.length < .035f || frame.forward.normalize() < .012f)
+        return false;
+    frame.side = LLVector3(-frame.forward.mV[VY], frame.forward.mV[VX], 0.f);
+    return true;
+}
+
+// Copy a fixed number of representative, already-loaded samples. The worker
+// never dereferences viewer objects, drawable volumes, or live joint data.
+AurexaFootwear::Scan stageFootwear(LLVOAvatar& avatar)
+{
+    AurexaFootwear::Scan scan;
+    const bool self = avatar.isSelf();
+    std::set<LLUUID> declaredBody;
+    if (self)
+    {
+        auto outfit = LLAppearanceMgr::instance().getBaseOutfitUUID();
+        if(outfit.isNull())outfit=LLAppearanceMgr::instance().getCOF();
+        const auto choices = gSavedPerAccountSettings.getLLSD("AeloRigPreviewBodyParts")[outfit.asString()];
+        for (const auto* field : {"part_body", "part_feet"})
+            if (choices[field].asUUID().notNull()) declaredBody.insert(choices[field].asUUID());
+    }
+    const bool wearablesReady = !self || gAgentWearables.areWearablesLoaded();
+    scan.systemShoes = self && wearablesReady && avatar.isWearingWearableType(LLWearableType::WT_SHOES);
+    scan.partial = !avatar.isFullyLoaded() || !wearablesReady;
+    FootFrame feet[2];
+    if (!footFrame(avatar, "mFootLeft", "mToeLeft", feet[0]) || !footFrame(avatar, "mFootRight", "mToeRight", feet[1]))
+    {
+        scan.partial = true;
+        return scan;
+    }
+    for (std::size_t side = 0; side < 2; ++side) scan.footLength[side] = feet[side].length;
+
+    struct Part { LLViewerObject* object; int anchor; };
+    std::array<Part, 64> parts{};
+    std::size_t partCount = 0;
+    const auto addPart = [&](LLViewerObject* object, int anchor)
+    {
+        if (!object || object->isDead()) return;
+        if (self && declaredBody.contains(object->getAttachmentItemID())) return;
+        if (partCount == parts.size()) { scan.partial = true; return; }
+        parts[partCount++] = {object, anchor};
+    };
+    for (const auto& [index, point] : avatar.mAttachmentPoints)
+    {
+        if (!point || point->getIsHUDAttachment()) continue;
+        const auto& name = point->getName();
+        const int anchor = name == "Left Foot" ? 0 : name == "Right Foot" ? 1 : -1;
+        for (const auto& object : point->mAttachedObjects) addPart(object.get(), anchor);
+    }
+
+    int budget = 2600;
+    for (std::size_t index = 0; index < partCount; ++index)
+    {
+        const auto [object, anchor] = parts[index];
+        for (const auto& child : object->getChildren()) addPart(child.get(), anchor);
+        const auto* mesh = dynamic_cast<LLVOVolume*>(object);
+        if (!mesh || mesh->getControlAvatar()) continue;
+        if (!mesh->mDrawable || !mesh->getVolume() || (mesh->isMesh() && !mesh->getVolume()->isMeshAssetLoaded()))
+        {
+            scan.partial = true;
+            continue;
+        }
+        const auto* volume = mesh->getVolume();
+        const auto* skin = mesh->getSkinInfo();
+        if (mesh->isMesh() && !skin && !mesh->isSkinInfoUnavaliable())
+        {
+            scan.partial = true;
+            continue;
+        }
+        if (!skin && anchor < 0)
+        {
+            const LLVector3 center = mesh->getRenderPosition();
+            if ((center - feet[0].toe).lengthSquared() > .75f && (center - feet[1].toe).lengthSquared() > .75f)
+                continue;
+        }
+        LLMatrix4a palette[LL_MAX_JOINTS_PER_MESH_OBJECT];
+        int sides[LL_MAX_JOINTS_PER_MESH_OBJECT];
+        U32 joints = 0;
+        if (skin)
+        {
+            joints = LLSkinningUtil::getMeshJointCount(skin);
+            if (!joints || joints > LL_MAX_JOINTS_PER_MESH_OBJECT || skin->mInvBindMatrix.size() < joints || skin->mJointNames.size() < joints)
+            {
+                scan.partial = true;
+                continue;
+            }
+            bool hasFootJoint = false;
+            for (U32 joint = 0; joint < joints; ++joint)
+            {
+                sides[joint] = AurexaShoeContact::jointFoot(skin->mJointNames[joint]);
+                hasFootJoint |= sides[joint] >= 0;
+            }
+            if (!hasFootJoint) continue;
+            LLSkinningUtil::initSkinningMatrixPalette(palette, static_cast<S32>(joints), skin, &avatar);
+        }
+        if (budget <= 0) { scan.partial = true; break; }
+
+        AurexaFootwear::Shape shape;
+        shape.rigged = skin != nullptr;
+        if (anchor >= 0) shape.anchored[static_cast<std::size_t>(anchor)] = true;
+        const S32 maxFaces = llmin(volume->getNumVolumeFaces(), mesh->getNumTEs());
+        const S32 perFace = llclamp(144 / llmax(1, maxFaces), 5, 144);
+        for (S32 face = 0; face < maxFaces && budget > 0; ++face)
+        {
+            const auto* te = mesh->getTE(static_cast<U8>(face));
+            if (!te) continue;
+            const auto* material = te->getGLTFRenderMaterial();
+            if (!AurexaShoeContact::visibleFace(te->getColor().mV[3], material != nullptr,
+                material && material->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_OPAQUE,
+                material ? material->mBaseColor.mV[3] : 1.f)) continue;
+            const auto& geometry = volume->getVolumeFace(face);
+            if (!geometry.mPositions || (skin && !geometry.mWeights)) continue;
+            const S32 count = llmin(geometry.mNumVertices, perFace);
+            for (S32 sample = 0; sample < count && budget > 0; ++sample, --budget)
+            {
+                const S32 vertex = AurexaShoeContact::sampleVertex(geometry.mNumVertices, sample, count);
+                LLVector3 position;
+                int weighted = -1;
+                if (skin)
+                {
+                    auto packed = geometry.mWeights[vertex];
+                    F32* weights = packed.getF32ptr();
+                    if (!AurexaShoeContact::validSkinWeights(weights, static_cast<S32>(joints))) continue;
+                    weighted = AurexaShoeContact::weightedFoot(weights, sides);
+                    if (weighted < 0) { ++shape.outside; continue; }
+                    LLMatrix4a transform;
+                    LLVector4a bound, posed;
+                    LLSkinningUtil::getPerVertexSkinMatrix(weights, palette, false, transform, joints);
+                    skin->mBindShapeMatrix.affineTransform(geometry.mPositions[vertex], bound);
+                    transform.affineTransform(bound, posed);
+                    position = LLVector3(posed.getF32ptr());
+                }
+                else position = mesh->volumePositionToAgent(LLVector3(geometry.mPositions[vertex].getF32ptr()));
+                if (!position.isFinite()) continue;
+                const int closest = (position - feet[0].toe).lengthSquared() <= (position - feet[1].toe).lengthSquared() ? 0 : 1;
+                const auto side = static_cast<std::size_t>(weighted >= 0 ? weighted : anchor >= 0 ? anchor : closest);
+                const auto& frame = feet[side];
+                const LLVector3 delta = position - frame.toe;
+                const F32 forward = 1.f + delta * frame.forward / frame.length;
+                const F32 lateral = delta * frame.side / frame.length;
+                const F32 up = delta.mV[VZ] / frame.length;
+                if (forward < -.85f || forward > 2.4f || std::abs(lateral) > 1.2f || up < -1.8f || up > 6.f)
+                {
+                    ++shape.outside;
+                    continue;
+                }
+                shape.feet[side].push_back({forward, lateral, up});
+                shape.weighted[side] = weighted >= 0;
+            }
+        }
+        if (!shape.feet[0].empty() || !shape.feet[1].empty()) scan.shapes.push_back(std::move(shape));
+    }
+    // An avatar without attachments can show visible system feet. An unknown
+    // custom body or obscured foot does not establish barefoot on its own.
+    scan.bareFeetVisible = self && !scan.partial && partCount == 0 &&
+        avatar.isTextureVisible(LLAvatarAppearanceDefines::TEX_LOWER_BAKED);
+    return scan;
+}
+
+void updateFootwearProbe(LLVOAvatar& avatar, FootwearProbe& probe)
+{
+    if (avatar.isDead() || !avatar.isBuilt() || !avatar.getRegion() || !gAgent.getRegion() ||
+        (!avatar.isSelf() && avatar.isImpostor())) return;
+    const auto& region = gAgent.getRegion()->getRegionID();
+    if (probe.avatar != avatar.getID() || probe.region != region)
+    {
+        probe.avatar = avatar.getID();
+        probe.region = region;
+        ++probe.generation;
+        probe.nextScan = 0.;
+        probe.pending = false;
+        probe.summary.clear();
+        probe.details.clear();
+    }
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    if (probe.pending || now < probe.nextScan) return;
+    probe.nextScan = now + (avatar.isSelf() ? 2. : 3.);
+    if (avatar.isSitting() || avatar.getVelocity().lengthSquared() > .16f) return;
+    const auto main = LL::WorkQueue::getInstance("mainloop");
+    const auto worker = LL::WorkQueue::getInstance("General");
+    if (!main || !worker) return;
+    auto scan = stageFootwear(avatar);
+    const U64 generation = probe.generation;
+    probe.pending = main->postTo(worker, [scan = std::move(scan)] { return AurexaFootwear::classify(scan); },
+        [target = &probe, generation](const AurexaFootwear::Result& result)
+        {
+            if (target->generation != generation) return;
+            target->pending = false;
+            std::string labels[2];
+            std::string descriptions[2];
+            for (std::size_t side = 0; side < result.size(); ++side)
+            {
+                const auto& foot = result[side];
+                labels[side] = AurexaFootwear::label(foot.kind);
+                if (foot.heel >= .02f) labels[side] += llformat(" %.0f cm", static_cast<double>(foot.heel) * 100.);
+                descriptions[side] = labels[side] + llformat(" · %.0f%% · %zu samples", static_cast<double>(foot.confidence) * 100., foot.samples);
+                if (foot.samples)
+                    descriptions[side] += llformat(" (%s), platform %.0f cm, shaft %.0f cm, %s toes",
+                        foot.rigged ? "rigged" : "unrigged", static_cast<double>(foot.platform) * 100.,
+                        static_cast<double>(foot.shaft) * 100., foot.covered ? "covered" : "exposed");
+            }
+            target->details = "Left: " + descriptions[0] + "\nRight: " + descriptions[1];
+            const bool known = std::any_of(result.begin(), result.end(), [](const auto& foot) { return foot.confidence > 0.f; });
+            target->summary = !known ? std::string{} : "Footwear: " + (labels[0] == labels[1]
+                ? labels[0] : "Left " + labels[0] + " · Right " + labels[1]);
+        });
+}
 // Attachment anchors are not a rigged shoe's rendered position. Prefer meshes
 // with a small lower-leg joint palette before spending the bounded sample budget
 // on full bodies and other attachments.
@@ -39,11 +282,31 @@ S32 priority(LLViewerObject* object){
 }
 }
 const std::string& AurexaShoes::status(){return message;}
+const std::string& AurexaShoes::footwearSummary()
+{
+    static const std::string empty;
+    return gSavedSettings.getBOOL("AurexaFootwearDetection") && selfProbe.avatar == gAgent.getID() ? selfProbe.summary : empty;
+}
+
+const std::string& AurexaShoes::footwearDetails()
+{
+    static const std::string waiting = "Waiting for a standing avatar with loaded footwear.";
+    return selfProbe.avatar == gAgent.getID() && !selfProbe.details.empty() ? selfProbe.details : waiting;
+}
+
+std::string AurexaShoes::hoveredFootwear(LLVOAvatar& avatar)
+{
+    if (!gSavedSettings.getBOOL("AurexaFootwearDetection") || avatar.isSelf() || avatar.isImpostor()) return {};
+    updateFootwearProbe(avatar, hoverProbe);
+    return hoverProbe.avatar == avatar.getID() ? hoverProbe.summary : std::string{};
+}
+
 void AurexaShoes::snapOnce(){once=true;onceUntil=LLFrameTimer::getTotalSeconds()+10.;next=0.;message="Waiting for stable loaded shoe contact...";}
 void AurexaShoes::update()
 {
     if(!isAgentAvatarValid())return;
     auto* av=gAgentAvatarp.get();const F64 now=LLFrameTimer::getTotalSeconds();
+    if (gSavedSettings.getBOOL("AurexaFootwearDetection")) updateFootwearProbe(*av, selfProbe);
     if(owner!=gAgent.getID()){owner=gAgent.getID();running=false;next=0.;}
     if(once&&now>onceUntil){once=false;message="Snap timed out. Stand still with loaded shoe mesh and try again.";}
     const bool automatic=gSavedSettings.getBOOL("AurexaAutoShoeHeight");

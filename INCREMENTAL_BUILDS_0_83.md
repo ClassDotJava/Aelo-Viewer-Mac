@@ -26,6 +26,25 @@ The original launcher keeps its conservative header-change repair behavior. For 
 
 Do not delete the working build folder between routine builds or choose a new working directory each time. Downloaded dependencies and compiler output live there. Source ZIPs and installers do not contain that local compilation history.
 
+### If the build reports a locked compiler PDB
+
+`C1041` for `secondlife-bin.dir/Release/vc143.pdb`, sometimes followed by
+`D8050`, can mean a compiler from an earlier attempt still owns the symbol file.
+The launcher now checks for those compilers before preparing source, and prevents
+two launchers from using the same folder or checkout. Its `.aelo-build.lock` and
+`.aelo-launcher.lock` files can remain after exit: only the OS leases matter, so
+do not delete these files to unlock a running build.
+
+Let an active build finish. If the earlier build has exited, inspect the PID in
+the message and close only the verified abandoned build process. The launcher
+does not terminate processes automatically. Retry **BUILD_AELO_INCREMENTAL.cmd**
+after the lock is released; preserve the PDB, objects and downloaded dependencies.
+The latest failure log is retained, and the next accepted build archives it.
+
+MSVC also receives explicit `/FS` to serialize compiler PDB writes; this does not
+replace the check for an abandoned process. See
+[Microsoft's /FS documentation](https://learn.microsoft.com/en-us/cpp/build/reference/fs-force-synchronous-pdb-writes?view=msvc-170).
+
 ## Mac on GitHub Actions
 
 Push the updated build scripts, tests and `.github/workflows/build-macos.yml` from your Mac repository. Under **Actions > Build Aurexa for macOS > Run workflow**, choose:

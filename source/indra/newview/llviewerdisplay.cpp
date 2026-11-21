@@ -28,6 +28,7 @@
 #include "llaelorealism.h"
 #include "llaeloappearance.h"
 #include "llaelophotostudio.h"
+#include "llaeloreplay.h"
 #include "llaurexavisibility.h"
 #include "llrptopbar.h"
 
@@ -1641,6 +1642,11 @@ void render_ui(F32 zoom_factor, int subfield)
         gPipeline.renderFinalize();
     }
     updateAppearanceBlur();
+    if (!gSnapshot)
+    {
+        AeloReplay::beginFrame();
+        AeloReplay::capture(AeloReplay::Stage::World);
+    }
 
     {
         LLGLState::checkStates();
@@ -1650,6 +1656,7 @@ void render_ui(F32 zoom_factor, int subfield)
         if(!AurexaVisibility::active())render_hud_elements();
         LLGLState::checkStates();
         if(!AurexaVisibility::active())render_hud_attachments();
+        if (!gSnapshot) AeloReplay::capture(AeloReplay::Stage::Attachments);
 
         LLGLState::checkStates();
 
@@ -1684,11 +1691,14 @@ void render_ui(F32 zoom_factor, int subfield)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_UI("UI 2D"); //LL_RECORD_BLOCK_TIME(FTM_RENDER_UI_2D);
             if(AurexaVisibility::active())LLHUDObject::renderAllForTimer();else LLHUDObject::renderAll();
+            if (!gSnapshot) AeloReplay::capture(AeloReplay::Stage::Labels);
             render_ui_2d();
+            if (!gSnapshot) AeloReplay::capture(AeloReplay::Stage::Viewer);
         }
         AeloAppearance::sampleScene = nullptr;
 
         gViewerWindow->setup2DRender();
+        if (!gSnapshot) AeloReplay::drawIndicator();
         gViewerWindow->updateDebugText();
         gViewerWindow->drawDebugText();
     }

@@ -100,7 +100,7 @@
       </panel>
       <panel name="tab_lighting" label="Light" width="500" height="530" layout="topleft">
         <scroll_container name="lighting_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
-          <panel name="lighting_content" left="0" top="0" width="484" height="400" layout="topleft" background_visible="false">
+          <panel name="lighting_content" left="0" top="0" width="484" height="404" layout="topleft" background_visible="false">
             <text name="light_help" left="16" top="16" width="452" height="68" layout="topleft" value="Lighting changes are personal to your viewer. Camera Mode restores your previous environment when you exit unless you choose to keep the look." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <button name="light_day" left="16" top="100" width="216" height="30" layout="topleft" label="Daylight" label_shadow="false" />
             <button name="light_sunset" left="252" top="100" width="216" height="30" layout="topleft" label="Golden hour" label_shadow="false" />
@@ -109,6 +109,7 @@
             <slider name="RenderExposure" left="16" top="204" width="452" height="28" layout="topleft" label="Exposure" label_width="180" min_val=".5" max_val="4" increment=".01" show_text="true" control_name="RenderExposure" />
             <button name="lighting" left="16" top="256" width="452" height="30" layout="topleft" label="All sky / water presets…" label_shadow="false" />
             <check_box name="keep_look" left="16" top="312" width="452" height="28" layout="topleft" label="Keep my lighting and effects when exiting" />
+            <button name="weather_studio" left="16" top="356" width="452" height="32" label="Weather Studio…" layout="topleft" />
           </panel>
         </scroll_container>
       </panel>
@@ -144,7 +145,7 @@
       </panel>
       <panel name="tab_scenes" label="Scenes" width="500" height="530" layout="topleft">
         <scroll_container name="scenes_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
-          <panel name="scenes_content" left="0" top="0" width="484" height="824" layout="topleft" background_visible="false">
+          <panel name="scenes_content" left="0" top="0" width="484" height="868" layout="topleft" background_visible="false">
             <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves, Q/E rolls and R/F changes height. Tab releases the cursor so you can save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <line_editor name="scene_name" left="16" top="144" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name a new scene" />
             <combo_box name="scenes" left="16" top="186" width="452" height="30" layout="topleft" label="Choose a saved scene" />
@@ -167,6 +168,7 @@
             <button name="export" left="252" top="718" width="216" height="30" layout="topleft" label="Export scene…" label_shadow="false" />
             <button name="legacy_bookmarks" left="16" top="774" width="452" height="30" layout="topleft" label="Previous camera bookmarks…" label_shadow="false" />
             <button name="scene_setup" left="16" top="100" width="452" height="30" layout="topleft" label="Frame a viewpoint · free camera" />
+            <button name="shared_photo" left="16" top="820" width="452" height="32" label="Shared Photo Sessions…" layout="topleft" />
           </panel>
         </scroll_container>
       </panel>

@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: LGPL-2.1-only
+#include "llviewerprecompiledheaders.h"
+#include "llaelophotosession.h"
+#include "llaeloflycam.h"
+#include "llaelophotostudio.h"
+#include "llaeloposestand.h"
+#include "llaurexarlv.h"
+#include "llaurexashopaccount.h"
+#include "llaurexashopapi.h"
+#include "llagent.h"
+#include "llagentcamera.h"
+#include "llagentui.h"
+#include "llavatarnamecache.h"
+#include "llbutton.h"
+#include "llcheckboxctrl.h"
+#include "llcombobox.h"
+#include "llcommandhandler.h"
+#include "lldate.h"
+#include "llfloaterreg.h"
+#include "llfontgl.h"
+#include "llframetimer.h"
+#include "llinstantmessage.h"
+#include "lllineeditor.h"
+#include "llmutelist.h"
+#include "llnotificationsutil.h"
+#include "llscrolllistctrl.h"
+#include "llsdjson.h"
+#include "llsdutil.h"
+#include "llsdutil_math.h"
+#include "llstartup.h"
+#include "lltextbox.h"
+#include "llviewerobjectlist.h"
+#include "llviewerobject.h"
+#include "llviewerregion.h"
+#include "llviewermessage.h"
+#include "llworld.h"
+#include <cmath>
+#include <map>
+
+namespace AeloPhotoSession
+{
+namespace
+{
+struct Session
+{
+    LLUUID id,host,agent,login,region,lastShot;
+    LLUUID pendingInvite;
+    std::map<LLUUID,F64> invited,guests;
+    LLSD desired,beforeCamera;
+    LLAgentCamera::PhotoView beforeNative;
+    bool following=false,beforeFlycam=false,online=false,busy=false,awaitingLink=false;
+    std::string base;
+    F64 shotAt=0.;
+    F64 nextFrame=0.,lastHost=0.,lastTick=0.,nextPong=0.,countdown=0.;
+    S32 sequence=0,lastSequence=-1;
+    U32 poseGeneration=0;
+    std::string requestedPose;
+} session;
+std::string statusText="Create a private session, then invite up to four nearby Aelo residents.";
+std::map<LLUUID,F64> offers;
+
+F64 now(){return LLFrameTimer::getElapsedSeconds();}
+bool current()
+{
+    return session.id.notNull()&&session.agent==gAgent.getID()&&session.login==gAgent.getSessionID()&&
+        gAgent.getRegion()&&session.region==gAgent.getRegion()->getRegionID()&&session.base==AurexaShopAPI::endpoint()&&!gDisconnected;
+}
+bool hosting(){return current()&&session.host==gAgent.getID();}
+Floater* ui(){return dynamic_cast<Floater*>(LLFloaterReg::findInstance("aelo_photo_session"));}
+bool choice(const char* key){auto* view=ui();return view&&view->getChild<LLCheckBoxCtrl>(key)->get();}
+void resetChoices()
+{
+    auto* view=LLFloaterReg::getInstance("aelo_photo_session");if(!view)return;
+    view->getChild<LLCheckBoxCtrl>("follow_camera")->setValue(false);
+    view->getChild<LLCheckBoxCtrl>("follow_pose")->setValue(false);
+}
+std::string name(const LLUUID& id)
+{
+    LLAvatarName found;if(LLAvatarNameCache::get(id,&found))return found.getDisplayName();
+    return "Resident "+id.asString().substr(0,8);
+}
+void received(const LLSD& value);
+void request(const std::string& action,LLSD body=LLSD::emptyMap())
+{
+    if(!current()||session.busy||AurexaShopAccount::token().empty())return;
+    const auto id=session.id,agent=session.agent,login=session.login;
+    const auto base=session.base,token=AurexaShopAccount::token();body["room"]=id;session.busy=true;
+    const auto target=body["avatar"].asUUID();
+    const auto path=action=="state"?"/v1/photo-sessions/state/"+id.asString():"/v1/photo-sessions/"+action;
+    AurexaShopAPI::request(base,path,AurexaShopAccount::token(),action=="state"?LLSD():body,
+        [id,agent,login,base,token,action,target](LLSD result)
+    {
+        if(!current()||session.id!=id||session.agent!=agent||session.login!=login||session.base!=base)return;
+        session.busy=false;
+        if(token!=AurexaShopAccount::token())return;
+        if(result.has("error"))
+        {
+            statusText=result["error"].asString();
+            const auto code=result["http_status"].asInteger();
+            if(code==401||(action!="invite"&&(code==404||code==409)))
+            {leave();statusText=result["error"].asString();}
+            else session.nextFrame=now()+2.;
+            return;
+        }
+        if(action=="invite")
+        {
+            if(result["invited"].asUUID()!=target||result["room"].asUUID()!=id)return;
+            session.invited[target]=now()+60.;std::string fullName;LLAgentUI::buildFullname(fullName);
+            const auto link="secondlife:///app/aelo_photo/"+id.asString()+"/"+session.host.asString()+"/"+session.region.asString();
+            send_improved_im(target,fullName,"Join my private Aelo photo session (same region; camera and poses are optional): "+link,IM_ONLINE,IM_NOTHING_SPECIAL,LLUUID::null);
+            statusText="Invitation sent to "+name(target)+". It expires in one minute.";
+        }
+        else received(result);
+    });
+}
+
+void releaseCamera(bool restore=true)
+{
+    if(!session.following)return;
+    if(restore&&session.agent==gAgent.getID()&&session.login==gAgent.getSessionID())
+    {
+        if(session.beforeFlycam)AeloFlycam::restore(session.beforeCamera);
+        else{AeloFlycam::stop(false);gAgentCamera.restorePhotoView(session.beforeNative);}
+    }
+    session.following=false;
+}
+void releasePose()
+{
+    if(session.poseGeneration&&session.poseGeneration==AeloPoseStand::playbackGeneration())AeloPoseStand::stop();
+    session.poseGeneration=0;
+}
+void pose(const std::string& key)
+{
+    if(!choice("follow_pose"))return;
+    if(key.empty()){releasePose();return;}
+    // An unrelated pose tool owns its animation until the resident ends it.
+    if(AeloPoseStand::active()&&session.poseGeneration!=AeloPoseStand::playbackGeneration())
+    {statusText="End your existing Pose Stand session before following the group pose.";return;}
+    if(AeloPoseStand::playPreset(key))session.poseGeneration=AeloPoseStand::playbackGeneration();
+}
+bool camera(const LLSD& value)
+{
+    if(!value.isMap()||value["region"].asUUID()!=session.region||!value["position"].isArray()||value["position"].size()!=3)return false;
+    const auto position=ll_vector3d_from_sd(value["position"]);
+    if(!position.isFinite()||(position-gAgent.getPositionGlobal()).length()>256.)return false;
+    for(const auto* key:{"yaw","pitch","roll","fov","focus_distance"})if(!value[key].isReal()||!std::isfinite(value[key].asReal()))return false;
+    return std::abs(value["yaw"].asReal())<=F_TWO_PI&&std::abs(value["pitch"].asReal())<=1.5&&
+        std::abs(value["roll"].asReal())<=F_TWO_PI&&value["fov"].asReal()>=.1&&value["fov"].asReal()<=2.5&&
+        value["focus_distance"].asReal()>=.1&&value["focus_distance"].asReal()<=256.;
+}
+void nearby()
+{
+    auto* view=ui();if(!view)return;auto* box=view->getChild<LLComboBox>("nearby");box->removeall();
+    uuid_vec_t ids;std::vector<LLVector3d> positions;LLWorld::getInstance()->getAvatars(&ids,&positions);
+    for(std::size_t i=0;i<ids.size()&&i<positions.size();++i)
+        if(ids[i]!=gAgent.getID()&&(positions[i]-gAgent.getPositionGlobal()).length()<96.&&!LLMuteList::getInstance()->isMuted(ids[i]))
+            if(auto* avatar=gObjectList.findObject(ids[i]);avatar&&avatar->getRegion()==gAgent.getRegion())box->add(name(ids[i]),ids[i]);
+}
+void create()
+{
+    if(active()||!gAgent.getRegion()||gDisconnected||LLStartUp::getStartupState()!=STATE_STARTED)return;
+    session={};session.id=LLUUID::generateNewID();session.host=session.agent=gAgent.getID();session.login=gAgent.getSessionID();session.region=gAgent.getRegion()->getRegionID();session.lastTick=session.lastHost=now();session.base=AurexaShopAPI::endpoint();
+    resetChoices();
+    statusText="Session ready. Invite a resident; they must accept before any camera or pose requests are used.";
+}
+class Invitation final:public LLCommandHandler
+{
+public:
+    Invitation():LLCommandHandler("aelo_photo",UNTRUSTED_CLICK_ONLY){}
+    bool handle(const LLSD& tokens,const LLSD&,const std::string&,LLMediaCtrl*) override
+    {
+        if(tokens.size()!=3)return false;
+        const LLUUID room(tokens[0].asString()),host(tokens[1].asString()),region(tokens[2].asString());
+        if(room.isNull()||host.isNull()||host==gAgent.getID()||region.isNull()||!gAgent.getRegion()||
+           region!=gAgent.getRegion()->getRegionID()||LLMuteList::getInstance()->isMuted(host))return false;
+        if(active()){statusText="Leave your current photo session before joining another.";LLFloaterReg::showInstance("aelo_photo_session");return true;}
+        if(offers.size()>64)offers.clear();
+        if(offers.count(host)&&now()-offers[host]<30.)return true;
+        offers[host]=now();const auto deadline=now()+60.;const auto account=gAgent.getID(),login=gAgent.getSessionID();
+        LLSD args;args["HOST"]=name(host);
+        LLNotificationsUtil::add("AeloPhotoSessionInvite",args,LLSD(),[room,host,region,deadline,account,login](const LLSD& notice,const LLSD& reply)
+        {
+            if(LLNotificationsUtil::getSelectedOption(notice,reply)!=0||active()||now()>deadline||account!=gAgent.getID()||login!=gAgent.getSessionID()||
+               !gAgent.getRegion()||region!=gAgent.getRegion()->getRegionID()||LLMuteList::getInstance()->isMuted(host))return false;
+            session={};session.id=room;session.host=host;session.region=region;session.agent=account;session.login=login;session.lastHost=session.lastTick=now();session.base=AurexaShopAPI::endpoint();
+            LLFloaterReg::showInstance("aelo_photo_session");resetChoices();statusText="Joining the photo session. Camera and pose following remain your choice.";return false;
+        });return true;
+    }
+} invitation;
+}
+
+bool active(){return current();}
+void leave()
+{
+    if(current()&&session.online&&!AurexaShopAccount::token().empty())
+    {LLSD body;body["room"]=session.id;AurexaShopAPI::request(session.base,"/v1/photo-sessions/leave",AurexaShopAccount::token(),body,[](LLSD){});}
+    releaseCamera();releasePose();session={};statusText="Left the photo session. Your camera and session-owned pose were restored.";
+}
+namespace
+{
+void received(const LLSD& value)
+{
+    if(value["room"].asUUID()!=session.id||value["host"].asUUID()!=session.host||value["region"].asUUID()!=session.region||
+       value["viewer"].asUUID()!=gAgent.getID()||!value["seq"].isInteger()||!value["members"].isArray()||value["members"].size()>5)
+    {leave();statusText="The photo session response could not be verified.";return;}
+    std::vector<LLUUID> members;bool self=false,host=false;
+    for(const auto& entry:llsd::inArray(value["members"]))
+    {
+        const auto id=entry.asUUID();if(id.isNull()){leave();return;}
+        members.push_back(id);self=self||id==gAgent.getID();host=host||id==session.host;
+    }
+    if(!self||!host){leave();statusText="You are no longer in this photo session.";return;}
+    const bool newlyConnected=!session.online;session.online=true;session.lastHost=now();
+    session.sequence=llmax(session.sequence,value["seq"].asInteger());
+    session.guests.clear();for(const auto& id:members)if(id!=session.host){session.guests[id]=now();session.invited.erase(id);}
+    if(newlyConnected)statusText="Photo session connected. Camera and group poses remain optional.";
+    const auto state=value["state"];
+    if(!hosting())
+    {
+        if(state["camera"].isMap()&&camera(state["camera"]))session.desired=state["camera"];
+        else{session.desired.clear();releaseCamera();}
+        const auto key=state["pose"].asString();
+        if(key.size()<=32&&key!=session.requestedPose){session.requestedPose=key;pose(key);}
+    }
+    const auto shot=state["shot"];
+    if(shot["id"].asUUID().notNull()&&shot["id"].asUUID()!=session.lastShot&&shot["at"].isReal())
+    {
+        const F64 delay=shot["at"].asReal()-LLDate::now().secondsSinceEpoch();
+        if(std::isfinite(delay)&&delay>=-1.&&delay<=10.){session.lastShot=shot["id"].asUUID();session.countdown=now()+llmax(.05,delay);}
+    }
+}
+}
+void tick()
+{
+    if(session.id.isNull())return;
+    if(!current()||LLMuteList::getInstance()->isMuted(session.host)){leave();return;}
+    const F64 time=now();const F32 dt=F32(llclamp(time-session.lastTick,0.,.1));session.lastTick=time;
+    for(auto it=session.invited.begin();it!=session.invited.end();)
+        if(it->second<time)it=session.invited.erase(it);else ++it;
+    if(!session.online)
+    {
+        if(!AurexaShopAccount::linked())
+        {
+            if(!session.awaitingLink){session.awaitingLink=true;AurexaShopAccount::connect();}
+            statusText="Connect your Aelo account with the native prompt to join the private photo service.";return;
+        }
+        if(!session.busy&&time>=session.nextFrame)
+        {session.nextFrame=time+2.;LLSD body;body["region"]=session.region;request(hosting()?"create":"join",body);}
+        return;
+    }
+    if(!session.busy&&time>=session.nextFrame)
+    {
+        session.nextFrame=time+.5;
+        if(hosting()&&session.pendingInvite.notNull())
+        {LLSD body;body["avatar"]=session.pendingInvite;session.pendingInvite.setNull();request("invite",body);}
+        else if(hosting())
+        {
+            LLSD value;value["seq"]=++session.sequence;value["pose"]=session.requestedPose;
+            if(choice("share_camera"))
+            {
+                auto frame=AeloFlycam::capture();
+                for(const auto* key:{"yaw","roll"})frame[key]=std::remainder(frame[key].asReal(),F64(F_TWO_PI));
+                frame["pitch"]=llclamp(frame["pitch"].asReal(),-1.5,1.5);
+                if(camera(frame))value["camera"]=frame;
+            }
+            if(session.shotAt>=LLDate::now().secondsSinceEpoch()-1.)
+            {value["shot"]["id"]=session.lastShot;value["shot"]["at"]=session.shotAt;}
+            request("publish",value);
+        }
+        else request("state");
+    }
+    if(!hosting())
+    {
+        if(time-session.lastHost>20.){leave();statusText="The host stopped responding. Your camera and pose were restored.";return;}
+        if(session.following&&(!AeloFlycam::active()||AeloFlycam::navigating()))
+        {
+            if(auto* view=ui())view->getChild<LLCheckBoxCtrl>("follow_camera")->setValue(false);
+            releaseCamera(false);statusText="Camera following stopped because you took camera control.";
+        }
+        const bool follow=choice("follow_camera")&&session.desired.isMap()&&!AurexaRLV::active()&&!gAgentCamera.cameraMouselook()&&!gAgentCamera.cameraCustomizeAvatar();
+        if(!follow)releaseCamera();
+        else
+        {
+            if(!session.following)
+            {
+                session.beforeCamera=AeloFlycam::capture();session.beforeFlycam=AeloFlycam::active();session.beforeNative=gAgentCamera.capturePhotoView();session.following=true;
+            }
+            auto next=AeloFlycam::capture();const F32 blend=1.f-std::exp(-dt*8.f);
+            next["position"]=ll_sd_from_vector3d(ll_vector3d_from_sd(next["position"])*(1.-blend)+ll_vector3d_from_sd(session.desired["position"])*F64(blend));
+            for(const auto* key:{"yaw","pitch","roll"}){const F64 start=next[key].asReal();next[key]=start+std::remainder(session.desired[key].asReal()-start,F64(F_TWO_PI))*blend;}
+            for(const auto* key:{"fov","focus_distance"})next[key]=next[key].asReal()+(session.desired[key].asReal()-next[key].asReal())*blend;
+            AeloFlycam::restore(next);
+        }
+    }
+    if(!choice("follow_pose"))releasePose();
+    if(session.countdown>0.&&time>=session.countdown)
+    {
+        session.countdown=0.;
+        statusText=choice("capture_preview")?(AeloPhoto::captureSessionPreview()?"Photo preview captured in Snapshot Studio. Save it when ready.":"Countdown finished. Open Snapshot Studio before the next shot to capture a preview."):"Countdown finished.";
+    }
+}
+void drawCountdown(S32 width,S32 height)
+{
+    if(!current()||session.countdown<=now())return;
+    const auto text=std::to_string(S32(std::ceil(session.countdown-now())));
+    LLFontGL::getFontSansSerifHuge()->renderUTF8(text,0,F32(width)*.5f,F32(height)*.66f,LLColor4::white,
+        LLFontGL::HCENTER,LLFontGL::VCENTER,LLFontGL::NORMAL,LLFontGL::DROP_SHADOW);
+}
+bool Floater::postBuild()
+{
+    getChild<LLButton>("create")->setClickedCallback([](LLUICtrl*,const LLSD&){create();});
+    getChild<LLButton>("leave")->setClickedCallback([](LLUICtrl*,const LLSD&){leave();});
+    getChild<LLButton>("refresh")->setClickedCallback([](LLUICtrl*,const LLSD&){nearby();});
+    getChild<LLButton>("studio")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aelo_photo_studio",LLSD("photo_session"));});
+    getChild<LLButton>("invite")->setClickedCallback([this](LLUICtrl*,const LLSD&)
+    {
+        if(!hosting()||!session.online)return;auto typed=getChild<LLLineEditor>("avatar_uuid")->getText();LLStringUtil::trim(typed);
+        const LLUUID id(typed.empty()?getChild<LLComboBox>("nearby")->getValue().asString():typed);
+        auto* avatar=gObjectList.findObject(id);
+        if(id.isNull()||id==gAgent.getID()||!avatar||!avatar->isAvatar()||avatar->getRegion()!=gAgent.getRegion()||
+           LLMuteList::getInstance()->isMuted(id)||session.guests.size()>=4||session.invited.size()>=16){statusText="Choose a nearby resident. A session supports four guests plus its host.";return;}
+        if(session.invited.count(id)&&session.invited[id]>now()+45.){statusText="An invitation was just sent to this resident.";return;}
+        session.pendingInvite=id;session.nextFrame=0.;statusText="Preparing a private invitation for "+name(id)+"…";
+    });
+    getChild<LLButton>("pose")->setClickedCallback([this](LLUICtrl*,const LLSD&)
+    {
+        if(!hosting())return;session.requestedPose=getChild<LLComboBox>("pose_preset")->getValue().asString();
+        session.nextFrame=0.;pose(session.requestedPose);
+    });
+    getChild<LLCheckBoxCtrl>("follow_pose")->setCommitCallback([](LLUICtrl*,const LLSD&){if(choice("follow_pose"))pose(session.requestedPose);else releasePose();});
+    getChild<LLCheckBoxCtrl>("follow_camera")->setCommitCallback([](LLUICtrl*,const LLSD&){if(!choice("follow_camera"))releaseCamera();});
+    getChild<LLButton>("countdown")->setClickedCallback([](LLUICtrl*,const LLSD&)
+    {
+        if(!hosting()||session.countdown>now())return;
+        LLSD body;body["id"]=LLUUID::generateNewID();body["at"]=LLDate::now().secondsSinceEpoch()+5.;
+        session.lastShot=body["id"].asUUID();session.shotAt=body["at"].asReal();session.countdown=now()+5.;session.nextFrame=0.;
+    });return true;
+}
+void Floater::onOpen(const LLSD& value){LLFloater::onOpen(value);nearby();}
+void Floater::onClose(bool quitting)
+{
+    if(quitting){releaseCamera();releasePose();session={};}else leave();
+    LLFloater::onClose(quitting);
+}
+void Floater::draw()
+{
+    const bool host=hosting(),joined=active();
+    getChild<LLButton>("create")->setEnabled(!joined);getChild<LLButton>("leave")->setEnabled(joined);
+    for(const auto* key:{"invite","pose","countdown"})getChild<LLButton>(key)->setEnabled(host&&session.online);
+    getChild<LLCheckBoxCtrl>("share_camera")->setEnabled(host);getChild<LLCheckBoxCtrl>("follow_camera")->setEnabled(joined&&!host);
+    getChild<LLTextBox>("session_state")->setText(joined?(host?"Hosting · "+std::to_string(session.guests.size())+" / 4 guests":"Joined · Host: "+name(session.host)):"No active session");
+    auto* list=getChild<LLScrollListCtrl>("members");list->deleteAllItems();
+    if(joined)
+    {
+        LLSD row;row["value"]=session.host;row["columns"][0]["value"]=name(session.host)+" · host";list->addElement(row);
+        for(const auto& guest:session.guests){row["value"]=guest.first;row["columns"][0]["value"]=name(guest.first)+(guest.first==gAgent.getID()?" · you":" · joined");list->addElement(row);}
+    }
+    getChild<LLTextBox>("status")->setText(statusText);LLFloater::draw();
+}
+}

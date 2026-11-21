@@ -26,7 +26,7 @@ class IncrementalMacTests(unittest.TestCase):
         self.source = self.root / 'viewer'
         self.stamp = self.source / mac.BUILD_DIR / 'aurexa-macos-build.json'
         self.calls = []
-        self.fail = False
+        self.fail_build = False
         self.validator = patch.object(package_macos, 'validate_bundle', return_value={'fixture': True})
         self.validator.start()
         self.addCleanup(self.validator.stop)
@@ -37,7 +37,7 @@ class IncrementalMacTests(unittest.TestCase):
         self.assertFalse(stamp['complete'])
         if Path(command[0]).name == 'autobuild':
             self.assertEqual(stamp['stage'], 'compiling')
-            if self.fail:
+            if self.fail_build:
                 raise RuntimeError('fixture compile failure')
 
     def compile(self, fingerprint='first', **kwargs):
@@ -45,7 +45,7 @@ class IncrementalMacTests(unittest.TestCase):
             return mac.build_native(self.source, {}, self.root / 'env', fingerprint, **kwargs)
 
     def test_failed_compile_resumes_without_clean_but_is_not_packageable(self):
-        self.fail = True
+        self.fail_build = True
         with self.assertRaisesRegex(RuntimeError, 'fixture compile failure'):
             self.compile(incremental=True)
         self.assertEqual(self.calls, ['cmake', 'autobuild'])
@@ -56,27 +56,27 @@ class IncrementalMacTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'No completed Mac build'):
                 mac.main(['--package-only', '--work-dir', str(self.root)])
             package.assert_not_called()
-        self.fail = False
+        self.fail_build = False
         self.calls.clear()
         self.compile(incremental=True)
-        self.assertEqual(self.calls, ['autobuild'])
+        self.assertEqual(self.calls, ['autobuild', 'python'])
         self.assertTrue(json.loads(self.stamp.read_text())['complete'])
 
     def test_header_change_uses_dependency_graph_when_requested(self):
         self.compile()
         self.calls.clear()
         self.compile('changed-header', incremental=True)
-        self.assertEqual(self.calls, ['autobuild'])
+        self.assertEqual(self.calls, ['autobuild', 'python'])
         self.assertEqual(json.loads(self.stamp.read_text())['fingerprint'], 'changed-header')
 
     def test_default_header_guard_and_explicit_repair_still_clean(self):
         self.compile()
         self.calls.clear()
         self.compile('changed-header')
-        self.assertEqual(self.calls, ['cmake', 'autobuild'])
+        self.assertEqual(self.calls, ['cmake', 'autobuild', 'python'])
         self.calls.clear()
         self.compile('changed-header', force=True)
-        self.assertEqual(self.calls, ['cmake', 'autobuild'])
+        self.assertEqual(self.calls, ['cmake', 'autobuild', 'python'])
 
     def test_interrupted_clean_is_retried_before_compilation(self):
         with patch.object(common, 'run', side_effect=KeyboardInterrupt):
@@ -84,7 +84,7 @@ class IncrementalMacTests(unittest.TestCase):
                 mac.build_native(self.source, {}, self.root / 'env', 'first', incremental=True)
         self.assertEqual(json.loads(self.stamp.read_text())['stage'], 'cleaning')
         self.compile(incremental=True)
-        self.assertEqual(self.calls, ['cmake', 'autobuild'])
+        self.assertEqual(self.calls, ['cmake', 'autobuild', 'python'])
 
     def test_cache_is_opt_in_and_preserves_universal_build(self):
         disabled = mac.configure_flags(Path('/python'))

@@ -101,6 +101,24 @@ def glyph_plate(kind, frame):
     return image
 
 
+def profile_frame(frame):
+    # Keep the crown and coin slot compact, extending the chrome to either side.
+    source = fit(frame, (128, 256))
+    result = Image.new("RGBA", (256, 256))
+    source_x = (0, 34, 46, 83, 94, 128)
+    target_x = (0, 7, 108, 148, 249, 256)
+    for source_y, target_y in (((0, 58), (0, 12)), ((203, 256), (245, 256))):
+        for i in range(len(source_x) - 1):
+            cap = source.crop((source_x[i], source_y[0], source_x[i + 1], source_y[1]))
+            size = (target_x[i + 1] - target_x[i], target_y[1] - target_y[0])
+            result.paste(fit(cap, size), (target_x[i], target_y[0]))
+    # Only the rails go alongside the profile text. The center stays clear.
+    for left, right, x in ((0, 34, 0), (94, 128, 249)):
+        rail = source.crop((left, 58, right, 203))
+        result.paste(fit(rail, (7, 233)), (x, 12))
+    return result
+
+
 def animated(image, count, floating=False):
     for index in range(count):
         phase = index * 2 * pi / count
@@ -178,7 +196,7 @@ def make_collection(ship, hero, frames, stickers):
         "banner": marquee(ship, badge, (512, 128)),
         "border": fit(avatar, (256, 256)),
         "card": card,
-        "frame": fit(frame, (128, 256)),
+        "frame": profile_frame(frame),
         "nametag": marquee(ship, nameplate, (512, 128), True),
         "chat": fit(badge, (512, 128)),
         "font_effect": glyph_plate("font_effect", avatar),

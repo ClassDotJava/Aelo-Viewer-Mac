@@ -1,6 +1,7 @@
 /** Isolated RP manager. No simulator writes, teleports, or shared needs. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarp.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llviewercontrol.h"
 #include "llsdutil.h"
 #include "llaurexarpobjects.h"
@@ -48,6 +49,7 @@ LLSD state, configuration;
 Values values=fullNeeds;
 bool running=false, dirty=false, loading=false;
 bool awayPause=false;
+bool creatorPause=false; // Presentation lease, never written into saved options.
 F64 nextTick=0, lastTick=0, nextSave=0, nextHistory=0;
 F32 sanityWash=0.f;
 std::time_t collapsedAt=0;
@@ -298,6 +300,7 @@ bool AurexaRP::enabled(){return gAgent.getID().notNull()&&gSavedPerAccountSettin
 bool AurexaRP::active(){return running&&account==gAgent.getID();}
 void AurexaRP::setEnabled(bool on)
 {
+    if(on&&RPCreatorMode::active()){RPCreatorMode::roleplay();return;}
     gSavedPerAccountSettings.setBOOL("AurexaRPEnabled",on);
     if(!on&&configuration.isMap())
     {
@@ -335,7 +338,13 @@ void AurexaRP::notice(const std::string& text){
  setStatus(text);LLChat chat;chat.mText="Roleplay: "+text;chat.mSourceType=CHAT_SOURCE_SYSTEM;if(auto* floater=LLFloaterReg::getTypedInstance<LLFloaterIMNearbyChat>("nearby_chat"))floater->addMessage(chat,false,LLSD());
 }
 void AurexaRP::setStats(const AurexaRPStats::Values& next){if(!active())return;values=next;for(auto& n:values)n=AurexaRPStats::finite(n);dirty=true;}
-bool AurexaRP::paused(){return savedData()["options"]["paused"].asBoolean()||awayPause;}
+bool AurexaRP::paused(){return savedData()["options"]["paused"].asBoolean()||awayPause||creatorPause;}
+void AurexaRP::setCreatorPaused(bool pause)
+{
+    creatorPause=pause;lastTick=LLFrameTimer::getElapsedSeconds();
+    if(pause)LLFloaterReg::hideInstance("aurexa_rp_hud");
+}
+bool AurexaRP::creatorPaused(){return creatorPause;}
 bool AurexaRP::collapsed(){return collapsedAt!=0||values[Health]<=0.;}
 bool AurexaRP::energyEnabled(){return static_cast<const LLSD&>(state)["options"]["energy"].asBoolean();}
 F32 AurexaRP::sanityDesaturation(){return active()?sanityWash:0.f;}
@@ -588,7 +597,7 @@ void AurexaRP::update()
         gSavedSettings.setBOOL("AurexaRoleplayActive",running);
         if(running)
         {
-            LLFloaterReg::showInstance("aurexa_rp_hud");
+            if(!creatorPause)LLFloaterReg::showInstance("aurexa_rp_hud");
             setStatus("Roleplay enabled. Your needs are local to this account.");
         }
         else
@@ -610,7 +619,7 @@ void AurexaRP::update()
     const auto previous=values;
     step(values,p,dt,paused());
     AurexaRPZones::update(paused()?0.:dt);
-    AurexaRPFood::tickWorldEat();
+    if(!creatorPause)AurexaRPFood::tickWorldEat();
     if(!paused())
     {
         AurexaRPObjects::update(dt);
@@ -664,7 +673,7 @@ void AurexaRP::update()
     if(now>=nextSave){nextSave=now+60.;save();}
 }
 void AurexaRP::drawOverlay(S32 width,S32 height){
- if(!active()||width<1||height<1)return;
+ if(!active()||creatorPause||width<1||height<1)return;
  const auto threshold=configuration["critical"].asReal();
  const bool health=gSavedPerAccountSettings.getBOOL("AurexaRPConsequences")&&(collapsed()||values[Health]<=threshold);
  const bool sanity=savedData()["options"]["sanity_vignette"].asBoolean()&&values[Sanity]<=threshold;

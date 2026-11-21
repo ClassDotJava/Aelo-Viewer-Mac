@@ -4,6 +4,7 @@
 #include "llrprigmodel.h"
 #include "llrendertarget.h"
 #include "llvertexbuffer.h"
+#include "llgltexture.h"
 
 namespace RPRigPreview
 {
@@ -22,23 +23,32 @@ public:
     void release();
     void invalidate() { mDirty = true; }
     void setView(View view);
+    void matchView(const Renderer& reference);
     void fitModel();
     void orbit(float x, float y);
     void pan(float x, float y);
     void zoom(int clicks);
-    bool draw(int width, int height, const Rig& rig, Motion motion, Hand hand, float phase);
+    bool draw(int width, int height, const Rig& rig, Motion motion, Hand hand, float phase, bool composite = true, bool physicalPixels = false);
+    void turn(float fraction);
+    bool queuePixels();
+    void cancelPixels();
+    LLPointer<LLImageRaw> collectPixels(bool& failed);
+    bool pixelsPending() const { return mFence != nullptr; }
 
     Background background = Background::Grid;
     Lighting lighting = Lighting::Studio;
     bool skeleton = true;
     bool showModel = true;
     bool showBody = true;
+    bool overlayWorn = false;
+    bool useBakedSkin = false;
 
 private:
     struct DrawSurface
     {
         LLPointer<LLVertexBuffer> buffer;
         std::vector<SkinJoint> skin;
+        LLPointer<LLGLTexture> skinImage;
     };
     bool prepare(const ImportedModel& model, std::vector<DrawSurface>& destination);
     void render(const Rig& rig, Motion motion, Hand hand, float phase,
@@ -57,5 +67,7 @@ private:
     bool mDirty = true;
     int mWidth = 0, mHeight = 0;
     LLColor4 mSurface, mInk, mAccent;
+    GLuint mReadback = 0;
+    GLsync mFence = nullptr;
 };
 }

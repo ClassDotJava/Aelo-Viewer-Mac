@@ -1710,13 +1710,14 @@ void LLPanelLogin::draw()
     AurexaAlpha::poll();
     AeloHudPack::revision();
     AurexaThemePalette::updateEnvironment();
-    const bool themedChrome = AeloHudPack::hasChromeArtwork();
+    const bool nativeTheme=AeloNativePremium::find(AurexaGlass::premiumStyle())!=nullptr;
+    const bool themedChrome = nativeTheme || AeloHudPack::hasChromeArtwork();
     const bool modern = AeloAppearance::enabled();
     // Native ambient light: three cached textured quads, no browser/video or
     // per-frame asset allocation. A 120-second period has no loop seam.
     const bool gothic = AurexaGlass::chromeHearts();
     const std::string style = AurexaGlass::presentation();
-    const bool usesFormArtwork = style == "glasshouse" ||
+    const bool usesFormArtwork = nativeTheme || style == "glasshouse" ||
         AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None;
     if (mLoginTheme != style) { mLoginTheme = style; updateLoginLayout(); }
     for (const auto& entry : {std::make_pair("login_card_surface", "LoginCard"),
@@ -1870,6 +1871,7 @@ void LLPanelLogin::draw()
     if (modern || themedChrome)
         drawVisibleSurface([&](const LLRect& bounds)
         {
+            if(nativeTheme&&AurexaGlass::nativeSurface(AeloNativePremium::Surface::Panel,bounds,alpha*.88f))return;
             if (!themedChrome || !AeloHudPack::drawChrome(AeloHudPack::Art::Window, bounds, alpha))
                 AeloAppearance::surface(bounds, AeloAppearance::Material::Sheet, alpha);
         });

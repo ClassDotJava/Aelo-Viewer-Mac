@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexathemepalette.h"
 #include "llaelohudpack.h"
+#include "llaelonativepremiumloader.h"
 #include "llfloaterimsessiontab.h"
 #include "llaurexatheme.h"
 #include "llaurexaonboarding.h"
@@ -434,6 +435,8 @@ void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
 {
         static const std::set<std::string> allowed={"modern","dashboard","white_matte","glass","kitty","kuromi","y2k","chrome_hearts","sims","macos","lofi","windows11","pupcore","cutecore","night_drive","porcelain"};
         if(!allowed.count(mode))return;
+        gSavedPerAccountSettings.setString("AeloNativeThemeSelection","");
+        gSavedPerAccountSettings.setBOOL("AeloNativeThemeMigrated",true);
         stopThemeTrial();
         if (AeloHudPack::canRemove()) AeloHudPack::select("");
         const bool new_included = AeloIncludedThemes::style(mode) != AeloIncludedThemes::Style::None;
@@ -601,6 +604,10 @@ void LLFloaterAurexaTheme::onOpen(const LLSD& key)
 
 void LLFloaterAurexaTheme::openShopTheme(const std::string& id)
 {
+    if(const auto* native=AeloNativePremium::purchasedAs(id)){
+        stopThemeTrial();getChild<LLLineEditor>("theme_search")->setText(std::string(native->name));
+        setGalleryFilter("All");mGalleryDirty=true;return;
+    }
     stopThemeTrial();
     getChild<LLLineEditor>("theme_search")->setText(LLStringExplicit(""));
     setGalleryFilter("All");
@@ -702,6 +709,7 @@ void LLFloaterAurexaTheme::setupUnifiedGallery()
     constexpr std::array widths{35, 58, 44, 70, 93, 48, 46, 74};
     for (size_t index = 0; index < galleryFilters.size(); ++index)
     {
+        if(!AeloHudPack::onlinePacksEnabled()&&std::string_view(galleryFilters[index])=="Downloaded")continue;
         LLButton::Params params;
         params.name(galleryFilters[index]);
         params.label(galleryFilters[index]);
@@ -728,6 +736,7 @@ void LLFloaterAurexaTheme::setupUnifiedGallery()
     });
     getChild<LLButton>("theme_connect")->setClickedCallback([](LLUICtrl*, const LLSD&) { AurexaShopAccount::connect(); });
     getChild<LLButton>("theme_refresh")->setClickedCallback([](LLUICtrl*, const LLSD&) {
+        AeloNativePremium::reload();
         AeloHudPack::scan();
         AurexaShopAccount::refresh();
         AeloHudPack::refreshShop();
@@ -736,6 +745,12 @@ void LLFloaterAurexaTheme::setupUnifiedGallery()
         const auto folder = utf8str_to_wstring(AeloHudPack::folder());
         LLClipboard::instance().copyToClipboard(folder, 0, S32(folder.size()));
     });
+    getChild<LLButton>("theme_import_folder")->setVisible(AeloHudPack::onlinePacksEnabled());
+    if(!AeloHudPack::onlinePacksEnabled()){
+        auto* refresh=getChild<LLButton>("theme_refresh");
+        LLRect bounds=refresh->getRect();bounds.mRight=494;refresh->setRect(bounds);
+        refresh->setLabel(LLStringExplicit("Refresh purchases"));
+    }
     getChild<LLButton>("theme_trial_cancel")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         stopThemeTrial();
     });
@@ -820,10 +835,12 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
             AurexaShop::ownsTheme(id), false, AurexaPremium::light(id)});
     }
     for (const auto& item : shop)
+        if(AeloHudPack::onlinePacksEnabled())
         themes.push_back({item.id, item.name, AeloHudPack::previewURL(item.id), true, item.price > 0,
             connected ? AurexaShopAccount::owns(item.id) : item.owned, AeloHudPack::downloaded(item.id), false,
             item.price, item.needsUpdate, item.artWarning});
     for (const auto& item : AeloHudPack::catalog())
+        if(AeloHudPack::onlinePacksEnabled())
         themes.push_back({"local:" + item.id, item.name, "", false, false, true, true});
     const bool byName = getChild<LLComboBox>("theme_sort")->getValue().asString() == "name";
     std::stable_sort(themes.begin(), themes.end(), [&](const auto& first, const auto& second) {

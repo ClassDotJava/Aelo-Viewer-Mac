@@ -6,9 +6,11 @@ class LLVector3d;
 namespace AurexaRPObjects {
 std::string name(LLViewerObject*);LLUUID owner(LLViewerObject*);
 void properties(const LLUUID&,const std::string&,const LLUUID&);void update(double dt);bool nearType(const std::string& type);LLSD nearby();
-bool assign(LLViewerObject*,const std::string&,const std::string&,const LLSD& effects=LLSD());
+bool assign(LLViewerObject*,const std::string&,const std::string&,const LLSD& effects=LLSD(),bool chooseAction=false);
 void remove(const std::string&);void rename(const std::string&,const std::string&);void beginPick(const std::string&);
 void cancelPick();
+bool worldActions(S32 x, S32 y, MASK mask);
+bool activate(const LLUUID& assignment);
 void reset();double progress();std::string interaction();
 }
 

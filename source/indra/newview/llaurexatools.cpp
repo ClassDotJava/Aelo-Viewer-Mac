@@ -5,7 +5,6 @@
 #include "llaurexatoolspolicy.h"
 #include "llaeloframepolicy.h"
 #include "llaurexapose.h"
-#include "llaurexashoes.h"
 #include "llagent.h"
 #include "llvoavatarself.h"
 #include "llviewerobjectlist.h"
@@ -201,7 +200,6 @@ bool LLFloaterAurexaTools::postBuild(){
  getChild<LLButton>("reset_skeleton")->setClickedCallback([](LLUICtrl*,const LLSD&){if(isAgentAvatarValid()){AurexaPose::stop();gAgentAvatarp->resetSkeleton(true);}});
  getChild<LLComboBox>("joint_group")->setCommitCallback([this](LLUICtrl*,const LLSD&){refreshJoints();});for(const auto* key:{"enabled","lock","x","y","z"})getChild<LLUICtrl>(std::string("joint_")+key)->setCommitCallback([this](LLUICtrl*,const LLSD&){setJoint();});
  getChild<LLButton>("joint_reset")->setClickedCallback([this](LLUICtrl*,const LLSD&){LLSD all=gSavedPerAccountSettings.getLLSD("AurexaJointFixes");all.erase(getChild<LLComboBox>("joint_group")->getValue().asString());gSavedPerAccountSettings.setLLSD("AurexaJointFixes",all);refreshJoints();});
- getChild<LLButton>("snap_ground")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaShoes::snapOnce();});
  getChild<LLButton>("refresh_events")->setClickedCallback([](LLUICtrl*,const LLSD&){fetchEvents();});
  getChild<LLScrollListCtrl>("events")->setCommitCallback([this](LLUICtrl*,const LLSD&){editEvent();});
  getChild<LLComboBox>("event_filter")->setCommitCallback([this](LLUICtrl*,const LLSD&){refreshEvents();});
@@ -214,4 +212,4 @@ bool LLFloaterAurexaTools::postBuild(){
  for(const auto* panel:{"region","avatar","decorate","events_tab"})tabs->setTabVisibility(tabs->getPanelByName(panel),section==panel);tabs->selectTabByName(section);return true;
 }
 void LLFloaterAurexaTools::onOpen(const LLSD&){if(mAccount!=gAgent.getID()){mAccount=gAgent.getID();mEventID.clear();mIconID.clear();mIcon=nullptr;}getChild<LLComboBox>("joint_group")->setValue(LLSD("eyes"));refreshJoints();if(getName()=="aurexa_tools"){getChild<LLComboBox>("event_filter")->setValue(LLSD("discover"));fetchEvents();refreshEvents();if(mEventID.empty())editEvent();}if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);}
-void LLFloaterAurexaTools::draw(){const F64 now=LLFrameTimer::getTotalSeconds();if(now>=mNext){mNext=now+3.;if(getName()=="aurexa_tools"){if(mCatalogSeen!=catalogRevision)refreshEvents();getChild<LLTextBox>("event_status")->setText(eventStatus);}getChild<LLTextBox>("shoe_status")->setText(AurexaShoes::status());}LLFloater::draw();if(mIcon&&getName()=="aurexa_tools"){auto* slot=getChild<LLView>("event_icon");LLRect rect;slot->localRectToOtherView(slot->getLocalRect(),&rect,this);mIcon->draw(rect,LLColor4::white%getDrawContext().mAlpha);}}
+void LLFloaterAurexaTools::draw(){const F64 now=LLFrameTimer::getTotalSeconds();if(now>=mNext){mNext=now+3.;if(getName()=="aurexa_tools"){if(mCatalogSeen!=catalogRevision)refreshEvents();getChild<LLTextBox>("event_status")->setText(eventStatus);}}LLFloater::draw();if(mIcon&&getName()=="aurexa_tools"){auto* slot=getChild<LLView>("event_icon");LLRect rect;slot->localRectToOtherView(slot->getLocalRect(),&rect,this);mIcon->draw(rect,LLColor4::white%getDrawContext().mAlpha);}}

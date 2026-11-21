@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "id": "night_service",
+  "name": "Night Service",
+  "palette": {
+    "surface": [
+      17,
+      20,
+      24
+    ],
+    "raised": [
+      45,
+      49,
+      54
+    ],
+    "edge": [
+      139,
+      130,
+      114
+    ],
+    "text": [
+      250,
+      239,
+      212
+    ],
+    "accent": [
+      255,
+      187,
+      60
+    ]
+  },
+  "layout": {
+    "align": "center",
+    "compass_align": "center",
+    "gap": 9,
+    "inset": 18,
+    "radius": 8,
+    "button_shape": "bevel",
+    "dock_shape": "capsule",
+    "arc": 0,
+    "split": 0
+  },
+  "compass": {
+    "width": 122,
+    "track": "straight",
+    "roof": [
+      13,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      13
+    ],
+    "floor": [
+      85,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      85
+    ]
+  },
+  "motion": {
+    "style": "glint",
+    "period": 12
+  },
+  "artwork": {
+    "dock": "dock.png",
+    "button": "button.png",
+    "hover": "hover.png",
+    "selected": "selected.png",
+    "compass": "compass.png",
+    "drawer": "drawer.png",
+    "status": "status.png",
+    "window": "window.png",
+    "wallpaper": "wallpaper.png",
+    "motion_art": "motion_art.png",
+    "scene_train": "scene_train.png"
+  },
+  "quality": {
+    "source_dpi": 192,
+    "icon_slot": [
+      24,
+      24
+    ],
+    "chat_inset": 10,
+    "frames": {
+      "dock": {
+        "margins": [
+          24,
+          23,
+          24,
+          23
+        ],
+        "tier": 2,
+        "min_aspect": 180,
+        "max_aspect": 2400
+      },
+      "button": {
+        "margins": [
+          24,
+          23,
+          24,
+          23
+        ],
+        "tier": 2,
+        "min_aspect": 70,
+        "max_aspect": 160
+      },
+      "hover": {
+        "margins": [
+          24,
+          23,
+          24,
+          23
+        ],
+        "tier": 2,
+        "min_aspect": 70,
+        "max_aspect": 160
+      },
+      "selected": {
+        "margins": [
+          24,
+          23,
+          24,
+          23
+        ],
+        "tier": 2,
+        "min_aspect": 70,
+        "max_aspect": 160
+      },
+      "drawer": {
+        "margins": [
+          24,
+          23,
+          24,
+          23
+        ],
+        "tier": 2,
+        "min_aspect": 160,
+        "max_aspect": 2000
+      },
+      "status": {
+        "margins": [
+          24,
+          23,
+          24,
+          23
+        ],
+        "tier": 2,
+        "min_aspect": 75,
+        "max_aspect": 150
+      },
+      "window": {
+        "margins": [
+          44,
+          44,
+          44,
+          44
+        ],
+        "tier": 2,
+        "min_aspect": 35,
+        "max_aspect": 440
+      }
+    },
+    "decorations": {
+      "compass": {
+        "anchor": "top",
+        "size": [
+          512,
+          128
+        ],
+        "tier": 2
+      },
+      "wallpaper": {
+        "anchor": "center",
+        "size": [
+          768,
+          432
+        ],
+        "tier": 2
+      },
+      "motion_art": {
+        "anchor": "bottom_right",
+        "size": [
+          64,
+          64
+        ],
+        "tier": 2
+      },
+      "scene_train": {
+        "anchor": "bottom",
+        "size": [
+          512,
+          64
+        ],
+        "tier": 2
+      }
+    }
+  }
+}

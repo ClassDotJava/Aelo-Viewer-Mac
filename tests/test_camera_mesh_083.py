@@ -98,6 +98,7 @@ Window* gViewerWindow=&window;
 struct LLFloaterAeloPhotoStudio:LLFloater {
  struct ViewState {LLHandle<LLView> view;bool visible=false,floater=false,minimized=false;LLRect rect;};
  std::vector<ViewState> mBeforeViews;std::vector<LLHandle<LLView>> mHelpers;LLHandle<LLView> mBeforeFocus;
+ std::vector<LLView*> mWorkspaceScratch;
  LLHandle<LLView> mBeforeParent,mStatusContainer;bool mBeforeStatusMouse=true;
  LLToolset* mBeforeToolset=nullptr;LLTool* mBeforeTool=nullptr;LLTool* mWorkspaceTool=nullptr;
  bool mWorkspace=true,mBeforeHUD=true,mBeforeUIFeature=true;int mAccount=42;

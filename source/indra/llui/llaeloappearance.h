@@ -75,6 +75,14 @@ inline constexpr std::array collectionThemes{
     Theme{"dreem", "Dreem", 0xEFEAFE, 0x2C2246, 0x68499C, 0x252039, 0xF7F2FF, 0xD8BFFF, 23.f, Finish::Glass, Shape::Squircle, Motif::Dreem, "dreem"},
     Theme{"moonveil", "Moonveil", 0xEAEAE9, 0x252628, 0x505258, 0x191A1D, 0xF5F4F1, 0xD8D9DC, 18.f, Finish::Satin, Shape::Bevel, Motif::Moon, "moonveil"},
     Theme{"contact_sheet", "Contact Sheet", 0xF4E9D8, 0x342B25, 0x83503A, 0x26211D, 0xFAEFE1, 0xE6AD89, 8.f, Finish::Solid, Shape::Compact, Motif::Film, "contact_sheet"},
+    Theme{"arcade_cabinet", "Arcade Cabinet", 0xEDEAFF, 0x241639, 0x783DB8, 0x100E20, 0xF5EEFF, 0x66E5F1, 8.f, Finish::Satin, Shape::Bevel, Motif::Circuit, "arcade_cabinet"},
+    Theme{"paper_district", "Paper District", 0xF9F1DD, 0x222D50, 0xA83632, 0x14224C, 0xFFF2D5, 0xF4B67A, 3.f, Finish::Solid, Shape::Compact, Motif::Paper, "paper_district"},
+    Theme{"sample_room", "Sample Room", 0xF3E9D5, 0x302822, 0x845A37, 0x242120, 0xFAEDDB, 0xDBAF7C, 3.f, Finish::Solid, Shape::Compact, Motif::Film, "sample_room"},
+    Theme{"night_service", "Night Service", 0xE9EEF0, 0x23323C, 0x926021, 0x151D25, 0xF5F0E4, 0xF0B956, 5.f, Finish::Satin, Shape::Bevel, Motif::Signal, "night_service"},
+    Theme{"kitty_hotline", "Kitty Hotline", 0xFFF0F5, 0x542B45, 0xA72C6C, 0x2B1024, 0xFFEAF6, 0xFFB4DA, 19.f, Finish::Satin, Shape::Squircle, Motif::Paw, "kitty_hotline"},
+    Theme{"chromaforge", "Chromaforge", 0xF0F1FD, 0x27283D, 0x6657A8, 0x191C2B, 0xF4F1FF, 0xB8A7FF, 8.f, Finish::Glass, Shape::Bevel, Motif::Prism, "chromaforge"},
+    Theme{"lumen_grove", "Lumen Grove", 0xEDF9E9, 0x223F33, 0x306F56, 0x11281F, 0xEFFFE5, 0xABED8D, 17.f, Finish::Satin, Shape::Rounded, Motif::Sprout, "lumen_grove"},
+    Theme{"sunstone_relay", "Sunstone Relay", 0xFFF0DA, 0x45301C, 0xA55320, 0x30251F, 0xFFF4DE, 0xF4BC76, 7.f, Finish::Satin, Shape::Bevel, Motif::Horizon, "sunstone_relay"},
 };
 
 template <size_t N>

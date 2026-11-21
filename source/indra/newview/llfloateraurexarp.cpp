@@ -51,6 +51,7 @@
 #include "llrender2dutils.h"
 #include "llsdutil.h"
 #include <cmath>
+#include <tuple>
 #include <set>
 #include <sstream>
 namespace {
@@ -271,6 +272,7 @@ void LLFloaterAurexaRP::showFoodLabel()
     if(mFoodLabels.empty())
     {
         getChild<LLIconCtrl>("food_label_thumbnail")->setValue(LLSD());
+        if (mHomeSimpleFood) homePage("home_guide");
         return;
     }
     const auto& recipe=mFoodLabels.front();
@@ -363,6 +365,7 @@ void LLFloaterAurexaRP::commitFoodLabel(bool save,bool eat,bool share)
     {
         mFoodLabels.erase(mFoodLabels.begin());
         showFoodLabel();
+        if (mHomeSimpleFood && !mFoodLabels.empty()) showHomeFood();
         if(world&&save&&mBatchWorldFood&&mFoodLabels.empty()) beginFoodPick(true);
     }
     else previewFoodLabel();
@@ -405,6 +408,9 @@ void LLFloaterAurexaRP::resetFoodLabelAccount()
     mFoodLabels.clear();
     mQuickFood=mQuickChoices=mDeletedFood=LLSD();
     mLastWorldFood=LLSD();
+    mHomeObject.setNull();
+    mHomeSuggestions = LLSD();
+    mHomeSimpleFood = false;
     mBatchWorldFood=false;
     mFoodUndoUntil=0.;
     showFoodLabel();
@@ -414,6 +420,7 @@ void LLFloaterAurexaRP::resetFoodLabelAccount()
 void LLFloaterAurexaRP::openFoodLabeler()
 {
     resetFoodLabelAccount();
+    mHomeSimpleFood = false;
     getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
     mQuickFood=LLSD();
     showFoodAdvanced(false);
@@ -438,12 +445,14 @@ bool LLFloaterAurexaRP::queueWorldFood(LLSD recipe)
     getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
     showFoodAdvanced(true);
     showFoodLabel();
+    if (mHomeSimpleFood) showHomeFood();
     return true;
 }
 
 void LLFloaterAurexaRP::inspectWorldFood(const LLSD& recipe)
 {
     resetFoodLabelAccount();
+    mHomeSimpleFood = gSavedSettings.getBOOL("AeloRoleplayHomeTool");
     mFoodSelection=foodLabelIndex(AurexaRP::savedData()["food"],recipe);
     queueWorldFood(recipe);
 }
@@ -971,7 +980,321 @@ bool LLFloaterAurexaRP::postBuild(){
      party->showParty();
  });
  bindZones();
+ bindHomeTool();
  getChild<LLComboBox>("object_type")->setValue("Shower");getChild<LLComboBox>("object_mode")->setValue("either");return true;
+}
+
+namespace
+{
+struct HomeRole { const char* key; const char* room; const char* hint; const char* title; };
+constexpr std::array<HomeRole, 6> homeRoles{{
+    {"Bed", "Bedroom", "bed", "Pick a bed"}, {"Shower", "Bathroom", "shower", "Pick a shower"},
+    {"Fridge/Kitchen", "Kitchen", "fridge", "Pick a kitchen object"}, {"TV", "Living room", "tv", "Pick a fun spot"},
+    {"Wardrobe", "Closet", "closet", "Pick a closet"}, {"Other", "Custom room", "", "Custom"},
+}};
+constexpr int guideSteps = 5;
+constexpr std::array<std::string_view, 5> fillingNames{"Tiny", "Small", "Medium", "Big", "Feast"};
+constexpr std::array<double, 5> fillingValue{5., 12., 24., 39., 60.};
+constexpr std::array<const char*, 4> homeBonus{"home_food_comfort", "home_food_healthy", "home_food_fancy", "home_food_spicy"};
+}
+
+void LLFloaterAurexaRP::homePage(const char* page)
+{
+    if (!gSavedSettings.getBOOL("AeloRoleplayHomeTool")) return;
+    getChild<LLTabContainer>("pages")->selectTabByName("rp_home_tool");
+    const std::string_view current(page);
+    for (const auto* card : {"home_guide", "home_assign", "home_room_card", "home_food_card"})
+        childSetVisible(card, current == card);
+    for (const auto& [button, card] : std::array<std::pair<const char*, const char*>, 3>{{
+        {"home_pick", "home_assign"}, {"home_room", "home_room_card"}, {"home_label", "home_food_card"}}})
+        getChild<LLButton>(button)->setToggleState(current == card);
+    if (current == "home_guide") refreshHomeGuide();
+}
+
+void LLFloaterAurexaRP::refreshHomeGuide()
+{
+    const auto& data = AurexaRP::savedData();
+    const int skipped = data["options"]["home_guide_skipped"].asInteger();
+    std::array<bool, guideSteps> done{};
+    for (int index = 0; index < guideSteps; ++index) done[index] = (skipped & (1 << index)) != 0;
+    for (const auto* list : {"objects", "zones"})
+        for (const auto& row : llsd::inArray(data[list]))
+            for (int index = 0; index < guideSteps; ++index)
+                if (row["type"].asString() == homeRoles[index].key) done[index] = true;
+    mHomeStep = static_cast<int>(std::find(done.begin(), done.end(), false) - done.begin());
+    const auto completed = static_cast<int>(std::count(done.begin(), done.end(), true));
+    getChild<LLUICtrl>("home_guide_progress")->setValue(100. * completed / guideSteps);
+    const bool active = AurexaRP::active();
+    getChild<LLTextBox>("home_guide_step")->setText(std::string(!active ? "Set up your home" :
+        mHomeStep == guideSteps ? "Home setup complete" : homeRoles[mHomeStep].title));
+    getChild<LLTextBox>("home_guide_hint")->setText(std::string(!active ? "Enable Roleplay Mode above to start." :
+        mHomeStep == guideSteps ? "Use Pick or Room to add to your setup. Edit opens your existing objects and rooms." :
+        "Pick an object in-world or find a nearby object using the list."));
+    getChild<LLButton>("home_guide_pick")->setEnabled(active && mHomeStep < guideSteps);
+    getChild<LLButton>("home_guide_skip")->setEnabled(active && mHomeStep < guideSteps);
+    getChild<LLButton>("home_restart")->setEnabled(active && skipped != 0);
+    getChild<LLComboBox>("home_difficulty")->setValue(data["options"]["preset"].asString());
+}
+
+void LLFloaterAurexaRP::homeNearby(bool suggestions)
+{
+    if (!AurexaRP::active()) return;
+    const auto nearby = AurexaRPObjects::nearby();
+    auto* list = getChild<LLScrollListCtrl>("home_nearby");
+    list->deleteAllItems();
+    mHomeSuggestions = LLSD::emptyArray();
+    std::array<bool, guideSteps> seen{};
+    for (const auto& entry : llsd::inArray(nearby))
+    {
+        auto name = entry["name"].asString();
+        if (name.empty() || name == entry["id"].asString()) continue;
+        if (suggestions)
+        {
+            auto normalized = name;
+            LLStringUtil::toLower(normalized);
+            int matched = 0;
+            for (; matched < guideSteps; ++matched)
+                if (!seen[matched] && normalized.find(homeRoles[matched].hint) != std::string::npos) break;
+            if (matched == guideSteps) continue;
+            seen[matched] = true;
+            LLSD candidate = entry;
+            candidate["role"] = matched;
+            mHomeSuggestions.append(candidate);
+            name = std::string(homeRoles[matched].room) + " · " + name;
+        }
+        LLSD row;
+        row["value"] = entry["id"];
+        row["columns"][0]["column"] = "name";
+        row["columns"][0]["value"] = name;
+        list->addElement(row);
+    }
+    childSetVisible("home_starter_apply", suggestions && mHomeSuggestions.size() > 0);
+    if (list->getItemCount() == 0) AurexaRP::setStatus("No named nearby objects are ready. Pick in world or try Find nearby again.");
+}
+
+void LLFloaterAurexaRP::pickHomeObject(bool guide)
+{
+    if (!AurexaRP::active()) return;
+    const auto handle = getHandle();
+    const auto owner = gAgent.getID();
+    if (AurexaRPObjectPicker::begin({"Choose a home object", {}, false}, [handle, owner, guide](const AurexaRPObjectPicker::Hit* hit)
+        {
+            auto* self = dynamic_cast<LLFloaterAurexaRP*>(handle.get());
+            if (!self || owner != gAgent.getID() || !AurexaRP::active()) return;
+            self->setVisible(true);
+            if (hit) self->useHomeObject(hit->object, guide);
+        })) setVisible(false);
+}
+
+void LLFloaterAurexaRP::useHomeObject(const LLUUID& id, bool guide)
+{
+    auto* object = gObjectList.findObject(id);
+    if (!object || object->isDead() || object->getRegion() != gAgent.getRegion()) return;
+    if (guide && mHomeStep < guideSteps)
+    {
+        const auto& role = homeRoles[mHomeStep];
+        if (AurexaRPObjects::assign(object, role.key, AurexaRPObjects::name(object), LLSD(), true))
+        {
+            AurexaRP::notice(std::string(role.room) + " is ready.");
+            refreshHomeGuide();
+        }
+        return;
+    }
+    mHomeObject = id;
+    getChild<LLTextBox>("home_object_name")->setText(AurexaRPObjects::name(object));
+    homePage("home_assign");
+}
+
+void LLFloaterAurexaRP::showHomeFood()
+{
+    if (mFoodLabels.empty()) return;
+    const auto& recipe = mFoodLabels.front();
+    getChild<LLLineEditor>("home_food_name")->setValue(recipe["name"]);
+    const auto category = AurexaRPFood::category(recipe);
+    getChild<LLComboBox>("home_food_category")->setValue(category == "alcohol" ? "drinks" : category);
+    const double amount = recipe["food"].asReal();
+    const auto nearest = std::min_element(fillingValue.begin(), fillingValue.end(), [amount](double a, double b)
+        { return std::abs(amount - a) < std::abs(amount - b); });
+    getChild<LLUICtrl>("home_food_size")->setValue(static_cast<int>(nearest - fillingValue.begin()));
+    for (const auto* name : homeBonus) getChild<LLCheckBoxCtrl>(name)->setValue(false);
+    mHomeFoodAdjusted = false;
+    homePage("home_food_card");
+    fillHomeFood(false);
+}
+
+void LLFloaterAurexaRP::fillHomeFood(bool changed)
+{
+    if (mFoodLabels.empty()) return;
+    mHomeFoodAdjusted |= changed;
+    const int size = std::clamp(getChild<LLUICtrl>("home_food_size")->getValue().asInteger(), 0, 4);
+    getChild<LLTextBox>("home_food_size_name")->setText(std::string(fillingNames[size]));
+    const auto values = [this](const char* name) { return getChild<LLCheckBoxCtrl>(name)->getValue().asBoolean(); };
+    using namespace AurexaRPStats;
+    const auto category = getChild<LLComboBox>("home_food_category")->getValue();
+    auto* previous = getChild<LLComboBox>("food_label_category");
+    if (mHomeFoodAdjusted)
+    {
+        previous->setValue(category);
+        const bool drink = category.asString() == "drinks";
+        const double amount = fillingValue[size];
+        getChild<LLUICtrl>("food_label_food")->setValue(drink ? 0. : amount);
+        getChild<LLUICtrl>("food_label_drink")->setValue(drink ? amount : (values("home_food_spicy") ? 0. : amount * .15));
+        getChild<LLUICtrl>("food_label_sanity")->setValue((values("home_food_comfort") ? 8. : 0.) +
+            (values("home_food_fancy") ? 5. : 0.) + (values("home_food_spicy") ? 3. : 0.));
+        getChild<LLUICtrl>("food_label_health")->setValue(values("home_food_healthy") ? 5. : 0.);
+    }
+    for (const auto& [label, field, need] : std::array<std::tuple<const char*, const char*, Need>, 3>{{
+        {"home_food_meter_food", "food_label_food", Food}, {"home_food_meter_drink", "food_label_drink", Drink},
+        {"home_food_meter_mood", "food_label_sanity", Sanity}}})
+        getChild<LLUICtrl>(label)->setValue(finite(AurexaRP::stats()[need] + getChild<LLUICtrl>(field)->getValue().asReal()));
+}
+
+void LLFloaterAurexaRP::saveHomeFood(bool eat, bool advanced)
+{
+    if (mFoodLabels.empty()) return;
+    getChild<LLLineEditor>("food_label_name")->setValue(getChild<LLLineEditor>("home_food_name")->getValue());
+    if (advanced)
+    {
+        mHomeSimpleFood = false;
+        getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+        showFoodAdvanced(true);
+        previewFoodLabel();
+        return;
+    }
+    const auto id = mFoodLabels.front()["world_object"].asUUID();
+    const auto before = mFoodLabels.size();
+    if (eat) mBatchWorldFood = false;
+    commitFoodLabel(true, eat && id.isNull());
+    if (eat && id.notNull() && mFoodLabels.size() < before) AurexaRPFood::eatWorldLabel(id);
+}
+
+void LLFloaterAurexaRP::bindHomeTool()
+{
+    auto* tabs = getChild<LLTabContainer>("pages");
+    const bool feature = gSavedSettings.getBOOL("AeloRoleplayHomeTool");
+    tabs->setTabVisibility(getChild<LLPanel>("rp_home_tool"), feature);
+    if (!feature) tabs->selectTabByName("rp_dashboard");
+    const auto click = [this](const std::string& name, auto callback)
+    {
+        getChild<LLButton>(name)->setClickedCallback([callback](LLUICtrl*, const LLSD&) { callback(); });
+    };
+    click("home_pick", [this] { pickHomeObject(false); });
+    click("home_guide_pick", [this] { pickHomeObject(true); });
+    click("home_room", [this] { homePage("home_room_card"); });
+    click("home_label", [this] { mHomeSimpleFood = true; beginFoodPick(); });
+    click("home_edit", [tabs] { tabs->selectTabByName("rp_zones"); });
+    click("home_food_inventory", [this] { openFoodLabeler(); });
+    click("home_room_cancel", [this] { AurexaRPZones::cancel(); homePage("home_guide"); });
+    click("home_assign_back", [this] { mHomeObject.setNull(); homePage("home_guide"); });
+    click("home_food_back", [this] { mHomeSimpleFood = false; homePage("home_guide"); });
+    click("home_food_more", [this] { saveHomeFood(false, true); });
+    click("home_food_save", [this] { saveHomeFood(false, false); });
+    click("home_food_save_eat", [this] { saveHomeFood(true, false); });
+    click("home_room_here", [this] { if (AurexaRPZones::starter(homeRoles[mHomeRoom].key)) homePage("home_guide"); });
+    click("home_food_batch", [this] { mHomeSimpleFood = true; beginFoodPick(true); });
+    click("home_food_same", [this] { mHomeSimpleFood = true; beginFoodPick(true, true); });
+    click("home_starter", [this] { homeNearby(true); });
+    click("home_nearby_refresh", [this] { homeNearby(false); });
+    click("home_nearby_choose", [this] { useHomeObject(LLUUID(selected(getChild<LLScrollListCtrl>("home_nearby"))), true); });
+    click("home_screen", [] { LLFloaterReg::showInstance("aelo_watch_together"); });
+    click("home_pause_lock", [] { AurexaRPWardrobe::unlockTemporarily(); });
+    click("home_guide_skip", [this]
+    {
+        if (!AurexaRP::active() || mHomeStep >= guideSteps) return;
+        auto& skipped = AurexaRP::data()["options"]["home_guide_skipped"];
+        skipped = skipped.asInteger() | (1 << mHomeStep);
+        AurexaRP::save();
+        refreshHomeGuide();
+    });
+    click("home_restart", [this]
+    {
+        if (!AurexaRP::active()) return;
+        AurexaRP::data()["options"].erase("home_guide_skipped");
+        AurexaRP::save();
+        refreshHomeGuide();
+    });
+    click("home_starter_apply", [this]
+    {
+        if (!AurexaRP::active()) return;
+        for (const auto& candidate : llsd::inArray(mHomeSuggestions))
+        {
+            const auto& role = homeRoles[candidate["role"].asInteger()];
+            AurexaRPObjects::assign(gObjectList.findObject(candidate["id"].asUUID()), role.key, candidate["name"].asString(), LLSD(), true);
+        }
+        mHomeSuggestions.clear();
+        childSetVisible("home_starter_apply", false);
+        refreshHomeGuide();
+    });
+    for (std::size_t index = 0; index < homeRoles.size(); ++index)
+    {
+        click("home_action_" + std::to_string(index), [this, index]
+        {
+            auto* object = gObjectList.findObject(mHomeObject);
+            if (object && AurexaRPObjects::assign(object, homeRoles[index].key, AurexaRPObjects::name(object), LLSD(), true)) homePage("home_guide");
+        });
+        click("home_room_" + std::to_string(index), [this, index]
+        {
+            mHomeRoom = static_cast<int>(index);
+            const auto& role = homeRoles[index];
+            if (AurexaRPZones::begin(role.key, role.room, false)) setFocus(false);
+        });
+    }
+    for (const auto* name : homeBonus)
+        getChild<LLCheckBoxCtrl>(name)->setCommitCallback([this](LLUICtrl*, const LLSD&) { fillHomeFood(true); });
+    for (const auto* name : {"home_food_size", "home_food_category"})
+        getChild<LLUICtrl>(name)->setCommitCallback([this](LLUICtrl*, const LLSD&) { fillHomeFood(true); });
+    getChild<LLComboBox>("home_difficulty")->setCommitCallback([this](LLUICtrl* control, const LLSD&)
+    {
+        if (!AurexaRP::active()) return;
+        AurexaRP::data()["options"]["preset"] = control->getValue();
+        getChild<LLComboBox>("rp_preset")->setValue(control->getValue());
+        AurexaRP::save();
+    });
+}
+
+bool LLFloaterAeloHomeActions::postBuild()
+{
+    getChild<LLButton>("home_object_action")->setClickedCallback([this](LLUICtrl*, const LLSD&)
+    {
+        if (AurexaRP::active() && mAccount == gAgent.getID())
+        {
+            if (mRole == "Fridge/Kitchen")
+            {
+                if (auto* home = dynamic_cast<LLFloaterAurexaRP*>(LLFloaterReg::showInstance("aurexa_roleplay"))) home->openFoodLabeler();
+            }
+            else if (mRole == "Wardrobe") LLFloaterReg::showInstance("appearance");
+            else if (!AurexaRPObjects::activate(mAssignment)) AurexaRP::setStatus("The object moved or is out of range.");
+        }
+        closeFloater();
+    });
+    getChild<LLButton>("home_object_screen")->setClickedCallback([this](LLUICtrl*, const LLSD&)
+    {
+        if (AurexaRP::active() && mAccount == gAgent.getID() && mRole == "TV") LLFloaterReg::showInstance("aelo_watch_together");
+        closeFloater();
+    });
+    getChild<LLButton>("home_object_dismiss")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
+    return true;
+}
+
+void LLFloaterAeloHomeActions::showFor(const LLSD& assignment, S32 x, S32 y)
+{
+    mAssignment = assignment["id"].asUUID();
+    mAccount = gAgent.getID();
+    mRole = assignment["type"].asString();
+    const char* action = mRole == "Bed" ? "Sleep" : mRole == "Shower" || mRole == "Toilet/Bath" ? "Wash up" :
+        mRole == "TV" ? "Relax" : mRole == "Fridge/Kitchen" ? "Get food" : mRole == "Wardrobe" ? "Change clothes" : "Use";
+    getChild<LLButton>("home_object_action")->setLabel(std::string(action));
+    getChild<LLTextBox>("home_object_focus")->setText(assignment["name"].asString());
+    childSetVisible("home_object_screen", mRole == "TV");
+    if (gFloaterView)
+    {
+        const auto rect = gFloaterView->getLocalRect();
+        const auto width = getRect().getWidth(), height = getRect().getHeight();
+        setOrigin(llclamp(x - width / 2, 0, llmax(0, rect.getWidth() - width)),
+            llclamp(y - height / 2, 0, llmax(0, rect.getHeight() - height)));
+        gFloaterView->adjustToFitScreen(this, false);
+    }
+    getChild<LLButton>("home_object_action")->setFocus(true);
 }
 void LLFloaterAurexaRP::bindFood()
 {
@@ -1446,6 +1769,7 @@ void LLFloaterAurexaRP::draw()
     {
         mNext=now+1.;
         const bool active=AurexaRP::active();
+        if (getChild<LLPanel>("home_guide")->isInVisibleChain()) refreshHomeGuide();
         if(active&&getChild<LLPanel>("food_quick")->isInVisibleChain()) refreshQuickChoices(false);
         if(active&&getChild<LLScrollListCtrl>("food_history")->isInVisibleChain()
             && mFoodHistory!=AurexaRPFood::worldHistory()) refreshFoodHistory();

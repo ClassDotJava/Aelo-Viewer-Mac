@@ -2,6 +2,12 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llrprigrenderer.h"
+#include "llagentwearables.h"
+#include "lllocaltextureobject.h"
+#include "llviewerwearable.h"
+#include "llviewerobjectlist.h"
+#include "llvoavatarself.h"
+#include "llimage.h"
 
 #include "llgl.h"
 #include "llrender.h"
@@ -78,6 +84,25 @@ bool Renderer::prepare(const ImportedModel& model, std::vector<DrawSurface>& des
                          (skinned ? LLVertexBuffer::MAP_WEIGHT4 : 0);
         DrawSurface surface;
         surface.skin = source.skin;
+        if (source.skinLayer >= 0)
+        {
+            const auto* wearable = gAgentWearables.getViewerWearable(LLWearableType::WT_SKIN, 0);
+            const auto* layer = wearable ? wearable->getLocalTextureObject(source.skinLayer) : nullptr;
+            if (layer) surface.skinImage = layer->getImage();
+            if (useBakedSkin && isAgentAvatarValid())
+            {
+                using namespace LLAvatarAppearanceDefines;
+                const auto baked = source.skinLayer == TEX_HEAD_BODYPAINT ? TEX_HEAD_BAKED :
+                    source.skinLayer == TEX_UPPER_BODYPAINT ? TEX_UPPER_BAKED : TEX_LOWER_BAKED;
+                surface.skinImage = gAgentAvatarp->getTEImage(baked);
+            }
+        }
+        else if (source.textureFace >= 0 && source.textureObject.notNull())
+        {
+            const auto* part = gObjectList.findObject(source.textureObject);
+            if (part && !part->isDead() && part->isAttachment() && source.textureFace < part->getNumTEs())
+                surface.skinImage = part->getTEImage(static_cast<U8>(source.textureFace));
+        }
         surface.buffer = new LLVertexBuffer(mask);
         if (!surface.buffer->allocateBuffer(vertexCount, indexCount))
             return false;
@@ -95,7 +120,7 @@ bool Renderer::prepare(const ImportedModel& model, std::vector<DrawSurface>& des
             const auto& vertex = source.vertices[i];
             points[i].setVec(vertex.position.x, vertex.position.y, vertex.position.z);
             normals[i].setVec(vertex.normal.x, vertex.normal.y, vertex.normal.z);
-            uv[i] = LLVector2::zero;
+            uv[i].setVec(vertex.uv.x, vertex.uv.y);
             if (skinned) weights[i] = LLVector4(vertex.weights.data());
         }
         std::copy(source.indices.begin(), source.indices.end(), indices.get());
@@ -117,8 +142,12 @@ void Renderer::clearModel()
 
 void Renderer::release()
 {
+    cancelPixels();
     mTarget.release();
     mPose.clear();
+    mBody.clear();
+    mSurfaces.clear();
+    mWorn.clear();
     mWidth = mHeight = 0;
     invalidate();
 }
@@ -175,21 +204,42 @@ void Renderer::pan(float x, float y)
     invalidate();
 }
 
+void Renderer::matchView(const Renderer& reference)
+{
+    if (mView == reference.mView && mPan == reference.mPan && mYaw == reference.mYaw &&
+        mPitch == reference.mPitch && mDistance == reference.mDistance &&
+        mModelCenter == reference.mModelCenter && mFitModel == reference.mFitModel &&
+        mModelRadius == reference.mModelRadius && lighting == reference.lighting &&
+        background == reference.background && showBody == reference.showBody) return;
+    mView = reference.mView;
+    mPan = reference.mPan;
+    mYaw = reference.mYaw;
+    mPitch = reference.mPitch;
+    mDistance = reference.mDistance;
+    mFitModel = reference.mFitModel;
+    mModelCenter = reference.mModelCenter;
+    mModelRadius = reference.mModelRadius;
+    background = reference.background;
+    lighting = reference.lighting;
+    showBody = reference.showBody;
+    invalidate();
+}
+
 void Renderer::zoom(int clicks)
 {
     mDistance = llclamp(mDistance * std::pow(1.12f, static_cast<float>(clicks)), mFitModel ? .55f : .17f, 20.f);
     invalidate();
 }
 
-bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand hand, float phase)
+bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand hand, float phase, bool composite, bool physicalPixels)
 {
     if (!gGLManager.mInited || !gUIProgram.isComplete() || !LLViewerFetchedTexture::sWhiteImagep ||
         width <= 0 || height <= 0 || rig.joints().empty())
         return false;
     const auto& scale = LLUI::getScaleFactor();
     const int maxSize = llclamp(gGLManager.mGLMaxTextureSize, 1, 4096);
-    const int physicalWidth = llclamp(ll_round(width * scale.mV[0]), 1, maxSize);
-    const int physicalHeight = llclamp(ll_round(height * scale.mV[1]), 1, maxSize);
+    const int physicalWidth = llclamp(ll_round(width * (physicalPixels ? 1.f : scale.mV[0])), 1, maxSize);
+    const int physicalHeight = llclamp(ll_round(height * (physicalPixels ? 1.f : scale.mV[1])), 1, maxSize);
     auto& colors = LLUIColorTable::instance();
     const LLColor4 surface = colors.getColor("AurexaOrbitSurface").get();
     const LLColor4 ink = colors.getColor("AurexaOrbitText").get();
@@ -204,6 +254,7 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
         else texture->unbind(texture->getCurrType());
         gGL.getTexUnit(oldUnit)->activate();
     };
+    if(!LLGLSLShader::sCurBoundShaderPtr)gUIProgram.bind();
     gGL.flush();
     if (!mTarget.isComplete() || physicalWidth != mWidth || physicalHeight != mHeight)
     {
@@ -226,6 +277,7 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
         mAccent = accent;
         mDirty = false;
     }
+    if (!composite) { restoreTexture(); return true; }
     mTarget.bindTexture(0, 0);
     gGL.color4fv(LLColor4::white.mV);
     gGL.begin(LLRender::TRIANGLE_STRIP);
@@ -237,6 +289,68 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
     gGL.flush();
     restoreTexture();
     return true;
+}
+
+void Renderer::turn(float fraction)
+{
+    mYaw = std::remainder(fraction * F_TWO_PI, F_TWO_PI);
+    invalidate();
+}
+
+void Renderer::cancelPixels()
+{
+    if (mFence) { glDeleteSync(mFence); mFence = nullptr; }
+    if (mReadback) { glDeleteBuffers(1, &mReadback); mReadback = 0; }
+}
+
+bool Renderer::queuePixels()
+{
+    if (mFence || !mTarget.isComplete() || mWidth > 1024 || mHeight > 1024) return false;
+    GLint read = 0, draw = 0, pack = 0, alignment = 0, row = 0, skipRows = 0, skipPixels = 0;
+    GLint viewport[4]{};
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+    glGetIntegerv(GL_PACK_ALIGNMENT, &alignment); glGetIntegerv(GL_PACK_ROW_LENGTH, &row);
+    glGetIntegerv(GL_PACK_SKIP_ROWS, &skipRows); glGetIntegerv(GL_PACK_SKIP_PIXELS, &skipPixels);
+    mTarget.bindTarget();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, LLRenderTarget::sCurFBO);
+    if (!mReadback) glGenBuffers(1, &mReadback);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, mReadback);
+    glBufferData(GL_PIXEL_PACK_BUFFER, mWidth * mHeight * 4, nullptr, GL_STREAM_READ);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+    glReadPixels(0, 0, mWidth, mHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    mFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    mTarget.flush();
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw));
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    glPixelStorei(GL_PACK_ALIGNMENT, alignment); glPixelStorei(GL_PACK_ROW_LENGTH, row);
+    glPixelStorei(GL_PACK_SKIP_ROWS, skipRows); glPixelStorei(GL_PACK_SKIP_PIXELS, skipPixels);
+    return mFence != nullptr;
+}
+
+LLPointer<LLImageRaw> Renderer::collectPixels(bool& failed)
+{
+    failed = false;
+    if (!mFence) return {};
+    const auto ready = glClientWaitSync(mFence, 0, 0);
+    if (ready == GL_TIMEOUT_EXPIRED) return {};
+    glDeleteSync(mFence); mFence = nullptr;
+    if (ready == GL_WAIT_FAILED) { failed = true; return {}; }
+    LLPointer<LLImageRaw> raw = new LLImageRaw(static_cast<U16>(mWidth), static_cast<U16>(mHeight), 4);
+    if (raw->isBufferInvalid()) { failed = true; return {}; }
+    GLint pack = 0; glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, mReadback);
+    const auto* pixels = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, raw->getDataSize(), GL_MAP_READ_BIT);
+    if (pixels) std::memcpy(raw->getData(), pixels, static_cast<std::size_t>(raw->getDataSize()));
+    const bool copied = pixels && glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack));
+    if (!copied) { failed = true; return {}; }
+    return raw;
 }
 
 void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
@@ -343,8 +457,9 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
                     const auto savedLightHash = active->mLightHash;
                     active->uniform4fv(LLShaderMgr::LIGHT_POSITION, 8, lights[0].data());
                     active->uniform3fv(LLShaderMgr::LIGHT_DIFFUSE, 8, intensities[0].data());
-                    gGL.diffuseColor4fv(material.mV);
-                    tex->bind(LLViewerFetchedTexture::sWhiteImagep.get());
+                    const bool textured = draw.skinImage.notNull() && draw.skinImage->hasGLTexture();
+                    gGL.diffuseColor4fv(textured ? LLColor4::white.mV : material.mV);
+                    tex->bind(textured ? draw.skinImage.get() : LLViewerFetchedTexture::sWhiteImagep.get());
                     for (std::size_t i = 0; i < draw.skin.size(); ++i)
                     {
                         const auto& bone = draw.skin[i];
@@ -363,7 +478,7 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
                     active->mLightHash = savedLightHash - 1;
                 }
             };
-            if (showBody && mWorn.empty()) drawSurfaces(mBody, lerp(surface, ink, 0.56f));
+            if (showBody && (overlayWorn || mWorn.empty())) drawSurfaces(mBody, lerp(surface, ink, 0.56f));
             drawSurfaces(mWorn, lerp(surface, ink, 0.56f));
             if (showModel) drawSurfaces(mSurfaces, lerp(ink, accent, 0.50f));
         }

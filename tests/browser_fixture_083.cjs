@@ -15,9 +15,10 @@ exports.run=async(handler,test)=>{
   await send('Page.enable',{},sessionId);await send('Runtime.enable',{},sessionId);
   const evaluate=async(expression)=>{const result=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));return result.result.value;};
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const until=async(expression)=>{for(let i=0;i<120;++i){if(await evaluate(expression))return;await pause(30);}throw Error('Timed out: '+expression);};
+  const until=async(expression)=>{for(let i=0;i<200;++i){try{if(await evaluate(expression))return;}catch(error){if(!/context was destroyed|Cannot find context|Inspected target navigated/.test(error.message))throw error;}await pause(30);}throw Error('Timed out: '+expression);};
+  const navigate=async(url)=>{const target=base+url,before=await evaluate('performance.timeOrigin'),result=await send('Page.navigate',{url:target},sessionId);if(result.errorText)throw Error(result.errorText);await until(`location.href===${JSON.stringify(target)}&&document.readyState==='complete'${result.loaderId?'&&performance.timeOrigin!=='+before:''}`);return result;};
   const viewport=async(width,height)=>{await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600},sessionId);await pause(100);};
-  await test({base,evaluate,until,pause,viewport,errors,navigate:url=>send('Page.navigate',{url:base+url},sessionId),screenshot:async(file)=>{const png=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},sessionId);fs.writeFileSync(file,Buffer.from(png.data,'base64'));},send:(m,p)=>send(m,p,sessionId)});
+  await test({base,evaluate,until,pause,viewport,errors,navigate,screenshot:async(file,full=false)=>{let clip;if(full){const metrics=await send('Page.getLayoutMetrics',{},sessionId);clip={x:0,y:0,width:Math.ceil(metrics.cssContentSize.width),height:Math.ceil(metrics.cssContentSize.height),scale:1};}const png=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:full,...clip?{clip}:{}},sessionId);fs.writeFileSync(file,Buffer.from(png.data,'base64'));},send:(m,p,targetSessionId)=>send(m,p,targetSessionId||sessionId)});
   await send('Browser.close');
  }finally{clearTimeout(limit);socket?.close();child?.kill();server.close();}
 };

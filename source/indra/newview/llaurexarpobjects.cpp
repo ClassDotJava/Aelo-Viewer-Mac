@@ -3,6 +3,10 @@
 #include "llaurexarpobjects.h"
 #include "llaurexarpobjectpicker.h"
 #include "llaurexarp.h"
+#include "llfloateraurexarp.h"
+#include "llfloaterreg.h"
+#include "llaeloflycam.h"
+#include "lltoolmgr.h"
 #include "llaurexathemepalette.h"
 #include "llviewerparcelmgr.h"
 #include "llviewercamera.h"
@@ -27,6 +31,7 @@ namespace {
 std::string activeID,activeLabel;double elapsed=0,amount=0,nextFallback=0;LLUUID region;
 std::map<LLUUID,std::string> names;std::set<LLUUID> requested;std::vector<LLUUID> queue;
 std::map<LLUUID,LLUUID> owners;
+LLUUID manualAction;
 std::string objectName(LLViewerObject* object){
  if(auto* node=LLSelectMgr::instance().getSelection()->findNode(object);node&&!node->mName.empty())return node->mName;
  auto it=names.find(object->getID());return it==names.end()?std::string():it->second;
@@ -73,12 +78,12 @@ LLSD nearby(){
  std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first<b.first;});
  for(size_t i=0;i<std::min(size_t(128),found.size());++i){auto* o=found[i].second;ask(o);LLSD row;row["id"]=o->getID();row["name"]=objectName(o);row["distance"]=found[i].first;out.append(row);}return out;
 }
-bool assign(LLViewerObject* object,const std::string& type,const std::string& label,const LLSD& effects){
+bool assign(LLViewerObject* object,const std::string& type,const std::string& label,const LLSD& effects,bool chooseAction){
  if(!AurexaRP::active()||!object||object->isDead()||object->isAvatar()||object->isAttachment()||object->getRegion()!=gAgent.getRegion()||!AurexaRP::config()["objects"].has(type))return false;
  object=object->getRootEdit();if(!object)return false;auto& entries=AurexaRP::data()["objects"];if(entries.size()>=64){AurexaRP::setStatus("Remove an assignment before adding more (64 maximum).");return false;}
  for(S32 i=0;i<entries.size();++i)if(entries[i]["object"].asUUID()==object->getID()&&entries[i]["type"].asString()==type){AurexaRP::setStatus("That object already has this role.");return false;}
  ask(object);LLSD entry;entry["id"]=LLUUID::generateNewID();entry["object"]=object->getID();entry["region"]=gAgent.getRegion()->getRegionID();entry["position"]=ll_sd_from_vector3d(object->getPositionGlobal());entry["original_name"]=objectName(object);entry["name"]=label.empty()?type:label.substr(0,80);entry["type"]=type;
- entry["radius"]=AurexaRP::config()["interaction_radius"];entry["duration"]=AurexaRP::config()["interaction_seconds"];entry["mode"]="either";entry["effects"]=effects.isArray()&&effects.size()==4?effects:AurexaRP::config()["objects"][type];entries.append(entry);AurexaRP::save();AurexaRP::setStatus(type+" assigned. Move near it to interact.");return true;
+ entry["radius"]=AurexaRP::config()["interaction_radius"];entry["duration"]=AurexaRP::config()["interaction_seconds"];entry["mode"]=chooseAction?"manual":"either";entry["effects"]=effects.isArray()&&effects.size()==4?effects:AurexaRP::config()["objects"][type];entries.append(entry);AurexaRP::save();AurexaRP::setStatus(chooseAction ? type+" assigned. Click it or use Ctrl+click with scripted objects." : type+" assigned. Move near it to interact.");return true;
 }
 void remove(const std::string& id){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id){entries.erase(i);break;}AurexaRP::save();}
 void rename(const std::string& id,const std::string& name){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id)entries[i]["name"]=name.substr(0,80);AurexaRP::save();}
@@ -91,22 +96,68 @@ void beginPick(const std::string& type)
     });
 }
 void reset(){cancelPick();region.setNull();names.clear();owners.clear();requested.clear();queue.clear();nextFallback=0;}
-void cancelPick(){AurexaRPObjectPicker::cancel();activeID.clear();activeLabel.clear();elapsed=amount=0;}
+void cancelPick(){AurexaRPObjectPicker::cancel();manualAction.setNull();activeID.clear();activeLabel.clear();elapsed=amount=0;}
+bool worldActions(S32 x, S32 y, MASK mask)
+{
+    if (!gSavedSettings.getBOOL("AeloRoleplayHomeTool") || !AurexaRP::active() || AurexaRP::paused() ||
+        (mask != MASK_NONE && mask != MASK_CONTROL) || AeloFlycam::active() || gAgentCamera.cameraMouselook() ||
+        LLToolMgr::instance().inEdit() || AurexaRP::savedData()["objects"].size() == 0) return false;
+    const auto picked = AurexaRPObjectPicker::raycastWorld(x, y, mask).getObject();
+    auto* root = picked && !picked->isAvatar() && !picked->isAttachment() ? picked->getRootEdit() : nullptr;
+    if (!root || root->getRegion() != gAgent.getRegion()) return false;
+    const bool scripted = picked->flagHandleTouch() || picked->getClickAction() || root->flagHandleTouch() || root->getClickAction();
+    if (mask == MASK_NONE && scripted) return false;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["region"].asUUID() != region || entry["object"].asUUID() != root->getID()) continue;
+        const auto distance = (root->getPositionGlobal() - gAgent.getPositionGlobal()).length();
+        if (!sittingOn(root) && !AurexaRPStats::withinRange(distance, std::clamp(entry["radius"].asReal(), .5, 20.), true))
+            return false;
+        if (auto* popup = dynamic_cast<LLFloaterAeloHomeActions*>(LLFloaterReg::showInstance("aelo_rp_home_actions")))
+        {
+            popup->showFor(entry, x, y);
+            return true;
+        }
+        break;
+    }
+    return false;
+}
+
+bool activate(const LLUUID& assignment)
+{
+    if (!AurexaRP::active() || AurexaRP::paused() || assignment.isNull()) return false;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["id"].asUUID() != assignment || entry["region"].asUUID() != region) continue;
+        auto* object = gObjectList.findObject(entry["object"].asUUID());
+        if (!object || object->isDead() || object->getRegion() != gAgent.getRegion()) return false;
+        const auto distance = (object->getPositionGlobal() - gAgent.getPositionGlobal()).length();
+        if (!sittingOn(object) && !AurexaRPStats::withinRange(distance, std::clamp(entry["radius"].asReal(), .5, 20.), true)) return false;
+        manualAction = assignment;
+        activeID.clear();
+        elapsed = amount = 0.;
+        return true;
+    }
+    return false;
+}
 bool nearType(const std::string& type){if(!AurexaRP::active())return false;auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["type"].asString()==type)if(auto* object=resolve(entries[i])){
  const double radius=type=="Wardrobe"?gSavedPerAccountSettings.getF32("AurexaRPWardrobeRadius"):std::clamp(entries[i]["radius"].asReal(),.5,20.);
  if(AurexaRPStats::withinRange((object->getPositionGlobal()-gAgent.getPositionGlobal()).length(),radius,true))return true;
  }return false;}
 void update(double dt){
  if(!gAgent.getRegion())return;
- if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();names.clear();owners.clear();requested.clear();queue.clear();if(AurexaRP::data()["objects"].size())nearby();}
+ if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();manualAction.setNull();names.clear();owners.clear();requested.clear();queue.clear();if(AurexaRP::data()["objects"].size())nearby();}
  const double now=LLFrameTimer::getElapsedSeconds();if(now>=nextFallback){nextFallback=now+15.;bool missing=false;for(const auto& e:llsd::inArray(AurexaRP::data()["objects"]))if(e["region"].asUUID()==region&&!gObjectList.findObject(e["object"].asUUID()))missing=true;if(missing){requested.clear();queue.clear();nearby();}}
  for(int n=0;n<4&&!queue.empty();++n){const auto id=queue.back();queue.pop_back();if(auto* object=gObjectList.findObject(id)){LLMessageSystem* msg=gMessageSystem;msg->newMessageFast(_PREHASH_RequestObjectPropertiesFamily);msg->nextBlockFast(_PREHASH_AgentData);msg->addUUIDFast(_PREHASH_AgentID,gAgent.getID());msg->addUUIDFast(_PREHASH_SessionID,gAgent.getSessionID());msg->nextBlockFast(_PREHASH_ObjectData);msg->addU32Fast(_PREHASH_RequestFlags,0);msg->addUUIDFast(_PREHASH_ObjectID,id);msg->sendReliable(object->getRegion()->getHost());}}
  auto& entries=AurexaRP::data()["objects"];S32 chosen=-1;double best=1.e9;
+ const bool chooseAction = gSavedSettings.getBOOL("AeloRoleplayHomeTool");
  for(S32 i=0;i<entries.size()&&i<64;++i){auto& e=entries[i];if(e["type"].asString()=="Wardrobe"||e["type"].asString()=="Fridge/Kitchen")continue;
+ if (manualAction.notNull() && e["id"].asUUID() != manualAction) continue;
+ if (chooseAction && e["mode"].asString()=="manual" && manualAction.isNull()) continue;
  if(auto* object=resolve(e)){const double distance=(object->getPositionGlobal()-gAgent.getPositionGlobal()).length();const bool seated=sittingOn(object);const auto mode=e["mode"].asString();if((mode=="sit"&&!seated)||(mode=="near"&&!AurexaRPStats::withinRange(distance,std::clamp(e["radius"].asReal(),.5,20.),true)))continue;
  if((seated||AurexaRPStats::withinRange(distance,std::clamp(e["radius"].asReal(),.5,20.),true))&&distance<best){chosen=i;best=distance;}}
  }
- if(chosen<0){activeID.clear();activeLabel.clear();elapsed=amount=0;return;}
+ if(chosen<0){if(manualAction.notNull())AurexaRP::setStatus("Action canceled. Move near the object to try again.");manualAction.setNull();activeID.clear();activeLabel.clear();elapsed=amount=0;return;}
  auto& entry=entries[chosen];if(activeID!=entry["id"].asString()){activeID=entry["id"].asString();elapsed=0;}
  activeLabel=entry["name"].asString();
  const auto type=entry["type"].asString();
@@ -114,10 +165,13 @@ void update(double dt){
  elapsed+=std::clamp(dt,0.,2.)*speed;
  const double duration=std::clamp(entry["duration"].asReal(),1.,300.);
  amount=std::min(1.,elapsed/duration);
- if(amount>=1.){double bonus=type=="TV"&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()?std::clamp(AurexaRP::config()["tv_seated_bonus"].asReal(),1.,3.):1.;AurexaRP::restore(entry["effects"],dt*bonus);}
+ if(amount>=1.){double bonus=type=="TV"&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()?std::clamp(AurexaRP::config()["tv_seated_bonus"].asReal(),1.,3.):1.;
+  if (manualAction.notNull()) { AurexaRP::restore(entry["effects"],duration*bonus);AurexaRP::save();AurexaRP::notice(activeLabel+" complete.");manualAction.setNull(); }
+  else AurexaRP::restore(entry["effects"],dt*bonus);
+ }
 }
-double progress(){return AurexaRPZones::interaction().empty()?amount:AurexaRPZones::progress();}
-std::string interaction(){const auto zone=AurexaRPZones::interaction();return zone.empty()?activeLabel:zone;}
+double progress(){return manualAction.notNull()||AurexaRPZones::interaction().empty()?amount:AurexaRPZones::progress();}
+std::string interaction(){if(manualAction.notNull())return activeLabel;const auto zone=AurexaRPZones::interaction();return zone.empty()?activeLabel:zone;}
 }
 
 namespace

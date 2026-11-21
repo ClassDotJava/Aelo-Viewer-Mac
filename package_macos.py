@@ -40,9 +40,11 @@ def validate_bundle(app,source,run,environment):
     for key,value in identity.items():
         if info.get(key)!=value:raise RuntimeError('Wrong Mac app identity: '+key)
     native=['MacOS/Aelo Viewer','Resources/SLPlugin.app/Contents/MacOS/SLPlugin',
+            'MacOS/aelo-replay/ffmpeg',
             'Resources/SLPlugin.app/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework',
             'Frameworks/libopenal.dylib','Frameworks/libalut.dylib','Frameworks/libllwebrtc.dylib']
     for relative in native+['Resources/aurexa_icon.icns','Resources/AurexaViewer.nib',
+                           'MacOS/aelo-replay/encoder.json','MacOS/aelo-replay/GPL-3.0.txt','MacOS/aelo-replay/THIRD_PARTY_NOTICES.txt',
                            'Resources/app_settings/aurexa_audio/soft-pop.wav','Resources/app_settings/aurexa_audio/aurexa-dawn.wav']:
         if not (contents/relative).exists():raise RuntimeError('Mac app is incomplete: '+relative)
     validate_skin_payload(resources,source)

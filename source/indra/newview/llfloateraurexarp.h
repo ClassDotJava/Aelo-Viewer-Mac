@@ -30,6 +30,19 @@ void beginServingPick(const std::string& recipe);
 void showFoodLabel();
 void previewFoodLabel();
 void commitFoodLabel(bool save,bool eat,bool share=false);
+void bindHomeTool();
+void homePage(const char* page);
+void refreshHomeGuide();
+void homeNearby(bool suggestions);
+void pickHomeObject(bool guide);
+void useHomeObject(const LLUUID& object, bool guide);
+void showHomeFood();
+void fillHomeFood(bool changed);
+void saveHomeFood(bool eat, bool advanced);
+LLUUID mHomeObject;
+LLSD mHomeSuggestions;
+int mHomeStep=0, mHomeRoom=0;
+bool mHomeSimpleFood=false, mHomeFoodAdjusted=false;
 std::vector<LLSD> mFoodLabels;
 LLSD mDeletedFood,mLastWorldFood,mFoodHistory;
 bool mBatchWorldFood=false;
@@ -41,4 +54,15 @@ private:void refreshZones();void selectZone();void bindZones();void refreshObjec
 class LLFloaterAurexaRPHUD final:public LLFloater {
 public:explicit LLFloaterAurexaRPHUD(const LLSD& key):LLFloater(key){}bool postBuild() override;void onOpen(const LLSD&) override;void draw() override;
 private:AurexaRPStats::Values mShown=AurexaRPStats::fullNeeds,mLast=AurexaRPStats::fullNeeds,mFlash{};F64 mAt=0,mSaved=0,mOpened=0;bool mPlace=true;
+};
+
+class LLFloaterAeloHomeActions final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloHomeActions(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void showFor(const LLSD& assignment, S32 x, S32 y);
+private:
+    LLUUID mAssignment, mAccount;
+    std::string mRole;
 };

@@ -13,6 +13,7 @@ LLSD worldRecipe(const LLUUID& id);
 bool publishShared(const LLSD& recipe);
 bool sharedFoodMessage(const LLUUID& object,const LLUUID& owner,const std::string& text);
 bool worldClick(S32 x, S32 y, MASK mask);
+bool eatWorldLabel(const LLUUID& object);
 bool worldContext(S32 x, S32 y, MASK mask);
 bool cancelWorldEat();
 void tickWorldEat();

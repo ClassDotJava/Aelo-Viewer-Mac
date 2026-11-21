@@ -91,7 +91,8 @@ int main() {
     def test_bounds_and_reversal_at_supported_resolutions_and_scales(self):
         source = (UI / 'llaelooriginmotion.h').read_text(encoding='utf-8')
         geometry = 'struct Settings' + source.split('struct Settings', 1)[1].split('inline Anchor currentWidget;', 1)[0]
-        run_geometry(r'''
+        defaults = (UI / 'llaeloshopdesigntokens.h').read_text(encoding='utf-8').replace('#pragma once', '')
+        run_geometry(defaults + r'''
 #include <algorithm>
 #include <cassert>
 #include <cmath>

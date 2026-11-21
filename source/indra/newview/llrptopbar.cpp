@@ -1,6 +1,7 @@
 /** Orbit viewer HUD. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llrptopbar.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llrptopbarpolicy.h"
 #include "llrphudlayout.h"
 #include "llrpcompassart.h"
@@ -887,7 +888,7 @@ bool Orbit::toolEnabled(const std::string& name, LLUICtrl* control)
 {
     if (name == "aelo_land_estate") return LLAeloLandEstate::available();
     if (name == "aelo_go_to") return LLAeloGoTo::enabled();
-    if (name == "aurexa_rp_hud") return AurexaRP::active();
+    if (name == "aurexa_rp_hud") return AurexaRP::active() && !AurexaRP::creatorPaused();
     if (name == "aurexa_rp_inventory") return LLFloaterAurexaRPInventory::available();
     if (const auto* shortcut = RPToolCatalog::find(name); shortcut && shortcut->menuAction)
     {
@@ -1551,6 +1552,7 @@ void Orbit::rebuild()
                     floater("Inventory", RPTopBar::inventoryFloater());
                     floater("Classic Inventory", "aurexa_inventory");
                     floater("Outfits", "appearance");
+                    floater("Outfit Catalog", "aelo_outfit_catalog");
                     break;
                 case 6:
                     if (LLAeloGoTo::enabled()) floater("Go to", "aelo_go_to");
@@ -1562,6 +1564,7 @@ void Orbit::rebuild()
             break;
         case Page::Menu:
             mTitle="Orbit";
+            floater("Shoe Contact","aelo_shoe_contact");
             add("Command wheel",[this]{mWheelOrigin=mMouse;show(Page::Wheel);});
             add("Search commands",[this]{show(Page::Search);});
             add("Fast Travel",[this]{show(Page::Travel);});
@@ -1861,11 +1864,13 @@ void Orbit::rebuild()
             else if(mWedge==5)
             {
                 floater("Snapshot Studio","aelo_photo_studio");
+                floater("Instant Replay","aelo_replay");
                 floater("Pose Studio","aurexa_pose");
                 floater("Snapshot","snapshot");
             }
             else if(mWedge==6)
             {
+                add("Creator Mode",[this]{show(Page::None);RPCreatorMode::toggle();});
                 floater("Roleplay HUD","aurexa_rp_hud");
                 floater("Wardrobe & Vault","aurexa_rp_inventory");
                 floater("Activity","rp_activity");
@@ -2019,17 +2024,23 @@ void Orbit::layout()
     for (S32 i = 0; i < actionCount; ++i)
         actionSizes[i] = savedButtonSize(mIndividualSizes, mDockNames[2][i], mDockSizes[2]);
     const S32 overflowSize = savedButtonSize(mIndividualSizes, "all_tools", mDockSizes[2]);
-    const S32 inset = pack ? pack->inset : 8;
+    const bool nativeArtwork=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle());
+    const S32 inset = pack ? pack->inset : nativeArtwork ? 14 : 8;
     const S32 gap = pack ? pack->gap : RPHudLayout::actionGap;
-    const auto actions = RPHudLayout::fitActions(width, actionSizes, actionCount, overflowSize,
+    S32 tallest=overflowSize;for(S32 i=0;i<actionCount;++i)tallest=llmax(tallest,actionSizes[size_t(i)]);
+    const S32 artworkEnds=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle())?
+        AeloNativePremium::dockEndGutter(tallest+16,AurexaGlass::premiumStyle())+8:0;
+    const auto actions = RPHudLayout::fitActions(width-2*artworkEnds, actionSizes, actionCount, overflowSize,
         gap, pack ? pack->split : 0, inset);
     mActionSplit = pack && actions.visible > RPHudLayout::splitAfter ? pack->split : 0;
     const S32 lift = pack && actions.visible >= 2 ? pack->arc : 0;
     mDockVisible[2] = actions.visible;
     mManaged = RPHudLayout::arrangeRow(width, height, actions,
-        compact ? 60 : 76 + ll_round(62.f * mRailReveal), pack ? pack->align : 0, inset, lift, gap);
+        compact ? 60 : 76 + ll_round(62.f * mRailReveal), pack ? pack->align : 0, inset, lift, gap, artworkEnds);
     const S32 railSize = llmin(mDockSizes[0], compact ? 48 : 64);
     const S32 rightSize = llmin(mDockSizes[1], compact ? 48 : 64);
+    const S32 nativeRailEnds=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle())?
+        AeloNativePremium::dockEndGutter(llmax(railSize,rightSize)+16,AurexaGlass::premiumStyle()):0;
     const S32 maxRailButton = compact ? 48 : 64;
     const S32 left = llmax(compact ? 28 : 44, railSize / 2 + 8);
     const S32 right = width - llmax(compact ? 28 : 44, rightSize / 2 + 8);
@@ -2038,7 +2049,7 @@ void Orbit::layout()
     const S32 portraitY = height - (compact ? 7 : 11) - portraitSize / 2;
     const auto portrait = centered(portraitX, portraitY, portraitSize, portraitSize);
     place(mPortrait, portrait, true);
-    const S32 railTop = llmin(height - (compact ? 72 : 92), portrait.mBottom - 12);
+    const S32 railTop = llmin(height - (compact ? 72 : 92), portrait.mBottom - 12)-nativeRailEnds;
     S32 railBottom = railTop;
     std::array<S32, RAIL_COUNT> navSizes{};
     for (S32 i = 0; i < RAIL_COUNT; ++i)
@@ -2046,7 +2057,7 @@ void Orbit::layout()
         navSizes[i] = savedButtonSize(mIndividualSizes, railSizeKeys[i], railSize, maxRailButton);
         railBottom -= navSizes[i] + (i == RAIL_COUNT - 1 ? 0 : 8);
     }
-    const bool shortRail = tiny || mIdle || railBottom < mManaged.walk.top + 8;
+    const bool shortRail = tiny || mIdle || railBottom < mManaged.walk.top + nativeRailEnds + 8;
     const S32 miniSize = savedButtonSize(mIndividualSizes, "nav:menu", railSize, maxRailButton);
     place(mMiniRail, centered(left, railTop - miniSize / 2, miniSize, miniSize), shortRail);
     S32 navTop = railTop;
@@ -2061,8 +2072,11 @@ void Orbit::layout()
         navTop -= size + 8;
     }
     const auto& compassDesign = pack ? pack->compass : *AurexaThemePalette::current().compass;
-    const S32 nominalDome = mIdle ? geometry.domeWidth :
+    S32 nominalDome = mIdle ? geometry.domeWidth :
         llmax(132, geometry.domeWidth * compassDesign.widthPercent / 100);
+    if(!mIdle&&!pack)
+        if(const auto* original=AeloNativeOriginals::find(AurexaGlass::premiumStyle());original&&original->compassAspect>0.f)
+            nominalDome=llmax(nominalDome,llmin(640,ll_round(original->compassAspect*76.f)));
     const S32 walletWidth = RPHudLayout::scaledSize(compact ? 42 : 65, mPartScales[compact ? 5 : 2]);
     const S32 statusInset = llmax(compact ? 28 : 44, (walletWidth + 1) / 2 + 8) + walletWidth / 2;
     const S32 domeWidth = llmin(RPHudLayout::scaledSize(nominalDome, mPartScales[0]),
@@ -2078,7 +2092,8 @@ void Orbit::layout()
         if (pack->compassAlign > 0)
             compassLeft = llmax(compassLeft, width - statusInset - domeWidth - 164);
     }
-    mCompass=LLRect(compassLeft,height,compassLeft+domeWidth,height-depth);
+    const S32 compassTop=height-(nativeArtwork?6:0);
+    mCompass=LLRect(compassLeft,compassTop,compassLeft+domeWidth,compassTop-depth);
     place(mDome,mCompass,true);
     place(mParcelSale, centered(mCompass.getCenterX(), mCompass.mBottom - 16, 124, 24),
           !mIdle && mParcelSalePrice >= 0);
@@ -2140,6 +2155,7 @@ void Orbit::layout()
     }
     place(mOverflow, LLRect(actionX, bar.bottom + overflowSize, actionX + overflowSize, bar.bottom), showActions);
     mToolTargets[2] = rect(bar);
+    mToolTargets[2].mLeft-=artworkEnds;mToolTargets[2].mRight+=artworkEnds;
     mToolTargets[2].stretch(16);
     if (showActions && !mToolTargets[2].isEmpty())
     {
@@ -2153,8 +2169,8 @@ void Orbit::layout()
     {
         mDockVisible[dock] = 0;
         const S32 origin = dock == 0
-            ? (shortRail ? railTop - miniSize - 8 : railBottom - 8)
-            : audioTop - audioSize - 8;
+            ? (shortRail ? railTop - miniSize - 8 : railBottom - 8)-(nativeRailEnds?2*nativeRailEnds+16:0)
+            : audioTop - audioSize - 8-nativeRailEnds-(nativeRailEnds?8:0);
         const S32 floor = dock == 0 ? mManaged.walk.top + 8 : llmax(bar.top, mManaged.chiclets.top) + 8;
         const S32 centerX = dock == 0 ? left : right;
         mToolTargets[dock] = LLRect(centerX - maxRailButton / 2 - 12, origin + 8, centerX + maxRailButton / 2 + 12, floor);
@@ -2166,7 +2182,7 @@ void Orbit::layout()
             const S32 size = placed ? savedButtonSize(mIndividualSizes, names[i], mDockSizes[dock], maxRailButton) : 0;
             const S32 inset = llmax((size + 1) / 2 + 8, dock == 0 ? left : width - right);
             const auto bounds = centered(dock == 0 ? inset : width - inset, toolTop - size / 2, size, size);
-            const bool fits = placed && bounds.mBottom > floor;
+            const bool fits = placed && bounds.mBottom > floor+nativeRailEnds;
             if (fits) ++mDockVisible[dock];
             place(mDockButtons[dock][i], bounds, showTools && fits);
             toolTop -= size + 8;
@@ -3573,7 +3589,8 @@ void Orbit::draw()
     const LLColor4 raised=pack ? pack->raised : AurexaProfileDraw::mix(paper,ink,.095f);
     const bool modern = !pack && AeloAppearance::enabled();
     const bool outlineDock = !pack && AurexaGlass::outlineDock();
-    const auto premiumScene = pack ? AeloPremiumScenes::Style::None : AurexaGlass::premiumScene();
+    const bool nativeTheme=AeloNativePremium::find(AurexaGlass::premiumStyle())!=nullptr;
+    const auto premiumScene = pack||nativeTheme ? AeloPremiumScenes::Style::None : AurexaGlass::premiumScene();
     const bool reduced = AeloHudPack::reduceDockMotion();
     const F64 now=LLFrameTimer::getElapsedSeconds();
     static LLCachedControl<bool> premiumMotion(gSavedSettings, "AurexaPremiumMotion", true);
@@ -3623,6 +3640,12 @@ void Orbit::draw()
         if (pack)
         {
             packButton(control, control->getRect(), feedback, gauge);
+            return;
+        }
+        if(nativeTheme)
+        {
+            AurexaGlass::buttonChrome(control->getRect(),control->getEnabled()?1.f:.5f,
+                control->getToggleState(),pressed,control->hasFocus(),feedback,false,!mLightEffects);
             return;
         }
         if (premiumScene != AeloPremiumScenes::Style::None)
@@ -3811,7 +3834,7 @@ void Orbit::draw()
         if (pack) packDockButton(button, box, hover, F32(i) * .075f);
         else if (outlineDock)
             AurexaGlass::outlineDockButton(box, 1.f, button->hasFocus() || gFocusMgr.getMouseCapture() == button, hover);
-        else if (AurexaGlass::buttonStylesEnabled())
+        else if (nativeTheme || AurexaGlass::buttonStylesEnabled())
             AurexaGlass::buttonChrome(box, 1.f, false, gFocusMgr.getMouseCapture() == button, button->hasFocus(), hover, false, !mLightEffects, lighting);
         else
         {
@@ -3901,7 +3924,7 @@ void Orbit::draw()
         else if (outlineDock)
             AurexaGlass::outlineDockButton(button->getRect(), alpha,
                 button->getToggleState() || button->hasMouseCapture() || button->hasFocus(), hover);
-        else if (AurexaGlass::buttonStylesEnabled())
+        else if (nativeTheme || AurexaGlass::buttonStylesEnabled())
             AurexaGlass::buttonChrome(button->getRect(), alpha, button->getToggleState(),
                 button->hasMouseCapture(), button->hasFocus(), hover, false, !mLightEffects, lighting);
         else
@@ -3964,16 +3987,27 @@ void Orbit::draw()
     const auto& compass = pack ? pack->compass : *theme.compass;
     const bool glasshouse = compass.theme == "glasshouse";
     const auto charm = !pack && AurexaGlass::cuteCollection() ? AurexaGlass::themedImage("CompassCharm") : LLUIImagePtr{};
-    const bool customCompass = pack || glasshouse || premiumScene != AeloPremiumScenes::Style::None;
+    const bool nativeCompass=!pack&&nativeTheme;
+    const auto* nativeOriginal=AeloNativeOriginals::find(AurexaGlass::premiumStyle());
+    const bool authoredCompass=nativeCompass&&nativeOriginal&&nativeOriginal->compassAspect>0.f;
+    const auto nativeLayout=AeloNativePremium::compassLayout(AurexaGlass::premiumStyle(),mCompass);
+    const LLRect compassText=nativeCompass?nativeLayout.text:mCompass;
+    const bool customCompass = nativeCompass || pack || glasshouse || premiumScene != AeloPremiumScenes::Style::None;
     const S32 xCenter = mCompass.getCenterX();
     const S32 yTop = mCompass.mTop;
     const S32 compassWidth = mCompass.getWidth();
-    const auto cp = [&](S32 pixels) { return ll_round(F32(pixels) * mCompassScale); };
-    const F32 tapeHalf = half * (!pack && mCharacterTheme == "kuromi" ? .52f : compassWidth >= 250 ? .66f : .72f);
+    const F32 compassTextScale=nativeCompass?mCompassScale*llclamp(F32(nativeLayout.body.getHeight())/(76.f*mCompassScale),.65f,1.f):mCompassScale;
+    const auto cp = [&](S32 pixels) { return ll_round(F32(pixels) * compassTextScale); };
+    const F32 tapeHalf = nativeCompass?F32(compassText.getWidth())*.46f:
+        half * (!pack && mCharacterTheme == "kuromi" ? .52f : compassWidth >= 250 ? .66f : .72f);
     const LLColor4 compassTop = AurexaProfileDraw::mix(paper, accent, compass.track == Track::Arc ? .18f : .10f);
     const bool compassFocused = mDome->hasFocus() || mDome->hasMouseCapture();
     const F32 accentAmount = modern ? .17f + .10f * AeloAppearance::artworkPulse() : 0.f;
-    if (pack)
+    if (nativeCompass)
+    {
+        AurexaGlass::nativeSurface(AeloNativePremium::Surface::Compass,mCompass,1.f,mDomeHover,!mLightEffects);
+    }
+    else if (pack)
     {
         if (!AeloHudPack::drawChrome(PackArt::Compass, mCompass))
         {
@@ -4002,7 +4036,8 @@ void Orbit::draw()
     }
     if(mIdle)
     {
-        if (pack) RPCompassArt::diamond(xCenter, yTop - cp(15), cp(7), cp(4), accent);
+        if (nativeCompass) {} // The fitted native crest is already in its own slot.
+        else if (pack) RPCompassArt::diamond(xCenter, yTop - cp(15), cp(7), cp(4), accent);
         else if (modern) AeloAppearance::emblem(centered(xCenter, yTop - cp(15), cp(17), cp(17)),
             AeloAppearance::tokens.motif, accent);
         else if (mCharacterEmblem) mCharacterEmblem->draw(centered(xCenter, yTop - cp(15), cp(24), cp(24)));
@@ -4051,7 +4086,7 @@ void Orbit::draw()
                 compass.track==Track::Steps ? 17+(std::abs(delta)>45.f?3:0) : 16;
             const F32 xPercent=100.f*(x-mCompass.mLeft)/compassWidth;
             const S32 roof=llceil(depth*.01f*RPCompassStyle::depthAt(compass,compass.roof,xPercent));
-            const S32 y=yTop-llmax(cp(trackDepth),roof+cp(3));
+            const S32 y=nativeCompass?compassText.mTop-cp(2):yTop-llmax(cp(trackDepth),roof+cp(3));
             const S32 degrees=(ll_round(bearing)+720)%360;
             const bool major=degrees%45==0;
             if (compass.track == Track::Dots) RPCompassArt::dot(x, y - 2, major ? 2 : 1, major ? accent : edge);
@@ -4064,9 +4099,13 @@ void Orbit::draw()
                 if (compass.track == Track::Split && major)
                     gl_line_2d(x + 2, y, x + 2, y - length / 2, accent);
             }
-            if(major)print(directions[degrees/45],x,y-cp(12),ink,cp(30),mCompassScale);
+            const bool narrowNative=nativeCompass&&compassText.getWidth()<cp(80);
+            const S32 nearestDirection=((ll_round(mHeading/45.f)+16)%8)*45;
+            if(major&&(!narrowNative||degrees==nearestDirection))
+                print(directions[degrees/45],x,y-cp(nativeCompass&&!authoredCompass?15:12),ink,cp(30),compassTextScale);
         }
-        if (premiumScene != AeloPremiumScenes::Style::None)
+        if(authoredCompass) {} // Its original crest already owns the center marker.
+        else if (premiumScene != AeloPremiumScenes::Style::None)
         {
             const auto marker = premiumScene == AeloPremiumScenes::Style::DeepCurrent
                 ? AeloAppearance::rgb(0x9CF2FF) : AeloAppearance::rgb(0xFFE1A5);
@@ -4075,9 +4114,11 @@ void Orbit::draw()
         else if (compass.track == Track::Dots) RPCompassArt::diamond(xCenter, yTop - 10, 4, 3, accent);
         else if (compass.track == Track::Film) gl_rect_2d(xCenter-5, yTop-9, xCenter+5, yTop-12, accent);
         else gl_triangle_2d(xCenter-4, yTop-8, xCenter, yTop-13, xCenter+4, yTop-8, accent, true);
-        print(mRegionCaption.wide,S32(domeX)+cp(9),yTop-cp(47),ink,mCompass.getWidth()*46/100,mCompassScale);
-        const S32 shieldX=S32(domeX)-mCompass.getWidth()*24/100;
-        const S32 sy=yTop-cp(47);
+        const S32 regionY=nativeCompass?compassText.mTop-cp(authoredCompass?28:32):yTop-cp(47);
+        print(mRegionCaption.wide,S32(domeX)+cp(9),regionY,ink,
+            nativeCompass?llmax(12,compassText.getWidth()-cp(30)):mCompass.getWidth()*46/100,compassTextScale);
+        const S32 shieldX=nativeCompass?compassText.mLeft+cp(8):S32(domeX)-mCompass.getWidth()*24/100;
+        const S32 sy=regionY;
         const bool adult=mRegionAccess=="A", moderate=mRegionAccess=="M";
         if(adult)
         {
@@ -4094,13 +4135,13 @@ void Orbit::draw()
             gl_line_2d(shieldX+7,sy-3,shieldX,sy-8,edge);
         }
         else arc(F32(shieldX),F32(sy),8.f,8.f,0.f,F_TWO_PI,edge,20);
-        print(mAccessCaption.wide,shieldX,sy,ink,cp(14),mCompassScale);
-        const S32 parcelY = yTop - cp(62);
-        const S32 parcelWidth = compassWidth * 62 / 100;
+        print(mAccessCaption.wide,shieldX,sy,ink,cp(14),compassTextScale);
+        const S32 parcelY = nativeCompass?compassText.mTop-cp(authoredCompass?42:47):yTop-cp(62);
+        const S32 parcelWidth = nativeCompass?llmax(12,compassText.getWidth()-cp(6)):compassWidth*62/100;
         const F64 dwell = mDomeHoverSince ? now - mDomeHoverSince : 0.;
         if (!reduced && !mLightEffects && dwell > .7)
         {
-            const auto* face = LLFontGL::scaledWindowFont(LLFontGL::getFontSansSerifSmall(), mCompassScale);
+            const auto* face = LLFontGL::scaledWindowFont(LLFontGL::getFontSansSerifSmall(), compassTextScale);
             const F32 overflow = face->getWidthF32(mParcelCaption.wide.c_str()) - parcelWidth;
             if (overflow > 2.f)
             {
@@ -4111,16 +4152,16 @@ void Orbit::draw()
                 const S32 left = xCenter - parcelWidth / 2;
                 const LLLocalClipRect clip(LLRect(left, parcelY + cp(10), left + parcelWidth, parcelY - cp(10)));
                 print(mParcelCaption.wide, left - ll_round(overflow * progress), parcelY,
-                    mutedInk, S32_MAX, mCompassScale, LLFontGL::LEFT);
+                    mutedInk, S32_MAX, compassTextScale, LLFontGL::LEFT);
             }
             else
             {
-                print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, mCompassScale);
+                print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, compassTextScale);
             }
         }
         else
         {
-            print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, mCompassScale);
+            print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, compassTextScale);
         }
         if(mDomeOpen)
         {
@@ -4131,13 +4172,14 @@ void Orbit::draw()
                 const S32 x=xCenter+ll_round(offset/75.f*tapeHalf);
                 gl_line_2d(x,yTop-cp(14),x,yTop-cp(20),accent);
             }
-            print(mFlagsCaption.wide,xCenter,yTop-cp(74),mutedInk,compassWidth*72/100,mCompassScale);
+            print(mFlagsCaption.wide,xCenter,nativeCompass?compassText.mTop-cp(64):yTop-cp(74),mutedInk,
+                nativeCompass?compassText.getWidth():compassWidth*72/100,compassTextScale);
         }
         const S32 trimY = yTop - ll_round(depth * .865f);
-        if (compass.ornament == Ornament::Sprocket && compassWidth >= 250)
+        if (!nativeCompass && compass.ornament == Ornament::Sprocket && compassWidth >= 250)
             for (S32 x = xCenter - compassWidth / 5; x <= xCenter + compassWidth / 5; x += 9)
                 gl_rect_2d(x - 2, trimY + 2, x + 3, trimY - 1, edge);
-        if (!pack && theme.compassAnimated && premiumMotion && !reduced && !mLightEffects &&
+        if (!pack && !nativeCompass && theme.compassAnimated && premiumMotion && !reduced && !mLightEffects &&
             gFocusMgr.getAppHasFocus() && compassWidth >= 250)
         {
             const F32 phase = F32(std::fmod(now, 4.0) / 4.0);
@@ -4830,11 +4872,12 @@ LLRect RPTopBar::bottomLeftBounds()
 bool RPTopBar::notificationCenter()
 {
     static LLCachedControl<bool> on(gSavedSettings, "RPOrbitNotificationCenter", true);
-    return enabled() && on();
+    return enabled() && on() && !RPCreatorMode::active();
 }
 
 bool RPTopBar::suppressNotificationPopups()
 {
+    if(RPCreatorMode::active())return gAgent.isDoNotDisturb()||gAgentCamera.cameraMouselook();
     return !presented() || gAgent.isDoNotDisturb() || AeloPhoto::cameraMode() ||
         gAgentCamera.cameraMouselook() || deck->snoozed() || deck->hasOpenDrawer();
 }
@@ -4959,7 +5002,7 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
     mini->setVisible(false);
     chiclets->setVisible(false);
     const bool visible=ui_visible&&LLStartUp::getStartupState()==STATE_STARTED&&gAgent.getRegion()
-        &&!gAgentCamera.cameraMouselook()&&!AeloPhoto::cameraMode();
+        &&!gAgentCamera.cameraMouselook()&&!AeloPhoto::cameraMode()&&!RPCreatorMode::active();
     if(!visible)
     {
         if(deck&&deck->getVisible())
@@ -5035,6 +5078,7 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
 
 bool RPTopBar::keyDown(KEY key,MASK mask,bool repeated)
 {
+    if (RPCreatorMode::keyDown(key,mask,repeated)) return true;
     return deck&&deck->press(key,mask,repeated);
 }
 bool RPTopBar::keyUp(KEY key,MASK)

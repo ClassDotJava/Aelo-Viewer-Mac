@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "id": "sample_room",
+  "name": "Sample Room",
+  "palette": {
+    "surface": [
+      30,
+      28,
+      30
+    ],
+    "raised": [
+      58,
+      52,
+      51
+    ],
+    "edge": [
+      167,
+      130,
+      102
+    ],
+    "text": [
+      253,
+      241,
+      213
+    ],
+    "accent": [
+      239,
+      185,
+      117
+    ]
+  },
+  "layout": {
+    "align": "right",
+    "gap": 6,
+    "inset": 24,
+    "split": 0,
+    "compass_align": "center",
+    "button_shape": "bevel",
+    "dock_shape": "bevel",
+    "radius": 6
+  },
+  "compass": {
+    "width": 124,
+    "track": "straight",
+    "roof": [
+      14,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      14
+    ],
+    "floor": [
+      87,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      96,
+      87
+    ]
+  },
+  "motion": {
+    "style": "ripple",
+    "period": 6
+  },
+  "artwork": {
+    "dock": "dock.png",
+    "button": "button.png",
+    "hover": "hover.png",
+    "selected": "selected.png",
+    "drawer": "drawer.png",
+    "status": "status.png",
+    "window": "window.png",
+    "compass": "compass.png",
+    "wallpaper": "wallpaper.png",
+    "motion_art": "motion_art.png"
+  }
+}

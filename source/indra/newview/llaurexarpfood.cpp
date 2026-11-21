@@ -822,31 +822,10 @@ bool AurexaRPFood::sharedFoodMessage(const LLUUID& id,const LLUUID& owner,const 
     return true;
 }
 
-bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
+namespace
 {
-    const auto& options = AurexaRP::savedData()["options"];
-    if (!AurexaRP::active() || AurexaRP::paused() || AeloFlycam::active() || LLToolMgr::instance().inEdit()
-        || gAgentCamera.cameraMouselook() || (mask & (MASK_ALT | MASK_SHIFT))
-        || (options.has("food_eat_click") && !options["food_eat_click"].asBoolean())) return false;
-    const auto picked = AurexaRPObjectPicker::raycastWorld(x,y,mask).getObject();
-    if (!picked || picked->isAvatar() || picked->isAttachment()) return false;
-    auto* root = picked->getRootEdit();
-    if(isSharedFood(root))
-    {
-        const auto now=LLFrameTimer::getElapsedSeconds();
-        while(!sharedTouches.empty()&&(sharedTouches.front().until<=now||sharedTouches.size()>=8))
-            sharedTouches.pop_front();
-        sharedTouches.push_back({root->getID(),regionID(),now+5.});
-        return false; // Let Second Life deliver the normal touch to the script.
-    }
-    if(visibleLabels.empty()) return false;
-    auto recipe = boundRecipe(picked->getID());
-    if (!recipe.isMap() && root && root != picked.get()) recipe = boundRecipe(root->getID());
-    if (!recipe.isMap()) return false;
-    recipe = clean(recipe);
-    const bool scripted = picked->flagHandleTouch() || picked->getClickAction()
-        || (root && (root->flagHandleTouch() || root->getClickAction()));
-    if (!AurexaRPFoodPolicy::clickToEat(recipe["world_click"].asString(),scripted,mask & MASK_CONTROL)) return false;
+bool promptWorldMeal(const LLSD& recipe)
+{
     auto* object = worldObject(recipe["world_object"].asUUID());
     if (!object) return false;
     if (busyEating()) return true;
@@ -860,7 +839,7 @@ bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
         AurexaRP::setStatus(llformat("Move within %.1f m to eat this food.", clickRange()));
         return true;
     }
-    if (!servingAllowed(recipe, canonical(recipe))) return true;
+    if (!servingAllowed(recipe, AurexaRPFood::canonical(recipe))) return true;
     meal.phase = MealPhase::Prompt;
     meal.object = object->getID();
     meal.region = regionID();
@@ -893,6 +872,46 @@ bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
             return false;
         });
     return true;
+}
+}
+
+bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
+{
+    const auto& options = AurexaRP::savedData()["options"];
+    if (!AurexaRP::active() || AurexaRP::paused() || AeloFlycam::active() || LLToolMgr::instance().inEdit()
+        || gAgentCamera.cameraMouselook() || (mask & (MASK_ALT | MASK_SHIFT))
+        || (options.has("food_eat_click") && !options["food_eat_click"].asBoolean())) return false;
+    const auto picked = AurexaRPObjectPicker::raycastWorld(x,y,mask).getObject();
+    if (!picked || picked->isAvatar() || picked->isAttachment()) return false;
+    auto* root = picked->getRootEdit();
+    if(isSharedFood(root))
+    {
+        const auto now=LLFrameTimer::getElapsedSeconds();
+        while(!sharedTouches.empty()&&(sharedTouches.front().until<=now||sharedTouches.size()>=8)) sharedTouches.pop_front();
+        sharedTouches.push_back({root->getID(),regionID(),now+5.});
+        return false;
+    }
+    if(visibleLabels.empty()) return false;
+    auto recipe = boundRecipe(picked->getID());
+    if (!recipe.isMap() && root && root != picked.get()) recipe = boundRecipe(root->getID());
+    if (!recipe.isMap()) return false;
+    recipe = clean(recipe);
+    const bool scripted = picked->flagHandleTouch() || picked->getClickAction() || (root && (root->flagHandleTouch() || root->getClickAction()));
+    return AurexaRPFoodPolicy::clickToEat(recipe["world_click"].asString(),scripted,mask & MASK_CONTROL) && promptWorldMeal(recipe);
+}
+
+bool AurexaRPFood::eatWorldLabel(const LLUUID& id)
+{
+    if (!AurexaRP::active() || AurexaRP::paused() || AeloFlycam::active() || LLToolMgr::instance().inEdit()
+        || gAgentCamera.cameraMouselook()) return false;
+    auto* object = worldObject(id);
+    if (!object || isSharedFood(object->getRootEdit()))
+    {
+        AurexaRP::setStatus("Touch a shared food in-world to take a serving.");
+        return false;
+    }
+    const auto recipe = clean(boundRecipe(id));
+    return recipe.isMap() && promptWorldMeal(recipe);
 }
 
 bool AurexaRPFood::cancelWorldEat()

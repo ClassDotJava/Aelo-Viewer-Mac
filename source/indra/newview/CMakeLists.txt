@@ -257,6 +257,10 @@ set(viewer_SOURCE_FILES
     llfloaterimcontainer.cpp
     llfloaterinspect.cpp
     llaurexashopapi.cpp
+    llaeloreplay.cpp
+    llaeloweather.cpp
+    llaelophotosession.cpp
+    llaelosurfaceplacement.cpp
     llaelowatchtogether.cpp
     rpwatchtogether.cpp
     rpwatchnames.cpp
@@ -268,6 +272,8 @@ set(viewer_SOURCE_FILES
     llaurexastickers.cpp
     llaurexastickergrid.cpp
     llaurexarp.cpp
+    rpmodemanager/llrpmodemanager.cpp
+    rpcreatormode/llrpcreatormode.cpp
     llaurexathemepalette.cpp
     llaurexaonboarding.cpp
     llaurexaloginanimation.cpp
@@ -297,6 +303,10 @@ set(viewer_SOURCE_FILES
     llaurexaconversation.cpp
     llaurexaworkspace.cpp
     rprigpreview/llpanelrprigpreview.cpp
+    rpstorebuilder/llrpstorebuilder.cpp
+    rpstorebuilder/llrpstoreeditor.cpp
+    rpoutfitcatalog/llrpoutfitcatalog.cpp
+    rpoutfitcards/llrpoutfitcapture.cpp
     rprigpreview/llrprigavatarsnapshot.cpp
     rprigpreview/llrprigimport.cpp
     rprigpreview/llrprigmodel.cpp
@@ -308,10 +318,14 @@ set(viewer_SOURCE_FILES
     llaelobulkmeshqueue.cpp
     llaelobulkmeshcards.cpp
     llaelophotostudio.cpp
+    rpphotostudio/rpphotostudio.cpp
+    rpphotostudio/rpphotorestore.cpp
     llaelomaterialize.cpp
     llaeloflycam.cpp
     llrptopbar.cpp
     llaelohudpack.cpp
+    llaelonativepremium.cpp
+    llaelodecorationart.cpp
     llaeloaccountswitch.cpp
     llaelonowplaying.cpp
     llaurexashop.cpp
@@ -835,6 +849,11 @@ set(VIEWER_BINARY_NAME "secondlife-bin" CACHE STRING
 
 set(viewer_HEADER_FILES
     llaurexashopapi.h
+    llaeloreplay.h
+    llaeloweather.h
+    llaelonametagscenes.h
+    llaelophotosession.h
+    llaelosurfaceplacement.h
     llaelowatchtogether.h
     rpwatchtogether.h
     rpwatchnames.h
@@ -1057,6 +1076,10 @@ set(viewer_HEADER_FILES
     llaurexaliveprotocol.h
     llaurexapose.h
     llaeloposestand.h
+    rpphotostudio/rpphotostudio.h
+    rpphotostudio/rpphotostudiostate.h
+    rpphotostudio/rpphotolayout.h
+    rpphotostudio/rpphotorestore.h
     llaurexaalpha.h
     llfloateraurexapose.h
     rpsocial.h
@@ -1073,6 +1096,11 @@ set(viewer_HEADER_FILES
     llaurexasocial.h
     llaurexaworkspace.h
     rprigpreview/llpanelrprigpreview.h
+    rpstorebuilder/llrpstorebuilder.h
+    rpstorebuilder/llrpstorebuilderpolicy.h
+    rpoutfitcatalog/llrpoutfitcatalog.h
+    rpoutfitcards/llrpoutfitcapture.h
+    rprigpreview/llrprigbodypolicy.h
     rprigpreview/llrprigavatarsnapshot.h
     rprigpreview/llrprigimport.h
     rprigpreview/llrprigmodel.h
@@ -2717,6 +2745,25 @@ if (LL_TESTS)
 endif (LL_TESTS)
 
 check_message_template(${VIEWER_BINARY_NAME})
+
+# Prepare the encoder for direct IDE/Linux builds too. The kit launchers also
+# call this after incremental builds where the viewer target needed no relink.
+if(WINDOWS)
+    set(AELO_REPLAY_PLATFORM windows-x86_64)
+elseif(DARWIN)
+    set(AELO_REPLAY_PLATFORM macos-universal)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    set(AELO_REPLAY_PLATFORM linux-aarch64)
+else()
+    set(AELO_REPLAY_PLATFORM linux-x86_64)
+endif()
+add_custom_command(TARGET ${VIEWER_BINARY_NAME} POST_BUILD
+    COMMAND ${PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/replay_encoder.py"
+        --platform "${AELO_REPLAY_PLATFORM}"
+        --cache "${CMAKE_BINARY_DIR}/packages/aelo-replay-cache"
+        --destination "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/aelo-replay"
+    COMMENT "Preparing the bundled Instant Replay exporter"
+    VERBATIM)
 
 # Bundled local audio is needed by development and installed viewers.
 add_custom_command(TARGET ${VIEWER_BINARY_NAME} POST_BUILD

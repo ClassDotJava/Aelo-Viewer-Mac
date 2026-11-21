@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaeloweather.h"
+#include "llaelosurfaceplacement.h"
 #include "llaelomaterialize.h"
 #include "llaurexarp.h"
 #include "llaeloflycam.h"
@@ -4461,6 +4463,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
         renderDebug();
         AurexaLivePreview::render();
         AurexaTools::renderGrid();
+        if(!gSnapshot)AeloSurfacePlacement::render();
     }
 
     if (gUseWireframe)
@@ -7573,10 +7576,13 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
             shader->uniform2f(lut_params, lut_channel >= 0 ? requested_blend : 0.f, grain_seed);
         }
         shader->uniform1f(tonemap_mix, grade ? bounded(aurexa_tonemix, 0.f, 1.f, .95f) : psky->getTonemapMix(should_auto_adjust()));
+        const bool weather=AeloWeather::bind(*shader,!gSnapshotNoPost&&!gCubeSnapshot&&!sReflectionRender&&!sShadowRender&&!AeloPhoto::isolatingSubjects()&&!cutout_grade);
+        const S32 weatherDepth=weather?shader->bindTexture(LLShaderMgr::DEFERRED_DEPTH,&mRT->deferredScreen,true,LLTexUnit::TFO_POINT):-1;
 
         mScreenTriangleVB->setBuffer();
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
 
+        if(weatherDepth>=0)gGL.getTexUnit(weatherDepth)->unbind(mRT->deferredScreen.getUsage());
         if(lut_channel>=0)gGL.getTexUnit(lut_channel)->unbind(LLTexUnit::TT_TEXTURE);
         gGL.getTexUnit(channel)->unbind(src->getUsage());
         shader->unbind();

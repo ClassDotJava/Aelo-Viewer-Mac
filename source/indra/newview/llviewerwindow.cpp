@@ -26,16 +26,21 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarp.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llaurexavisibility.h"
 #include "llaurexavisibilitypolicy.h"
 #include "llaurexarpobjects.h"
 #include "llaurexarpobjectpicker.h"
 #include "llaurexarpfood.h"
 #include "llaelophotostudio.h"
+#include "llaelophotosession.h"
+#include "llaeloreplay.h"
 #include "llrptopbar.h"
 #include "rpposer.h"
 #include "llaelobulkmesh.h"
 #include "rprigpreview/llpanelrprigpreview.h"
+#include "rpoutfitcatalog/llrpoutfitcatalog.h"
+#include "rpstorebuilder/llrpstorebuilder.h"
 #include "llaeloflycam.h"
 #include "llaurexasound.h"
 #include "llaurexahelp.h"
@@ -1326,7 +1331,8 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
         if (down)
         {
             rpLeftDown = AurexaRPObjectPicker::click(x, y, mask)
-                || AurexaRPFood::worldClick(x, y, mask);
+                || AurexaRPFood::worldClick(x, y, mask)
+                || AurexaRPObjects::worldActions(x, y, mask);
             if (rpLeftDown) return true;
         }
     }
@@ -2431,7 +2437,7 @@ void LLViewerWindow::initBase()
     AeloOriginMotion::suppress = []
     {
         return LLStartUp::getStartupState() < STATE_STARTED ||
-            gAgentCamera.cameraMouselook() || AeloPhoto::cameraMode();
+            gAgentCamera.cameraMouselook() || (AeloPhoto::cameraMode()&&!AeloPhoto::studioMotion());
     };
     AurexaTheme::initializeChatPreferences();
     AurexaTheme::apply();
@@ -2458,6 +2464,8 @@ void LLViewerWindow::initBase()
     initialize_edit_menu();
 
     LLFontGL::loadCommonFonts();
+    RPOutfitCatalog::registerLinks();
+    RPStoreBuilder::registerLinks();
 
     // Create the floater view at the start so that other views can add children to it.
     // (But wait to add it as a child of the root view so that it will be in front of the
@@ -2745,6 +2753,7 @@ void LLViewerWindow::shutdownViews()
     LLModalDialog::shutdownModals();
     LL_INFOS() << "LLModalDialog shut down." << LL_ENDL;
 
+    RPCreatorMode::shutdown();
     RPTopBar::shutdown();
 
     // destroy the nav bar, not currently part of gViewerWindow
@@ -3180,6 +3189,7 @@ void LLViewerWindow::draw()
         }
 
         AeloPhoto::drawGuides(getWindowWidthScaled(),getWindowHeightScaled());
+        AeloPhotoSession::drawCountdown(getWindowWidthScaled(),getWindowHeightScaled());
         AurexaRP::drawOverlay(getWindowWidthScaled(),getWindowHeightScaled());
         if(!gAgentCamera.cameraMouselook()) AurexaRPZones::draw();
         AurexaVisibility::drawBadge(getWindowWidthScaled(),getWindowHeightScaled());
@@ -3293,6 +3303,8 @@ bool LLViewerWindow::handleKeyUp(KEY key, MASK mask)
 // Takes a single keydown event, usually when UI is visible
 bool LLViewerWindow::handleKey(KEY key, MASK mask)
 {
+    if (RPCreatorMode::keyDown(key, mask)) return true;
+    if (AeloReplay::shortcut(key, mask)) return true;
     AeloOriginMotion::recentClick = -1.;
     AeloOriginMotion::lastInteraction = LLFrameTimer::getElapsedSeconds();
     if (key == KEY_F12 && mask == (MASK_CONTROL | MASK_SHIFT) && AurexaRLV::release())

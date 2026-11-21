@@ -1,6 +1,20 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
   <map>
+    <key>AeloStoreBuilderEnabled</key><map><key>Comment</key><string>Enable native Creator Stores; server availability is independently controlled.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
+    <key>AeloStorePresentation</key><map><key>Comment</key><string>Default creator store presentation: custom, subtle or plain.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>custom</string></map>
+
+    <key>AeloArchivedHudPack</key>
+    <map>
+      <key>Comment</key>
+      <string>Previous online theme selection. Pack files remain archived locally.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
     <key>AurexaWardrobeVaultEnabled</key>
     <map>
       <key>Comment</key>
@@ -102,163 +116,267 @@
     </map>
     <key>AeloChatFrameStyle</key>
     <map>
-      <key>Comment</key><string>Chat frame style: grouped, framed, compact, or legacy.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>String</string>
-      <key>Value</key><string>grouped</string>
+      <key>Comment</key>
+      <string>Chat frame style: grouped, framed, compact, or legacy.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>grouped</string>
     </map>
     <key>AeloRealismTimings</key>
     <map>
-      <key>Comment</key><string>Collect GPU render pass times in Cinematic Graphics.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Collect GPU render pass times in Cinematic Graphics.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloRealismGovernor</key>
     <map>
-      <key>Comment</key><string>Adapt reflections, shadows and ambient occlusion to measured GPU time.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Adapt reflections, shadows and ambient occlusion to measured GPU time.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloRealismTargetFPS</key>
     <map>
-      <key>Comment</key><string>Target frame rate for adaptive scene quality.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>U32</string>
-      <key>Value</key><integer>60</integer>
+      <key>Comment</key>
+      <string>Target frame rate for adaptive scene quality.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>60</integer>
     </map>
     <key>AeloPrecisionAO</key>
     <map>
-      <key>Comment</key><string>Use an extra directional slice for Aelo ambient occlusion.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Use an extra directional slice for Aelo ambient occlusion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloOutfitDragTools</key>
     <map>
-      <key>Comment</key><string>Use drop targets, keyboard layer editing and history in the existing Outfit editor.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Use drop targets, keyboard layer editing and history in the existing Outfit editor.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloOutfitConfirmTakeOff</key>
     <map>
-      <key>Comment</key><string>Confirm before taking off items dropped in the Outfit editor's Take off target.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Confirm before taking off items dropped in the Outfit editor's Take off target.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloFreeProfileStickers</key>
     <map>
-      <key>Comment</key><string>Allow free placement and separate profile sticker layers.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Allow free placement and separate profile sticker layers.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloSharpUploadedProfileFrames</key>
     <map>
-      <key>Comment</key><string>Use device-pixel profile frame tiers for hosted frames, with clean theme trim for legacy uploads.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Use device-pixel profile frame tiers for hosted frames, with clean theme trim for legacy uploads.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloSafeThemeFrames</key>
     <map>
-      <key>Comment</key><string>Keep theme frame corners at their authored resolution.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Keep theme frame corners at their authored resolution.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloConversationLayout</key>
     <map>
-      <key>Comment</key><string>Use the Conversations search, expanded chat rows and composer controls. Reopen Conversations after changing this setting.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Use the Conversations search, expanded chat rows and composer controls. Reopen Conversations after changing this setting.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloPictureNotices</key>
     <map>
-      <key>Comment</key><string>Use pictures and category icons for Orbit notification previews.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Use pictures and category icons for Orbit notification previews.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloNoticeAttention</key>
     <map>
-      <key>Comment</key><string>Notification ring attention: 0 Quiet, 1 Normal, 2 Lively.</string>
-      <key>Persist</key><integer>1</integer><key>Type</key><string>U32</string><key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Notification ring attention: 0 Quiet, 1 Normal, 2 Lively.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloNoticePulseSeconds</key>
     <map>
-      <key>Comment</key><string>Seconds before an unread notification ring stops pulsing.</string>
-      <key>Persist</key><integer>1</integer><key>Type</key><string>U32</string><key>Value</key><integer>10</integer>
+      <key>Comment</key>
+      <string>Seconds before an unread notification ring stops pulsing.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>10</integer>
     </map>
     <key>AeloPictureNoticeLimit</key>
     <map>
-      <key>Comment</key><string>Number of unread picture notifications that can expand on arrival.</string>
-      <key>Persist</key><integer>1</integer><key>Type</key><string>S32</string><key>Value</key><integer>3</integer>
+      <key>Comment</key>
+      <string>Number of unread picture notifications that can expand on arrival.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>3</integer>
     </map>
     <key>AeloContextualNotices</key>
     <map>
-      <key>Comment</key><string>Show contextual notification badges on the Orbit HUD.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Show contextual notification badges on the Orbit HUD.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloChatMediaEnabled</key>
     <map>
-      <key>Comment</key><string>Show media cards for supported chat links. Approved media can contact its provider.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Show media cards for supported chat links. Approved media can contact its provider.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloChatGifAutoLoadConsent</key>
     <map>
-      <key>Comment</key><string>Allow GIF preview requests to Aelo for hosted reactions and approved preview sources.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Allow GIF preview requests to Aelo for hosted reactions and approved preview sources.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloGifAutoLoadAudience</key>
     <map>
-      <key>Comment</key><string>Who can trigger GIF previews once consent is enabled.</string>
-      <key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>friends_groups</string>
+      <key>Comment</key>
+      <string>Who can trigger GIF previews once consent is enabled.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>friends_groups</string>
     </map>
     <key>AeloKlipyGifAutoLoadConsent</key>
     <map>
-      <key>Comment</key><string>Allow visible chat GIFs to load directly from KLIPY, subject to the sender and animation controls.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Allow visible chat GIFs to load directly from KLIPY, subject to the sender and animation controls.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloChatMediaAutoplay</key>
     <map>
-      <key>Comment</key><string>Play eligible GIFs automatically while they are visible in chat.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Play eligible GIFs automatically while they are visible in chat.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloChatMediaFriendsOnly</key>
     <map>
-      <key>Comment</key><string>Show chat media from friends and my avatar.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Show chat media from friends and my avatar.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloChatMediaOrigin</key>
     <map>
-      <key>Comment</key><string>HTTPS origin of Aelo's chat player shell, without a path.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>String</string>
-      <key>Value</key><string>https://aelo-watch-together-production.up.railway.app</string>
+      <key>Comment</key>
+      <string>HTTPS origin of Aelo's chat player shell, without a path.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>https://aelo-watch-together-production.up.railway.app</string>
     </map>
     <key>AeloNextAccount</key>
     <map>
-      <key>Comment</key><string>One-time local account selection for an authorized viewer relaunch.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>One-time local account selection for an authorized viewer relaunch.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AurexaShoeSmoothing</key>
     <map>
@@ -297,6 +415,17 @@
     <map>
       <key>Comment</key>
       <string>Detect nearby foot mesh soles and adjust avatar hover height automatically.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaFootwearDetection</key>
+    <map>
+      <key>Comment</key>
+      <string>Estimate footwear from loaded avatar geometry locally.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -922,24 +1051,36 @@
     </map>
     <key>AeloRLVSafety</key>
     <map>
-      <key>Comment</key><string>Enable the local RLV safeword, release shortcut and Orbit release button.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Enable the local RLV safeword, release shortcut and Orbit release button.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloRLVTrustControls</key>
     <map>
-      <key>Comment</key><string>Ask for consent and review objects that request experimental RLV control.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Ask for consent and review objects that request experimental RLV control.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AurexaRLVSafeword</key>
     <map>
-      <key>Comment</key><string>Exact nearby chat phrase that locally releases RLV.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>String</string>
-      <key>Value</key><string>/rlv-release</string>
+      <key>Comment</key>
+      <string>Exact nearby chat phrase that locally releases RLV.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>/rlv-release</string>
     </map>
     <key>AurexaBeginnerHelp</key>
     <map>
@@ -976,52 +1117,80 @@
     </map>
     <key>AeloBuildToolRailLayout</key>
     <map>
-      <key>Comment</key><string>Edit Studio tool placement: left, top, or icons only.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Edit Studio tool placement: left, top, or icons only.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloStableShadowFilter</key>
     <map>
-      <key>Comment</key><string>Use revised shadow sampling and contact ambient occlusion.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Use revised shadow sampling and contact ambient occlusion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloShadowSharpness</key>
     <map>
-      <key>Comment</key><string>Sharpness of Aelo's sun, moon and projector shadow edges.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>F32</string>
-      <key>Value</key><real>0.5</real>
+      <key>Comment</key>
+      <string>Sharpness of Aelo's sun, moon and projector shadow edges.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.5</real>
     </map>
     <key>AeloContactDepth</key>
     <map>
-      <key>Comment</key><string>Strength of Aelo's contact shadows and ambient occlusion.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>F32</string>
-      <key>Value</key><real>1.0</real>
+      <key>Comment</key>
+      <string>Strength of Aelo's contact shadows and ambient occlusion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
     </map>
     <key>AeloMaterialGlints</key>
     <map>
-      <key>Comment</key><string>Strength of material highlights responding to the sun, moon, and camera.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>F32</string>
-      <key>Value</key><real>0</real>
+      <key>Comment</key>
+      <string>Strength of material highlights responding to the sun, moon, and camera.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0</real>
     </map>
     <key>AeloLightingPreview</key>
     <map>
-      <key>Comment</key><string>Temporary scene, shadow, or ambient occlusion view.</string>
-      <key>Persist</key><integer>0</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Temporary scene, shadow, or ambient occlusion view.</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloThemeFavorites</key>
     <map>
-      <key>Comment</key><string>Favorite themes in Aelo Studio.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>Favorite themes in Aelo Studio.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AurexaGraphicsEnabled</key>
     <map>
@@ -1481,43 +1650,162 @@
     </map>
     <key>AurexaPanelScaleAll</key>
     <map>
-      <key>Comment</key><string>Shared scale percentage for the Orbit chat and inventory windows.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>100</integer>
+      <key>Comment</key>
+      <string>Shared scale percentage for the Orbit chat and inventory windows.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>100</integer>
     </map>
     <key>AurexaChatDock</key>
     <map>
-      <key>Comment</key><string>Anchor Orbit chat windows in the lower-left chat area on open.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Anchor Orbit chat windows in the lower-left chat area on open.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AurexaCompactChatRows</key>
     <map>
-      <key>Comment</key><string>Use compact message rows in Orbit chat windows.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Use compact message rows in Orbit chat windows.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AurexaChatWindowOpacity</key>
     <map>
-      <key>Comment</key><string>Background opacity for Orbit chat windows.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>F32</string>
-      <key>Value</key><real>1.0</real>
+      <key>Comment</key>
+      <string>Background opacity for Orbit chat windows.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AeloReplayEncoder</key>
+    <map>
+      <key>Comment</key>
+      <string>Local FFmpeg executable selected for Instant Replay exports.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>AeloLocalBodyMask</key>
+    <map>
+      <key>Comment</key>
+      <string>Hide confidently replaced system regions on this viewer only, using declared Rig Preview body parts.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>true</boolean>
+    </map>
+    <key>AeloNativeOutfitCatalog</key>
+    <map>
+      <key>Comment</key>
+      <string>Native Outfit Catalog. Disabling returns to the viewer's standard Outfits window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>true</boolean>
+    </map>
+    <key>AeloOutfitSpinCards</key>
+    <map>
+      <key>Comment</key>
+      <string>Local outfit capture and pixel-only shared turntables.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>true</boolean>
+    </map>
+    <key>AeloOutfitCards</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the local Outfit Card image editor for saved outfits.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPackagingAssistant</key>
+    <map>
+      <key>Comment</key>
+      <string>Show Product Packaging in Creator Workspace.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloRoleplayHomeTool</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the simple Roleplay guide, assignment tools and food label card.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloRigPreviewEnabled</key>
     <map>
-      <key>Comment</key><string>Show Rig Preview in Creator Workspace. Reopen the viewer after changing this setting.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Show Rig Preview in Creator Workspace. Reopen the viewer after changing this setting.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloRigPreviewSimpleMode</key>
+    <map>
+      <key>Comment</key>
+      <string>Open Rig Preview in Simple mode with local avatar parts and an optional Advanced view.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AurexaCompactWindows</key>
     <map>
       <key>Comment</key>
       <string>Use compact layouts and smaller window resize limits where supported. Reopen the viewer after changing this setting.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloRigPreviewRevisions</key>
+    <map>
+      <key>Comment</key>
+      <string>Retain successful Rig Preview source imports in private local revision history.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -10928,16 +11216,16 @@
       <real>1.0</real>
     </map>
     <key>RenderReflectionProbeDrawDistance</key>
-  <map>
-    <key>Comment</key>
-    <string>Camera far clip to use when updating reflection probes.</string>
-    <key>Persist</key>
-    <integer>1</integer>
-    <key>Type</key>
-    <string>F32</string>
-    <key>Value</key>
-    <real>64.0</real>
-  </map>
+    <map>
+      <key>Comment</key>
+      <string>Camera far clip to use when updating reflection probes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>64.0</real>
+    </map>
     <key>RenderReflectionProbeAmbiance</key>
     <map>
       <key>Comment</key>
@@ -11502,16 +11790,16 @@
       <real>1</real>
     </map>
     <key>ShowMyComplexityChanges</key>
-  <map>
-    <key>Comment</key>
-    <string>How long to show notices about avatar complexity (set to zero to disable those notices)</string>
-    <key>Persist</key>
-    <integer>1</integer>
-    <key>Type</key>
-    <string>U32</string>
-    <key>Value</key>
-    <integer>0</integer>
-  </map>
+    <map>
+      <key>Comment</key>
+      <string>How long to show notices about avatar complexity (set to zero to disable those notices)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>MaxAttachmentComplexity</key>
     <map>
       <key>Comment</key>
@@ -16078,7 +16366,6 @@
       <key>Value</key>
       <integer>180</integer>
     </map>
-    
     <key>HeightUnits</key>
     <map>
       <key>Comment</key>
@@ -18242,7 +18529,16 @@
       <string>e7219c1a-2abb-4c4b-b9ed-11e1f125d19c</string>
     </map>
     <key>AurexaLoginLowPower</key>
-    <map><key>Comment</key><string>Use static login artwork on this computer.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
+    <map>
+      <key>Comment</key>
+      <string>Use static login artwork on this computer.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
     <key>AurexaLoginMusic</key>
     <map>
       <key>Comment</key>
@@ -18344,10 +18640,14 @@
     </map>
     <key>RPActivityCardEnabled</key>
     <map>
-      <key>Comment</key><string>Display consented Aelo Activity Cards on profiles.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><boolean>0</boolean>
+      <key>Comment</key>
+      <string>Display consented Aelo Activity Cards on profiles.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
     </map>
     <key>AurexaChatTextEffects</key>
     <map>
@@ -18362,57 +18662,85 @@
     </map>
     <key>AeloPortraitSpring</key>
     <map>
-      <key>Comment</key><string>Animate Orbit drawers and their related panels.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Animate Orbit drawers and their related panels.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloOriginAnimation</key>
     <map>
-      <key>Comment</key><string>Use shared launcher-origin window animations. Turn off to use the legacy transitions.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Use shared launcher-origin window animations. Turn off to use the legacy transitions.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloWindowMotionFollowSystem</key>
     <map>
-      <key>Comment</key><string>Respect the operating system's reduced-motion preference in Origin animations.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Respect the operating system's reduced-motion preference in Origin animations.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloWindowMotionLevel</key>
     <map>
-      <key>Comment</key><string>Window motion level: Off, Subtle, Standard, or Rich.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>2</integer>
+      <key>Comment</key>
+      <string>Window motion level: Off, Subtle, Standard, or Rich.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>2</integer>
     </map>
     <key>AeloWindowMotionStyle</key>
     <map>
-      <key>Comment</key><string>Window motion style: Theme default, Scale, Genie, or Fade.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Window motion style: Theme default, Scale, Genie, or Fade.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloWindowMotionSpeed</key>
     <map>
-      <key>Comment</key><string>Playback speed multiplier for window motion.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>F32</string>
-      <key>Value</key><real>1.0</real>
+      <key>Comment</key>
+      <string>Playback speed multiplier for window motion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
     </map>
     <key>AeloChatDraftEffects</key>
     <map>
-      <key>Comment</key><string>Preview your equipped text effect while drafting a chat message. Turn off for the plain composer.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Preview your equipped text effect while drafting a chat message. Turn off for the plain composer.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AurexaPremiumMotion</key>
     <map>
       <key>Comment</key>
-      <string>Animate premium button accents when hovered or selected.</string>
+      <string>Animate premium theme artwork, materials, dock ornaments, compass panels, name-tag scenes, chat interiors and profile decorations. Reduced motion overrides this setting.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -18680,31 +19008,47 @@
     </map>
     <key>RPPoserEnabled</key>
     <map>
-        <key>Comment</key><string>Use projected joint controls and isolate camera and avatar input while posing or taking photos.</string>
-        <key>Persist</key><integer>1</integer>
-        <key>Type</key><string>Boolean</string>
-        <key>Value</key><boolean>1</boolean>
+      <key>Comment</key>
+      <string>Use projected joint controls and isolate camera and avatar input while posing or taking photos.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
     </map>
     <key>AeloPoseStandPreset</key>
     <map>
-        <key>Comment</key><string>Last selected Pose Stand preset.</string>
-        <key>Persist</key><integer>1</integer>
-        <key>Type</key><string>String</string>
-        <key>Value</key><string>t_pose</string>
+      <key>Comment</key>
+      <string>Last selected Pose Stand preset.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>t_pose</string>
     </map>
     <key>AeloPoseStandLockMovement</key>
     <map>
-        <key>Comment</key><string>Suppress avatar movement while a Pose Stand preset is active.</string>
-        <key>Persist</key><integer>1</integer>
-        <key>Type</key><string>Boolean</string>
-        <key>Value</key><boolean>0</boolean>
+      <key>Comment</key>
+      <string>Suppress avatar movement while a Pose Stand preset is active.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
     </map>
     <key>RPPoserSnapAngle</key>
     <map>
-        <key>Comment</key><string>Joint rotation snap interval in degrees when Shift is held.</string>
-        <key>Persist</key><integer>1</integer>
-        <key>Type</key><string>F32</string>
-        <key>Value</key><real>15</real>
+      <key>Comment</key>
+      <string>Joint rotation snap interval in degrees when Shift is held.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>15</real>
     </map>
     <key>AeloPhotoHideTags</key>
     <map>
@@ -18719,17 +19063,25 @@
     </map>
     <key>AeloAvatarLoadingEffect</key>
     <map>
-      <key>Comment</key><string>Avatar loading display: Materialize (0), Minimal (1), Classic cloud (2), Off (3).</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Avatar loading display: Materialize (0), Minimal (1), Classic cloud (2), Off (3).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloAvatarLoadingInSnapshots</key>
     <map>
-      <key>Comment</key><string>Include Materialize and Minimal effects in snapshots with visible overlays.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Include Materialize and Minimal effects in snapshots with visible overlays.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AurexaResponsiveZoom</key>
     <map>
@@ -18819,10 +19171,50 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
-  <key>AurexaOnboardingEnabled</key><map><key>Comment</key><string>Offer optional account setup after first login.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>1</boolean></map>
-  <key>RPWatchTogetherV2Enabled</key><map><key>Comment</key><string>Staged Watch Together native theme bridge and window modes.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
-  <key>RPWatchTogetherNativeNamesEnabled</key><map><key>Comment</key><string>Read-only Watch name-cache bridge, requiring the V2 master flag.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>0</boolean></map>
-  <key>RPWatchTogetherNameMode</key><map><key>Comment</key><string>Watch name labels: display, username, or both.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>both</string></map>
+    <key>AurexaOnboardingEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Offer optional account setup after first login.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>RPWatchTogetherV2Enabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Staged Watch Together native theme bridge and window modes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>RPWatchTogetherNativeNamesEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Read-only Watch name-cache bridge, requiring the V2 master flag.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>RPWatchTogetherNameMode</key>
+    <map>
+      <key>Comment</key>
+      <string>Watch name labels: display, username, or both.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>both</string>
+    </map>
     <key>RPOrbitNotificationCenter</key>
     <map>
       <key>Comment</key>
@@ -19031,6 +19423,50 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloCreatorModeEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Enable the opt-in Creator Mode workspace. The Creator Mode action enables this flag on first use.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloCreatorQuickActions</key>
+    <map>
+      <key>Comment</key>
+      <string>Use face-aware quick actions while Creator Mode is active. Shift-right-click always keeps the Classic menu.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloCreatorModeKey</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator Mode toggle key (A-Z; 69 is E). Modifiers are configured separately.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>69</integer>
+    </map>
+    <key>AeloCreatorModeModifiers</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator Mode toggle modifiers. Default is Ctrl+Alt (mask 3).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>3</integer>
     </map>
     <key>AeloScrollableBuildTools</key>
     <map>
@@ -19298,52 +19734,80 @@
     </map>
     <key>AeloCursorStyle</key>
     <map>
-      <key>Comment</key><string>Cursor style: theme default, viewer default, Aelo, Frosted, or Rose</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Cursor style: theme default, viewer default, Aelo, Frosted, or Rose</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloAppearanceShape</key>
     <map>
-      <key>Comment</key><string>Override the active theme's button shape</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>S32</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Override the active theme's button shape</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloAppearanceLessTransparency</key>
     <map>
-      <key>Comment</key><string>Use opaque glass surfaces</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Use opaque glass surfaces</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloAppearanceMoreContrast</key>
     <map>
-      <key>Comment</key><string>Use the high contrast appearance tokens</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Use the high contrast appearance tokens</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloAppearanceAdaptive</key>
     <map>
-      <key>Comment</key><string>Suspend scene blur when GPU frame time is high</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>1</integer>
+      <key>Comment</key>
+      <string>Suspend scene blur when GPU frame time is high</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloAppearanceControlsLeft</key>
     <map>
-      <key>Comment</key><string>Place window controls at the left</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Place window controls at the left</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloAppearanceCenterTitle</key>
     <map>
-      <key>Comment</key><string>Center modern window titles</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>Center modern window titles</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>BuyCurrencyAddPaymentURL</key>
     <map>
@@ -19391,14 +19855,14 @@
     </map>
     <key>GameControl</key>
     <map>
-        <key>Comment</key>
-        <string>Game controller settings: global per-mode action mappings plus per-device hardware config. Empty means use built-in defaults.</string>
-        <key>Persist</key>
-        <integer>1</integer>
-        <key>Type</key>
-        <string>LLSD</string>
-        <key>Value</key>
-        <map/>
+      <key>Comment</key>
+      <string>Game controller settings: global per-mode action mappings plus per-device hardware config. Empty means use built-in defaults.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>StopMicCaptureWhenMuted</key>
     <map>
@@ -19411,5 +19875,100 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-</map>
+    <key>AeloWeatherEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Enable local Weather Studio rendering for this login.</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloWeatherRain</key>
+    <map>
+      <key>Comment</key>
+      <string>Local rain intensity.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.65</real>
+    </map>
+    <key>AeloWeatherSnow</key>
+    <map>
+      <key>Comment</key>
+      <string>Local snow intensity.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0</real>
+    </map>
+    <key>AeloWeatherFog</key>
+    <map>
+      <key>Comment</key>
+      <string>Local distance mist density.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.2</real>
+    </map>
+    <key>AeloWeatherWetness</key>
+    <map>
+      <key>Comment</key>
+      <string>Local wet-surface lighting strength.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.65</real>
+    </map>
+    <key>AeloWeatherWind</key>
+    <map>
+      <key>Comment</key>
+      <string>Local precipitation wind direction in degrees.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>25</real>
+    </map>
+    <key>AeloWeatherSpeed</key>
+    <map>
+      <key>Comment</key>
+      <string>Weather animation speed.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1</real>
+    </map>
+    <key>AeloWeatherShelter</key>
+    <map>
+      <key>Comment</key>
+      <string>Pause precipitation and sheen when the camera is under a roof.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>RPPhotoStudioEnabled</key>
+    <map>
+      <key>Comment</key><string>Use the native phone camera with integrated poses, Windlight and graphics. Classic Photo Mode remains available.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+  </map>
 </llsd>

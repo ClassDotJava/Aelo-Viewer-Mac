@@ -1,6 +1,7 @@
 /** Original procedural artwork: separately drawn frame, badge, icon, fill and gloss. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarphudrenderer.h"
+#include "llaurexashoes.h"
 #include "llaurexarphudpolicy.h"
 #include "llaurexaprofiledraw.h"
 #include "llaurexaglass.h"
@@ -199,6 +200,8 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         gGL.end();
         label(o.interaction,35,9,muted,size.width-54);
     }
+    else if (const auto& footwear = AurexaShoes::footwearSummary(); !footwear.empty())
+        label(footwear, 19, 9, muted, size.width-38);
     else label(llformat("Food %.0f%%  ·  Drink %.0f%%",raw[Food],raw[Drink]),
                19,9,muted,size.width-38);
 }

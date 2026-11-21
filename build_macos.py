@@ -141,6 +141,8 @@ def build_native(source,environment,envdir,fingerprint,force=False,incremental=F
     stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint,'stage':'compiling'})+'\n',encoding='utf-8')
     common.run([envdir/'bin/autobuild','build','--no-configure','-A','64','-c','ReleaseOS'],source,environment)
     app=build/'newview/Release/Aelo Viewer.app'
+    common.run([envdir/'bin/python',source/'indra/newview/replay_encoder.py','--platform','macos-universal',
+                '--cache',build/'packages/aelo-replay-cache','--destination',app/'Contents/MacOS/aelo-replay'],source,environment)
     from package_macos import validate_bundle
     report=validate_bundle(app,source,common.run,environment)
     stamp.write_text(json.dumps({'complete':True,'fingerprint':fingerprint,'bundle':report,

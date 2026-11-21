@@ -25,9 +25,13 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaeloweather.h"
+#include "llaelophotosession.h"
+#include "llaelophotostudio.h"
 #include "llaelobulkmesh.h"
 #include "llaeloaccountswitch.h"
 #include "llaurexarp.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopservice.h"
 #include "llaurexavisibility.h"
@@ -1809,6 +1813,7 @@ void LLAppViewer::flushLFSIO()
 
 bool LLAppViewer::cleanup()
 {
+    RPCreatorMode::shutdown();
     AurexaRP::shutdown();
     AurexaShopAccount::shutdown();
     AurexaShopService::shutdown();
@@ -5426,6 +5431,9 @@ void LLAppViewer::idle()
     AurexaAudio::updateLogin();
     AurexaShop::updateExperience();
     AurexaTools::update();
+    RPCreatorMode::update();
+    AeloWeather::tick();
+    AeloPhotoSession::tick();
     AurexaRP::update();
     AeloBulkMesh::tick();
     AurexaShopAccount::update();
@@ -5961,6 +5969,7 @@ void LLAppViewer::idleShutdown()
 
 void LLAppViewer::sendLogoutRequest()
 {
+    RPCreatorMode::shutdown();
     AeloPoseStand::stop();
     AurexaRP::shutdown();
     AurexaShopAccount::shutdown();
@@ -6341,6 +6350,8 @@ void LLAppViewer::idleNetwork()
 
 void LLAppViewer::disconnectViewer()
 {
+    // Restore temporary Studio settings before the camera, avatar and world go away.
+    AeloPhoto::shutdown();
     AeloPoseStand::stop();
     if (LLAurexaAO::instanceExists()) LLAurexaAO::instance().shutdown();
     // This is idempotent and also covers disconnect paths that bypass the normal logout request.

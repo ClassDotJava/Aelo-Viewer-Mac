@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_rp_home_actions" title="Home actions" width="296" height="162" layout="topleft" can_resize="false" can_minimize="false" single_instance="true">
+  <button name="home_object_action" label="Use" left="66" top="35" width="164" height="34" layout="topleft" />
+  <text name="home_object_focus" left="12" right="-12" top="81" height="20" layout="topleft" halign="center" text_color="AurexaText" use_ellipses="true" />
+  <button name="home_object_dismiss" label="Cancel" left="17" top="113" width="111" height="30" layout="topleft" />
+  <button name="home_object_screen" label="Screen" left="168" top="113" width="111" height="30" layout="topleft" visible="false" />
+</floater>

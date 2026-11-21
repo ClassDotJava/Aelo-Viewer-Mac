@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_weather" title="Weather Studio" width="480" height="580" can_resize="false" layout="topleft">
+  <text name="intro" left="20" top="40" width="440" height="48" word_wrap="true" text_color="AurexaMuted" layout="topleft">Rain, snow, mist and wet-surface lighting for your view and captures. Other residents keep their own environment.</text>
+  <check_box name="enabled" left="20" top="100" width="440" height="24" label="Enable local weather" control_name="AeloWeatherEnabled" layout="topleft"/>
+  <combo_box name="preset" left="20" top="138" width="300" height="30" layout="topleft"/>
+  <button name="apply_preset" left="332" top="138" width="128" height="30" label="Apply preset" layout="topleft"/>
+  <slider name="rain" left="20" top="188" width="440" height="28" label="Rain" label_width="165" min_val="0" max_val="1" increment="0.01" show_text="true" control_name="AeloWeatherRain" layout="topleft"/>
+  <slider name="snow" left="20" top="230" width="440" height="28" label="Snow" label_width="165" min_val="0" max_val="1" increment="0.01" show_text="true" control_name="AeloWeatherSnow" layout="topleft"/>
+  <slider name="fog" left="20" top="272" width="440" height="28" label="Mist density" label_width="165" min_val="0" max_val="1" increment="0.01" show_text="true" control_name="AeloWeatherFog" layout="topleft"/>
+  <slider name="wet" left="20" top="314" width="440" height="28" label="Surface sheen" label_width="165" min_val="0" max_val="1" increment="0.01" show_text="true" control_name="AeloWeatherWetness" layout="topleft"/>
+  <slider name="wind" left="20" top="356" width="440" height="28" label="Wind direction (°)" label_width="165" min_val="0" max_val="360" increment="1" show_text="true" control_name="AeloWeatherWind" layout="topleft"/>
+  <slider name="speed" left="20" top="398" width="440" height="28" label="Motion speed" label_width="165" min_val="0" max_val="2" increment="0.05" show_text="true" control_name="AeloWeatherSpeed" layout="topleft"/>
+  <check_box name="shelter" left="20" top="438" width="440" height="24" label="Pause rain and snow underneath shelter" control_name="AeloWeatherShelter" layout="topleft"/>
+  <line_editor name="preset_name" left="20" top="478" width="220" height="28" max_length_bytes="48" label="Name your preset" layout="topleft"/>
+  <button name="save" left="250" top="478" width="94" height="28" label="Save" layout="topleft"/>
+  <button name="delete" left="354" top="478" width="106" height="28" label="Delete saved" layout="topleft"/>
+  <text name="status" left="20" top="516" width="310" height="48" word_wrap="true" text_color="AurexaMuted" layout="topleft"/>
+  <button name="clear" left="342" top="526" width="118" height="30" label="Weather off" layout="topleft"/>
+</floater>

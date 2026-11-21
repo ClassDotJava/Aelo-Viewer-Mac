@@ -24,11 +24,12 @@ through the Decoration Shop.
 | Paper District | Folded cardstock tabs, pop-up skyline compass, origami cursor | Cut-paper profile and chat collection with six animated stickers |
 | Sample Room | Stitched woven controls, measuring-tape compass, chalk cursor | Denim profile and chat collection with six animated stickers |
 | Night Service | Brushed-steel controls, enamel sign compass, moving elevated train | Subway tile portrait border, street sign name tag, and six looping stickers |
+| Kitty Hotline | Berry jelly keys, flip-phone compass with paw tracks, looping paw trim | Silver profile frame, Caller ID name tag, glitter ink, and six animated stickers |
 
 The first three examples contain HUD artwork. Arcade Cabinet’s decorations are
 in the Decoration Shop catalog. See [Arcade Cabinet](Arcade-Cabinet.md).
 See [Paper District and Sample Room](Paper-District-and-Sample-Room.md) for their packs and collections.
-See [Night Service](Night-Service.md) for its theme ZIP and matching decorations.
+See [Night Service](Night-Service.md) and [Kitty Hotline](Kitty-Hotline.md) for their theme ZIPs and matching decorations.
 
 ## Author a pack
 

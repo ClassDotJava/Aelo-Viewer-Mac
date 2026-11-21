@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_surface_placement" title="Smart Surface Placement" width="440" height="390" can_resize="false" layout="topleft">
+  <text name="intro" left="20" top="40" width="400" height="52" word_wrap="true" text_color="AurexaText" layout="topleft">Select one world object or linkset. Preview it against a wall, floor or other surface before moving it.</text>
+  <button name="preview" left="20" top="104" width="400" height="32" label="Preview surface — then click the world" layout="topleft"/>
+  <text name="face_label" left="20" top="153" width="140" height="24" layout="topleft">Contact face</text>
+  <combo_box name="contact_face" left="168" top="148" width="252" height="30" layout="topleft" value="bottom">
+    <combo_box.item label="Bottom (-Z)" value="bottom"/><combo_box.item label="Back (-X)" value="back"/><combo_box.item label="Side (-Y)" value="side"/>
+  </combo_box>
+  <spinner name="turn" left="20" top="194" width="400" height="28" label="Turn on surface (°)" label_width="220" min_val="-180" max_val="180" increment="5" decimal_digits="1" initial_value="0" layout="topleft"/>
+  <spinner name="gap" left="20" top="232" width="400" height="28" label="Surface gap (m)" label_width="220" min_val="0" max_val="1" increment="0.005" decimal_digits="3" initial_value="0.005" layout="topleft"/>
+  <spinner name="grid" left="20" top="270" width="400" height="28" label="Surface grid (m; 0 = off)" label_width="220" min_val="0" max_val="2" increment="0.01" decimal_digits="2" initial_value="0" layout="topleft"/>
+  <text name="status" left="20" top="310" width="400" height="42" word_wrap="true" text_color="AurexaMuted" layout="topleft"/>
+  <button name="cancel" left="20" top="352" width="190" height="28" label="Cancel preview" layout="topleft"/>
+  <button name="apply" left="222" top="352" width="198" height="28" label="Apply placement" enabled="false" layout="topleft"/>
+</floater>

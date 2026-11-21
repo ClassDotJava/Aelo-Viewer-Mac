@@ -1,12 +1,14 @@
 /** Aelo everyday workspace. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaloginbackground.h"
+#include "llaurexaloginanimation.h"
 #include "lluictrlfactory.h"
 #include "lliconctrl.h"
 #include "llaurexaworkspace.h"
 #include "llaelobulkmesh.h"
 #include "llaelohudpack.h"
 #include "rprigpreview/llpanelrprigpreview.h"
+#include "llaelopackaging.h"
 #include "lltabcontainer.h"
 #include "llaurexaconversation.h"
 #include "llcheckboxctrl.h"
@@ -416,6 +418,19 @@ public:
             return;
         }
         if (AeloHudPack::wallpaper(getLocalRect(), alpha, scrim)) return;
+        if(AeloNativePremium::find(AurexaGlass::premiumStyle()))
+        {
+            if(auto poster=AurexaGlass::loginImage("Backdrop"))
+            {
+                const LLRect box=getLocalRect();
+                const LLLocalClipRect clip(box);
+                AeloNativePremium::backdrop(AurexaGlass::premiumStyle(),poster->getImage(),poster->getClipRegion(),
+                    F32(poster->getWidth())/F32(llmax(1,poster->getHeight())),box,alpha,AeloNativePremium::artwork.motion);
+                gl_rect_2d(box,AeloAppearance::tokens.surface%(alpha*.38f));
+                AurexaLoginAnimation::drawMotif(box);
+                return;
+            }
+        }
         if (AurexaGlass::cuteCollection())
         {
             if (auto poster = AurexaGlass::loginImage("Backdrop"))
@@ -997,6 +1012,7 @@ std::string creatorName(LLFloater* f) {
 bool LLFloaterAurexaCreator::postBuild()
 {
  LLPanelRPRigPreview::addTab(*getChild<LLTabContainer>("creator_tabs"));
+ AeloPackaging::Panel::addTab(*getChild<LLTabContainer>("creator_tabs"));
  getChild<LLTabContainer>("creator_tabs")->setCommitCallback([this](LLUICtrl*,const LLSD&){if(getChild<LLTabContainer>("creator_tabs")->getCurrentPanelIndex()==1)AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));});
  getChild<LLButton>("upload_bulk_mesh")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloBulkMesh::open();});
 
@@ -1023,6 +1039,8 @@ void LLFloaterAurexaCreator::onOpen(const LLSD& key)
  if(gViewerWindow)reshape(llmin(980,llmax(600,gViewerWindow->getWindowWidthScaled()-24)),llmin(780,llmax(420,gViewerWindow->getWindowHeightScaled()-48)));
  if(gFloaterView) gFloaterView->adjustToFitScreen(this,false);
  gallery();if(key.asString()=="mesh"){getChild<LLTabContainer>("creator_tabs")->selectTab(1);AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));}
+ if(key.asString()=="packaging" && gSavedSettings.getBOOL("AeloPackagingAssistant")) getChild<LLTabContainer>("creator_tabs")->selectTabByName("aelo_packaging");
+ if(key.asString()=="rig_preview" && gSavedSettings.getBOOL("AeloRigPreviewEnabled")) getChild<LLTabContainer>("creator_tabs")->selectTabByName("rprigpreview");
 }
 void LLFloaterAurexaCreator::report(const std::string& text) { getChild<LLTextEditor>("report")->setText(text); }
 void LLFloaterAurexaCreator::gallery(){

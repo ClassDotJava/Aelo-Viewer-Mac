@@ -1,12 +1,12 @@
 # Arcade Cabinet
 
-Publish `Arcade-Cabinet.zip` from Decoration Shop → Owner Studio → Uploads → HUD packs. Choose Premium and enter the listing price. Keep the same pack ID to update a previous premium listing in place. The Decoration Shop service needs the included catalog and asset update before it accepts the new artwork roles. Publishing the ZIP and deploying the service are separate steps.
+Publish `Arcade-Cabinet.zip` from Decoration Shop → Owner Studio → Uploads → Themes. Choose Premium and enter the listing price. Keep the same theme ID to update a previous premium listing in place. The Decoration Shop service needs the included catalog and asset update before it accepts the new artwork roles. Publishing the ZIP and deploying the service are separate steps.
 
 The existing HUD pack viewer can use the seven Orbit artwork roles from the updated shop. Build or install the updated viewer once for window chrome, Home and login, Arcade cursors, and the Arcade decorations. Later art replacements within these roles can be uploaded without a viewer build. The custom cursor follows the theme on Windows and macOS when the cursor preference is **Follow theme**.
 
 The Decoration Collection includes the Starship Marquee banner, CRT Avatar Border, After Hours Profile Background, High Score Profile Frame, Player One Name Tag, Credit In Chat Pack, Scoreboard Name Effect, Pixel Sweep Text Effect, and six animated stickers. The bundle equips the eight slots and unlocks the stickers in Decorate. Its starting price is L$950. Individual stickers start at L$150.
 
-Choose the Arcade pack under **Aelo Studio → HUD packs**. The arcade hall appears on Home and at login. A custom wallpaper takes precedence. Premium Motion and Reduce Motion control the lighting effects. The mouse uses the same native pointer, hand, drag, text and resize states with the Arcade designs.
+Choose Arcade Cabinet under **Aelo Studio → Themes**. The arcade hall appears on Home and at login. A custom wallpaper takes precedence. Premium Motion and Reduce Motion control the lighting effects. The mouse uses the same native pointer, hand, drag, text and resize states with the Arcade designs.
 
 The preview board illustrates the layout with sample labels. The looping motion sample illustrates the decoration art. The shop serves the actual decoration frames in PNG atlases.
 

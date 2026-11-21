@@ -30,10 +30,10 @@ Transparent PNG capture uses two linear floating-point subject renders to recove
 
 Open **Me > Bulk mesh upload** or **Creator > Upload Preflight > Bulk mesh**.
 
-1. Add up to 50 Collada `.dae` files (64 MB each, 256 MB combined).
-2. Set texture/rigging/joint options and import scale. **Apply common settings** updates checked files and invalidates their previous quotes. Choose an owned destination folder from Inventory if desired.
-3. **Prepare / quote selected** loads and validates each file in the native mesh preview. Preparation requests server fees without submitting a paid upload. **Review selected file** provides the existing per-file LOD, physics, material and rigging controls; calculate its fee and choose **Add to batch**.
-4. Check the included rows and select **Upload selected**. Review and confirm the combined L$ total. Uploads are sent one at a time with the prepared data and server capabilities.
+1. Add up to 50 Collada `.dae` files (64 MB each, 256 MB combined). Switch between **Grid** and **List** to review and select files.
+2. The **Upload settings** sidebar holds the texture, rigging, joint, scale, and destination controls. **Apply to checked files** updates those files and invalidates their previous quotes.
+3. **Prepare / quote** validates and quotes the checked files. **Review…** opens the per-file LOD, physics, material, and rigging controls. Calculate its fee, then choose **Add to batch**.
+4. Choose **Upload selected** or **Upload all** and confirm the combined L$ total. **Skip errors and upload the rest** omits files with preflight failures or uncertain prior receipts. Each submitted file needs a valid quote and is sent sequentially.
 5. Pause/cancel waits for a submitted upload's server response before stopping the remaining queue. Successful rows stay complete. A failed response is treated as an uncertain outcome and never retries automatically. Check inventory and transaction history before explicitly allowing a fresh preparation of that row.
 
 Quotes expire five minutes after the server response, including time spent in manual review. Changed files, account/session/region changes, expired quotes and changed settings require preparation and confirmation again. Batch confirmation is limited to L$1,000,000. Native simulator permissions, mesh validation and fees still apply; this feature does not bypass them.

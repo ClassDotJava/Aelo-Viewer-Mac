@@ -3,6 +3,7 @@
 
 #include "glm/glm.hpp"
 #include "glm/gtc/quaternion.hpp"
+#include "lluuid.h"
 
 #include <array>
 #include <cstdint>
@@ -53,6 +54,7 @@ struct Vertex
     glm::vec3 position{0.f};
     glm::vec3 normal{0.f};
     std::array<float, 4> weights{};
+    glm::vec2 uv{0.f};
 };
 
 struct SkinJoint
@@ -66,6 +68,9 @@ struct Surface
     std::vector<Vertex> vertices;
     std::vector<std::uint16_t> indices;
     std::vector<SkinJoint> skin;
+    int skinLayer = -1;
+    LLUUID textureObject;
+    int textureFace = -1;
 };
 
 struct ImportedModel
@@ -80,5 +85,5 @@ struct ImportedModel
 };
 
 float duration(Motion motion);
-ImportedModel standardBody(const Rig& standard);
+ImportedModel standardBody(const Rig& standard, bool selfShape = false);
 }

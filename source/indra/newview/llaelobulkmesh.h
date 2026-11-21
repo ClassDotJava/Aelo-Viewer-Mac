@@ -42,7 +42,7 @@ private:
  bool mPreparing=false,mPaused=true,mAuthorized=false,mConfirming=false,mReading=false,mChecking=false;
  LLAeloMeshCards* mCards=nullptr;
  S64 mApproved=0,mSpent=0;U64 mGeneration=0,mFileTicket=0;F64 mStarted=0.,mNextRefresh=0.;
- void addFiles();void refresh() override;void refreshActions();void syncRegion();void prepare(S32 index,bool automatic);void nextPrepare();void confirm();void nextUpload();void status(const std::string&);
+ void addFiles();void refresh() override;void refreshActions();void syncRegion();void prepare(S32 index,bool automatic);void nextPrepare();void confirm(bool all);void nextUpload();void status(const std::string&);
  void clearReview();bool sameSession() const;bool unchanged(const Row&) const;LLSD commonOptions() const;S32 selected() const;
  void exportReport();void confirmChecked();void nextUploadChecked();void prepareChecked(S32,bool,const LLSD&);
  void checkFiles(const std::vector<std::string>&,std::function<void(const LLSD&)>,const std::vector<std::string>& textures={});

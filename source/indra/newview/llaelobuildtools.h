@@ -3,6 +3,7 @@
 
 #include "llaeloformlayout.h"
 #include "llaelooriginmotion.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
 #include "llcombobox.h"
@@ -39,6 +40,60 @@ class LLAeloBuildTools final : public LLFloaterTools
 public:
     explicit LLAeloBuildTools(const LLSD& key) : LLFloaterTools(key) {}
 
+    void onOpen(const LLSD& key) override
+    {
+        LLFloaterTools::onOpen(key);
+        // Refresh native visibility/enabled state even when an existing tool
+        // window is reopened after deselection or a different tool context.
+        updatePopup(LLCoordGL(),gKeyboard?gKeyboard->currentMask(true):MASK_NONE);
+        dirty();
+    }
+
+    bool creatorInspector() const { return mCreatorInspector; }
+    void setCreatorInspector(bool on)
+    {
+        if (on == mCreatorInspector || !mStudio) return;
+        mCreatorInspector = on;
+        if (on)
+        {
+            mPreviousDrag = getCanDrag(); mPreviousBackground=isBackgroundVisible();setCanDrag(false);
+            if(!mCreatorSurface)mCreatorSurface=addSurface(*this);
+            mCreatorSurface->setShape(getLocalRect());mCreatorSurface->setVisible(true);setBackgroundVisible(false);
+        }
+        else
+        {
+            setCanDrag(mPreviousDrag);setBackgroundVisible(mPreviousBackground);
+            delete mCreatorSurface;mCreatorSurface=nullptr;
+            for(S32 index=0;index<S32(mFaces.size());++index)
+            {mFaceThumbnailIDs[index].setNull();mFaces[index]->setImageOverlay(std::string{});}
+            constexpr std::array labels{"General","Object","Features","Texture","Content"};
+            for(S32 index=0;index<PANEL_COUNT;++index)mStudioTabs[index]->setLabel(labels[index]);
+        }
+        setTitle(on ? "Creator inspector" : "Edit Studio");
+        layoutWorkspace(getRect().getWidth(), getRect().getHeight());
+    }
+    void creatorAction(const std::string& id)
+    {
+        if (!mTab) return;
+        const char* panel = id == "texture" || id == "material" || id == "face" ? "Texture" :
+            id == "script" || id == "content" ? "Contents" : id == "permissions" ? "General" :
+            id == "features" ? "Features" : "Object";
+        mTab->selectTabByName(panel);
+        if (id == "move" || id == "rotate" || id == "scale" || id == "face")
+        {
+            const S32 index = id == "rotate" ? 1 : id == "scale" ? 2 : id == "face" ? 3 : 0;
+            if (mRadioGroupEdit->setSelectedIndex(index)) mRadioGroupEdit->onCommit();
+        }
+        dirty();
+        if (id == "texture" && mStudio)
+        {
+            // A disabled or loading swatch never becomes an unguarded write.
+            if (auto* swatch = activeSwatch()) swatch->showPicker(true);
+        }
+    }
+    void creatorFace(S32 face) { if (mStudio) chooseFace(face); }
+    void creatorAllFaces() { if (mStudio) selectFaceSet(false); }
+
     bool postBuild() override
     {
         if (!LLFloaterTools::postBuild())
@@ -60,7 +115,7 @@ public:
         addStudioNavigation();
         mBtnLink->setToolTip(LLStringExplicit("Link selected objects. You need at least two modifiable objects you can link."));
         mBtnUnlink->setToolTip(LLStringExplicit("Unlink the selected objects or parts of a modifiable linkset."));
-        mHint = caption(*this, "Choose a tool. Ctrl+K for commands.", false);
+        mHint = caption(*this, "Choose a tool. Ctrl+Alt+K searches commands.", false);
         mLandPanel = findChild<LLPanel>("land info panel");
         mTab->setTabsHidden(true);
         for (S32 index = 0; index < mTab->getTabCount(); ++index)
@@ -210,6 +265,8 @@ private:
         S32 width = 0;
     };
     bool mStudio = false;
+    bool mCreatorInspector = false, mPreviousDrag = true, mPreviousBackground = true;
+    LLView* mCreatorSurface = nullptr;
     S32 mDragTab = -1;
     F64 mDragTabSince = 0., mDragTabLast = 0.;
     LLPanel* mLandPanel = nullptr;
@@ -236,6 +293,7 @@ private:
     LLButton* mTexturePicker = nullptr;
     LLTextBox* mFaceStatus = nullptr;
     std::array<LLButton*, 8> mFaces{};
+    std::array<LLUUID, 8> mFaceThumbnailIDs{};
     LLButton* mAllFaces = nullptr;
     LLButton* mInvertFaces = nullptr;
     LLButton* mPreviousFaces = nullptr;
@@ -311,6 +369,13 @@ private:
                 }
             }
             gl_rect_2d(box, edge, false);
+            if(mStudio.mCreatorInspector&&mStudio.previewFace())
+            {
+                const auto ink=LLUIColorTable::instance().getColor("AurexaText").get();
+                gl_rect_2d(box.mRight-12,12,box.mRight-2,2,ink);
+                const S32 mid=box.getWidth()/2;
+                gl_rect_2d(mid-5,box.mTop-2,mid+5,box.mTop-12,ink);
+            }
         }
 
         bool handleMouseDown(S32 x, S32 y, MASK) override
@@ -324,6 +389,9 @@ private:
             mY = y;
             mU = face->getOffsetS();
             mV = face->getOffsetT();
+            mScaleU=face->getScaleS();mScaleV=face->getScaleT();mRotation=face->getRotation();
+            mOperation=mStudio.mCreatorInspector&&x>=getRect().getWidth()-16&&y<=16?1:
+                mStudio.mCreatorInspector&&std::abs(x-getRect().getWidth()/2)<=12&&y>=getRect().getHeight()-16?2:0;
             mLastUpdate = -1.;
             gFocusMgr.setMouseCapture(this);
             return true;
@@ -352,6 +420,16 @@ private:
                 !mStudio.previewFace() || (x == mX && y == mY && mLastUpdate < 0.)) return;
             const F64 now = LLFrameTimer::getElapsedSeconds();
             if (!final && mLastUpdate >= 0. && now - mLastUpdate < .085) return;
+            if(mOperation)
+            {
+                if(mLastUpdate>=0.&&x==mLastX&&y==mLastY)return;
+                const F32 amount=F32(x-mX+y-mY)/llmax(1.f,F32(getRect().getWidth()));
+                const F32 factor=std::pow(2.f,amount*2.f);
+                const F32 angle=mRotation+amount*F_PI;
+                if(!mStudio.commitUVTransform(mU,mV,mOperation==1?mScaleU*factor:mScaleU,
+                    mOperation==1?mScaleV*factor:mScaleV,mOperation==2?angle:mRotation))return;
+                mLastUpdate=now;mLastX=x;mLastY=y;return;
+            }
             const F32 nextU = std::remainder(mU + F32(x - mX) / F32(getRect().getWidth()), 1.f);
             const F32 nextV = std::remainder(mV + F32(y - mY) / F32(getRect().getHeight()), 1.f);
             if (mLastUpdate >= 0. && nextU == mLastU && nextV == mLastV) return;
@@ -364,8 +442,9 @@ private:
         LLAeloBuildTools& mStudio;
         LLUUID mTextureID, mObject;
         LLPointer<LLViewerFetchedTexture> mTexture;
-        S32 mFace = -1, mX = 0, mY = 0;
+        S32 mFace = -1, mX = 0, mY = 0, mLastX = 0, mLastY = 0, mOperation = 0;
         F32 mU = 0.f, mV = 0.f, mLastU = 0.f, mLastV = 0.f;
+        F32 mScaleU=1.f,mScaleV=1.f,mRotation=0.f;
         F64 mLastUpdate = -1.;
     };
     UVPreview* mUVPreview = nullptr;
@@ -484,7 +563,7 @@ private:
         params.rect(LLRect(7, y, 132, y - 25));
         mFind = LLUICtrlFactory::create<LLLineEditor>(params);
         mFind->setLabel(LLStringExplicit("Find a property…"));
-        mFind->setToolTip(LLStringExplicit("Ctrl+Shift+F finds a property. Ctrl+K opens the Edit Studio commands."));
+        mFind->setToolTip(LLStringExplicit("Ctrl+Shift+F finds a property. Ctrl+Alt+K searches commands."));
         mFind->setFollows(FOLLOWS_TOP | FOLLOWS_LEFT);
         mFind->setCommitCallback([this](LLUICtrl*, const LLSD&) { findProperty(); });
         addChild(mFind);
@@ -499,9 +578,8 @@ private:
                 if (manager.canRedo()) manager.redo();
             });
         mClassic = button(*this, "edit_studio_classic", "Classic", LLRect(240, y, 303, y - 25),
-            "Use Classic Build on the next viewer launch. You can turn Edit Studio back on from the Build menu.", [this] {
-                gSavedSettings.setBOOL("AeloScrollableBuildTools", false);
-                setTitle("Edit Studio · Classic on restart");
+            "Switch to Classic Edit now; your object selection is preserved.", [] {
+                RPCreatorMode::classic();
             });
         LLComboBox::Params rail;
         rail.name("edit_studio_rail_layout");
@@ -659,7 +737,7 @@ private:
                 mBtnFocus->getToggleState() ? "Alt-click to focus the camera." :
                 mBtnMove->getToggleState() ? "Drag a movable object." :
                 mBtnCreate->getToggleState() ? "Choose a shape, then click in the world." :
-                mBtnLand->getToggleState() ? "Select an area to edit the land." : "Choose a tool. Ctrl+K for commands.";
+                mBtnLand->getToggleState() ? "Select an area to edit the land." : "Choose a tool. Ctrl+Alt+K searches commands.";
             if (mHint->getText() != hint) mHint->setText(hint);
         }
         for (S32 index = 0; index < S32(mTransformButtons.size()); ++index)
@@ -705,6 +783,7 @@ private:
 
     void layoutWorkspace(S32 width, S32 height)
     {
+        if (mCreatorInspector) { layoutCreatorInspector(width, height); return; }
         constexpr S32 margin = 16, gap = 8;
         const S32 usable = width - 2 * margin;
         const S32 top = height - llmax(28, getHeaderHeight() + 5);
@@ -805,6 +884,52 @@ private:
         {
             // Hiding the native tab strip does not resize its existing panels.
             const LLRect tabs = mTab->getLocalRect();
+            page.panel->setShape(LLRect(4, tabs.mTop, tabs.mRight - 4, 1));
+            layoutPage(page, true);
+        }
+    }
+
+    void layoutCreatorInspector(S32 width, S32 height)
+    {
+        if(mCreatorSurface)mCreatorSurface->setShape(getLocalRect());
+        constexpr S32 margin = 16, gap = 8;
+        const S32 usable = width - 2 * margin;
+        const S32 top = height - llmax(28, getHeaderHeight() + 5);
+        place(mFind, margin, top, usable - 80, 30);
+        place(mClassic, width - margin - 72, top, 72, 30);
+        // The mode dock owns these tools; retain the native controls and state
+        // off-canvas so native shortcuts and callbacks continue to work.
+        for (auto* view : std::array<LLView*, 12>{mToolRailLayout, mUndo, mRedo, mBtnFocus,
+            mBtnMove, mBtnEdit, mBtnCreate, mBtnLand, mToolSurface, mHint, mTextStatus, mRadioGroupEdit})
+            place(view, -1000, -1000, 1, 1);
+        for (auto* view : mTransformButtons) place(view, -1000, -1000, 1, 1);
+        for (auto* view : mEditOptions) place(view, -1000, -1000, 1, 1);
+        for (auto* view : std::array<LLView*, 8>{mCheckSnapToGrid, mComboGridMode, mBtnGridOptions,
+            mCheckStretchUniform, mCheckStretchTexture, mSelectionScope, mRadioGroupFocus, mRadioGroupMove})
+            place(view, -1000, -1000, 1, 1);
+        place(mSelectionSurface, margin, top - 40, usable, 64);
+        place(mScopeCaption, margin + 10, top - 44, usable - 20, 20);
+        place(mTextSelectionCount, margin + 10, top - 68, usable - 170, 18);
+        place(mTextSelectionFaces, margin + 10, top - 88, usable - 170, 18);
+        place(mTextSelectionEmpty, margin + 10, top - 68, usable - 20, 28);
+        place(mBtnLink, width - margin - 150, top - 73, 68, 26);
+        place(mBtnUnlink, width - margin - 76, top - 73, 76, 26);
+        place(mCostTextBorder, margin, top - 106, usable, 1);
+        constexpr std::array labels{"Identity", "Transform", "Features", "Appearance", "Content"};
+        const S32 tabTop = top - 116;
+        for (S32 index = 0; index < PANEL_COUNT; ++index)
+        {
+            const S32 left = margin + (index % 3) * (usable + gap) / 3;
+            const S32 span = (usable + gap) / 3 - gap;
+            mStudioTabs[index]->setLabel(labels[index]);
+            place(mStudioTabs[index], left, tabTop - (index / 3) * 36, span, 30);
+        }
+        const S32 bodyTop = tabTop - 78;
+        place(mTab, margin - 4, bodyTop, usable + 8, llmax(80, bodyTop - 12));
+        place(mLandPanel, margin, bodyTop, usable, llmax(80, bodyTop - 12));
+        for (auto& page : mPages)
+        {
+            const auto tabs = mTab->getLocalRect();
             page.panel->setShape(LLRect(4, tabs.mTop, tabs.mRight - 4, 1));
             layoutPage(page, true);
         }
@@ -1074,12 +1199,23 @@ private:
             row({mTexturePicker, mFaceStatus}, 26);
             if (visible(mFaces.front()))
             {
+                if(mCreatorInspector)
+                {
+                    const S32 step=span/4;
+                    for(S32 index=0;index<S32(mFaces.size());++index)
+                        position(mFaces[index],margin+(index%4)*step,y-(index/4)*52,step-6,46);
+                    y-=104;
+                    row({mPreviousFaces,mNextFaces},25);
+                }
+                else
+                {
                 const S32 step = span / 10;
                 for (size_t index = 0; index < mFaces.size(); ++index)
                     position(mFaces[index], margin + S32(index) * step, y, step - 3, 27);
                 position(mPreviousFaces, margin + 8 * step, y, step - 3, 27);
                 position(mNextFaces, margin + 9 * step, y, step - 3, 27);
                 y -= 32;
+                }
                 row({mAllFaces, mInvertFaces}, 25);
             }
             if (visible(mUVPreview))
@@ -1192,8 +1328,6 @@ private:
             if (key == 'Z' && selection.canUndo()) { selection.undo(); return true; }
             if (key == 'Y' && selection.canRedo()) { selection.redo(); return true; }
         }
-        if (mFind && mFind->isInVisibleChain() && key == 'K' && mask == MASK_CONTROL)
-            return showCommands();
         if (mFind && mFind->isInVisibleChain() && key == 'F' && mask == (MASK_CONTROL | MASK_SHIFT))
         {
             mFind->setFocus(true);
@@ -1299,8 +1433,8 @@ private:
         LLUICtrl::Params preview;
         preview.name("studio_uv_preview");
         preview.rect(LLRect(8, y - 100, 293, y - 182));
-        preview.tool_tip("Live UV preview for one legacy diffuse face. Drag to move the texture.");
-        preview.mouse_opaque(false);
+        preview.tool_tip("Drag to offset. In Creator Mode, drag the lower-right handle to scale or the top handle to rotate. Advanced PBR channels use the native controls below.");
+        preview.mouse_opaque(true);
         mUVPreview = new UVPreview(preview, *this);
         mUVPreview->setFollows(FOLLOWS_TOP | FOLLOWS_LEFT);
         panel.addChild(mUVPreview);
@@ -1362,6 +1496,22 @@ private:
         return true;
     }
 
+    bool commitUVTransform(F32 u,F32 v,F32 scaleU,F32 scaleV,F32 rotation)
+    {
+        if(!previewFace())return false;
+        const std::array<const char*,5> names{"TexOffsetU","TexOffsetV","TexScaleU","TexScaleV","TexRot"};
+        const std::array<F32,5> values{u,v,llclamp(scaleU,-100.f,100.f),llclamp(scaleV,-100.f,100.f),std::remainder(rotation,2.f*F_PI)*RAD_TO_DEG};
+        std::array<LLSpinCtrl*,5> fields{};
+        for(size_t i=0;i<names.size();++i)
+        {
+            fields[i]=mTexture->findChild<LLSpinCtrl>(names[i]);
+            if(!fields[i]||!fields[i]->isInEnabledChain()||!std::isfinite(values[i]))return false;
+        }
+        for(size_t i=0;i<fields.size();++i)fields[i]->forceSetValue(LLSD(values[i]));
+        fields[0]->onCommit(); // Native callback sends the complete TE once.
+        return true;
+    }
+
     void updateFaceButtons()
     {
         if (mMaterialRadio)
@@ -1387,6 +1537,14 @@ private:
         for (S32 i = 0; i < S32(mFaces.size()); ++i)
         {
             const S32 face = mFacePage * 8 + i;
+            const auto* entry=face<count?object->getTE(U8(face)):nullptr;
+            const LLUUID asset=mCreatorInspector&&entry?entry->getID():LLUUID::null;
+            if(asset!=mFaceThumbnailIDs[i])
+            {
+                mFaceThumbnailIDs[i]=asset;
+                if(asset.notNull())mFaces[i]->setImageOverlay(asset);
+                else mFaces[i]->setImageOverlay(std::string{});
+            }
             mFaces[i]->setEnabled(face < count);
             mFaces[i]->setVisible(count > 0);
             const std::string label = face < count ? std::to_string(face + 1) : "–";

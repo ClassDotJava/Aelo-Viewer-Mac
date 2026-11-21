@@ -143,6 +143,9 @@
       <menu_item_call.on_click function="CustomizeAvatar" />
       <menu_item_call.on_enable function="Edit.EnableCustomizeAvatar" />
     </menu_item_call>
+    <menu_item_call label="Outfit Catalog" name="Aelo Outfit Catalog">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_outfit_catalog" />
+    </menu_item_call>
     <menu_item_call label="Hover height..." layout="topleft" shortcut="alt|control|H" name="Hover Height">
       <menu_item_call.on_click function="HoverHeight" />
       <menu_item_call.on_enable function="Edit.EnableHoverHeight" />
@@ -351,6 +354,9 @@
     <menu_item_call label="Snapshot / Photo Studio…" name="Take Snapshot" shortcut="control|shift|S">
       <menu_item_call.on_click function="Floater.Show" parameter="aelo_photo_studio" />
     </menu_item_call>
+    <menu_item_call label="Instant Replay" name="Aelo Instant Replay">
+      <menu_item_call.on_click function="Floater.Show" parameter="aelo_replay" />
+    </menu_item_call>
     <menu_item_call label="360 snapshot" name="Capture 360">
       <menu_item_call.on_click function="Floater.Show" parameter="360capture" />
     </menu_item_call>
@@ -499,6 +505,15 @@
       <menu_item_check.on_click function="Build.Toggle" />
       <menu_item_check.on_enable function="Build.EnabledOrActive" />
     </menu_item_check>
+    <menu_item_check name="AeloCreatorMode" label="Creator Mode">
+      <menu_item_check.on_click function="RPCreatorMode.Toggle" />
+      <menu_item_check.on_check function="RPCreatorMode.Active" />
+      <menu_item_check.on_enable function="RPCreatorMode.Available" />
+    </menu_item_check>
+    <menu_item_call name="AeloCreatorInspector" label="Creator inspector">
+      <menu_item_call.on_click function="RPCreatorMode.Action" parameter="creator_inspector" />
+      <menu_item_call.on_enable function="RPCreatorMode.Active" />
+    </menu_item_call>
     <menu_item_check label="Use Edit Studio (after restart)" name="Aelo Edit Studio">
       <menu_item_check.on_check function="CheckControl" parameter="AeloScrollableBuildTools" />
       <menu_item_check.on_click function="ToggleControl" parameter="AeloScrollableBuildTools" />
