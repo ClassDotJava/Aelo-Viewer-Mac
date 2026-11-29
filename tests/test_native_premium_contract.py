@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 NV = ROOT/'source/indra/newview'
 UI = ROOT/'source/indra/llui'
-PROJECT = ROOT/'design/native-premium-2026'
+PROJECT = ROOT/'tests/fixtures/native-theme-assets'
 ROSTER = json.loads((PROJECT/'roster.json').read_bytes())['themes']
 
 class NativePremiumContracts(unittest.TestCase):
@@ -60,18 +60,12 @@ class NativePremiumContracts(unittest.TestCase):
             self.assertEqual(len(keys),len(set(keys)))
             self.assertTrue(required<=set(keys))
 
-    def test_generated_masters_have_complete_provenance(self):
-        records=json.loads((PROJECT/'artwork-provenance.json').read_bytes())
-        self.assertEqual({r['id'] for r in records},{t['id'] for t in ROSTER})
+    def test_bundled_artwork_matches_registered_hashes(self):
+        records = json.loads((PROJECT/'artwork-assets.json').read_bytes())
+        self.assertEqual({row['id'] for row in records}, {row['id'] for row in ROSTER})
         for record in records:
-            self.assertEqual(record['tool'],'built-in image_gen')
-            source=Path(record['source'])
-            bundled=NV/f'skins/default/textures/aurexa/native-premium-v1/{record["id"]}.png'
-            self.assertEqual(hashlib.sha256(bundled.read_bytes()).hexdigest(),record['sha256'])
-            if source.is_file():
-                self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),record['sha256'])
-            self.assertTrue(record['source'])
-            self.assertTrue(record['prompt'])
+            bundled = NV/f'skins/default/textures/aurexa/native-premium-v1/{record["id"]}.png'
+            self.assertEqual(hashlib.sha256(bundled.read_bytes()).hexdigest(), record['sha256'])
 
     def test_cursor_resources_cover_all_native_themes(self):
         header=(ROOT/'source/indra/llwindow/llaelocursors.h').read_text()
@@ -303,9 +297,9 @@ class NativePremiumContracts(unittest.TestCase):
 
     def test_new_compasses_preserve_their_generated_pixels_and_crop_only_at_runtime(self):
         from PIL import Image
-        records=json.loads((PROJECT/'compass-refinement-art.json').read_bytes())
+        records=json.loads((PROJECT/'compass-assets.json').read_bytes())
         bindings={r['id']:r for r in json.loads((PROJECT/'original-art-bindings.json').read_bytes())['themes']}
-        batch=json.loads((PROJECT/'compass-standard-batch.json').read_bytes())
+        batch=json.loads((PROJECT/'compass-layouts.json').read_bytes())
         self.assertEqual({r['id'] for r in records},
             {'night_service','sample_room','contact_sheet'} | {r['id'] for r in batch})
         self.assertEqual(len(records),18)
@@ -315,7 +309,6 @@ class NativePremiumContracts(unittest.TestCase):
         for record in records:
             file=ROOT/record['target']
             self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(),record['sha256'])
-            self.assertEqual(record['tool'],'built-in image_gen')
             self.assertEqual(bindings[record['id']]['compass'],file.relative_to(NV/'skins/default/textures').as_posix())
             with Image.open(file) as image:
                 self.assertEqual(image.mode,'RGBA')
@@ -323,7 +316,7 @@ class NativePremiumContracts(unittest.TestCase):
 
     def test_integrated_docks_keep_their_generated_pixels_and_clear_outer_silhouette(self):
         from PIL import Image
-        records=json.loads((PROJECT/'integrated-dock-provenance.json').read_bytes())
+        records=json.loads((PROJECT/'dock-assets.json').read_bytes())
         bindings={r['id']:r for r in json.loads((PROJECT/'original-art-bindings.json').read_bytes())['themes']}
         self.assertEqual({r['id'] for r in records},{r['id'] for r in ROSTER})
         for record in records:
@@ -331,7 +324,6 @@ class NativePremiumContracts(unittest.TestCase):
                 file=ROOT/record['target'];binding=bindings[record['id']]
                 self.assertLessEqual(file.stat().st_size,16*1024*1024)
                 self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(),record['sha256'])
-                self.assertEqual(record['tool'],'built-in image_gen')
                 self.assertTrue(binding['integrated_dock'])
                 self.assertFalse(binding['dock_end_art'],'A complete object must not get pasted end sprites')
                 self.assertEqual(binding['dock'],file.relative_to(NV/'skins/default/textures').as_posix())

@@ -1,4 +1,4 @@
-name: Build Aurexa for macOS
+name: Build Aelo for macOS
 on:
   workflow_dispatch:
     inputs:
@@ -57,6 +57,7 @@ jobs:
       - name: Test Mac build orchestration
         shell: bash
         run: |
+          python -m unittest discover -s tests -p test_source_kit.py -v
           python -m unittest discover -s tests -p test_macos_build.py -v
           python -m unittest discover -s tests -p test_shop_mac_065.py -v
           python -m unittest discover -s tests -p test_macos_setup_083.py -v
@@ -138,7 +139,7 @@ jobs:
         if: inputs.mode == 'build'
         uses: actions/upload-artifact@v7
         with:
-          name: Aurexa-macOS-test-build
+          name: Aelo-macOS
           path: dist/**
           if-no-files-found: error
           retention-days: 7
@@ -147,7 +148,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Aurexa-macOS-build-log
+          name: Aelo-macOS-build-log
           path: |
             aurexa-macos-build.log
             aurexa-macos-preflight.log

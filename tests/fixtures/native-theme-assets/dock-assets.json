@@ -1,0 +1,141 @@
+[
+  {
+    "id": "mecha_pulse",
+    "name": "Mecha Pulse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/mecha_pulse-dock-v3.png",
+    "sha256": "f2fed2ec25009efe7dba93354ffe4ac706ab6b67f40742972141bf6a176d8d54"
+  },
+  {
+    "id": "crimson_court",
+    "name": "Crimson Court",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/crimson_court-dock-v3.png",
+    "sha256": "71a603d1e5c1984397b2fbb5553cdeb88296013b0c8ad7ee5f5cca5a65234620"
+  },
+  {
+    "id": "deep_current",
+    "name": "Deep Current",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/deep_current-dock-v3.png",
+    "sha256": "118ae09feefb6211fbbf9330c263309ca092825fc5d61637fc9bbb3db2daa95e"
+  },
+  {
+    "id": "velvet_hour",
+    "name": "Velvet Hour",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/velvet_hour-dock-v3.png",
+    "sha256": "c2719541b88176461a82ea988802e5a408540492f217fbe914b63826c0d673eb"
+  },
+  {
+    "id": "glasshouse",
+    "name": "Glasshouse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/glasshouse-dock-v3.png",
+    "cleanup_prompt": "Remove only the white/gray studio backdrop and haze outside the sculpted brass, glass and botanical silhouette and its open cutouts; preserve the complete design, proportions and opaque central green material. True zero-alpha outside, no new imagery or redesign.",
+    "sha256": "834e5c7e78a535727163a1418da12f144e3d452c645ca5f362a6e6f70888a38b"
+  },
+  {
+    "id": "gothic_eclipse",
+    "name": "Gothic Eclipse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/gothic_eclipse-dock-v3.png",
+    "sha256": "3617edfade24f4a6f095d963add0d8e646db0f23a90036553524a01d21002db3"
+  },
+  {
+    "id": "lofi_afterhours",
+    "name": "Lo-fi Afterhours",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/lofi_afterhours-dock-v3.png",
+    "sha256": "a4e1e57c090128c40a51e37e0762d2846f0c25e27180d806017df61d5e44a03a"
+  },
+  {
+    "id": "sakura_daydream",
+    "name": "Sakura Daydream",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sakura_daydream-dock-v3.png",
+    "sha256": "f6416750ee30633fa92b21998d1e55c01d91a2b890c9a842c55b1aa0f00a424e"
+  },
+  {
+    "id": "velvet_senpai",
+    "name": "Velvet Senpai",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/velvet_senpai-dock-v3.png",
+    "sha256": "0e6d543a8850ba60215cb91adc47bbd71fec12f41961702a2b5652d1bef8ebf1"
+  },
+  {
+    "id": "static_hearts",
+    "name": "Static Hearts",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/static_hearts-dock-v3.png",
+    "sha256": "4eea68bd6be195e80f6b8c9647993432986f2d3c42a8633d4d36e08cb6df63fc"
+  },
+  {
+    "id": "seaside_reverie",
+    "name": "Seaside Reverie",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/seaside_reverie-dock-v3.png",
+    "sha256": "1ebfc64461d502afc5cd979796502fc1129f33dfd98725f24393b3feb954545d"
+  },
+  {
+    "id": "cozy_breeze",
+    "name": "Cozy Breeze",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/cozy_breeze-dock-v3.png",
+    "sha256": "37451caa7e1c02981b42f3b666f9430c151f4a62695b685e7cd7669867bb8647"
+  },
+  {
+    "id": "dreem",
+    "name": "Dreem",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/dreem-dock-v3.png",
+    "sha256": "0c0fae3b2e1bcb780567ae74f2250a21b7def63988dd9af02929c29d831c41ae"
+  },
+  {
+    "id": "moonveil",
+    "name": "Moonveil",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/moonveil-dock-v3.png",
+    "sha256": "f94f93bb8f3b5f87acf9caa1ce5143ae43cab8bde9b053d75cad4d0f73ea76a2"
+  },
+  {
+    "id": "contact_sheet",
+    "name": "Contact Sheet",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/contact_sheet-dock-v3.png",
+    "sha256": "52171f92f3324187a0a65cb6c84dc15fbf28e78572ffe9211f597c8b228eef53"
+  },
+  {
+    "id": "arcade_cabinet",
+    "name": "Arcade Cabinet",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/arcade_cabinet-dock-v3.png",
+    "sha256": "2090046575a98d147aa608f0ef4f7130148b3ed13ddbff21dbd7115d3999385b"
+  },
+  {
+    "id": "paper_district",
+    "name": "Paper District",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/paper_district-dock-v3.png",
+    "sha256": "8fb1cb730131011744638b88fd03e547a91e4084d99c8b82e29bf5868e1556b8"
+  },
+  {
+    "id": "sample_room",
+    "name": "Sample Room",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sample_room-dock-v3.png",
+    "sha256": "727fe739cd824deba4e3d2bcb97a47555c0ccbc05b52e50fc374544d2467b223"
+  },
+  {
+    "id": "night_service",
+    "name": "Night Service",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/night_service-dock-v3.png",
+    "sha256": "35fb0b3d558b16fa60c71cc7201389dbba724e1dd2ca9893fdee2582de494837"
+  },
+  {
+    "id": "kitty_hotline",
+    "name": "Kitty Hotline",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/kitty_hotline-dock-v3.png",
+    "sha256": "2e189f537a0f58b97dae6488afe02fd7998f9266a2497053b136868dd521d317"
+  },
+  {
+    "id": "chromaforge",
+    "name": "Chromaforge",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/chromaforge-dock-v3.png",
+    "sha256": "f8b2b4a0026081a934caf22279486ecb4a4cf773e1d9928e0d6bce3c616f5d31"
+  },
+  {
+    "id": "lumen_grove",
+    "name": "Lumen Grove",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/lumen_grove-dock-v3.png",
+    "sha256": "9feec3c71aeb7658ef85524e364ed9b703f20d3baf20d1a645411032161cdd91"
+  },
+  {
+    "id": "sunstone_relay",
+    "name": "Sunstone Relay",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sunstone_relay-dock-v3.png",
+    "sha256": "0af14c2ddd78a6482ed4d0b67160b15ccc687c162c5fb1c994db643df6a6c1a0"
+  }
+]

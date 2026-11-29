@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "delivery": "built-in viewer artwork and native rendering; no uploaded theme ZIP dependency",
+  "preserve_purchases": true,
+  "themes": [
+    {
+      "id": "mecha_pulse",
+      "name": "Mecha Pulse",
+      "direction": "Precision titanium exosuit cockpit, graphite ceramic, teal reactor glass, amber micro-lights, stepped mechanical armor. Signature motifs an original robot helmet and a circular plasma reactor."
+    },
+    {
+      "id": "crimson_court",
+      "name": "Crimson Court",
+      "direction": "Royal dark-fantasy oxblood enamel, garnet crystal, burnished engraved gold, carved baroque scrolls and gothic shields. Signature motifs a magnificent garnet crown and a carved ruby rose."
+    },
+    {
+      "id": "deep_current",
+      "name": "Deep Current",
+      "direction": "Abyssal ocean portholes and sea glass, polished dark navy ceramic, luminous turquoise water, silver coral, opal shells, flowing translucent fins. Signature motifs an original luminous jellyfish and a sculpted nautilus."
+    },
+    {
+      "id": "velvet_hour",
+      "name": "Velvet Hour",
+      "direction": "Luxurious art-deco theater in burgundy velvet, cream pearl and aged warm brass, scalloped curtains, fluted metal, subdued marquee lamps. Signature motifs an elegant original masquerade mask and folded velvet stage drapery."
+    },
+    {
+      "id": "glasshouse",
+      "name": "Glasshouse",
+      "direction": "Botanical greenhouse conservatory, antique bronze greenhouse ribs, emerald clear glass, beautiful ivy vines, cream orchids, dew and warm greenhouse lamps. Signature motifs a white orchid cluster and a delicate original glass-and-brass butterfly."
+    },
+    {
+      "id": "gothic_eclipse",
+      "name": "Gothic Eclipse",
+      "direction": "Blackened sterling cathedral tracery, deep amethyst glass, pointed arches, silver thornwork, tiny moonstone stars, intricate elegant gothic edges. Signature motifs an original silver crescent with bat wings and a violet crystal cathedral rose window."
+    },
+    {
+      "id": "lofi_afterhours",
+      "name": "Lo-fi Afterhours",
+      "direction": "Beautiful walnut cafe stereo furniture, honey amber backlit analog controls, warm cream enamel, fine leather, vinyl grooves, cozy coffeehouse craftsmanship. Signature motifs a detailed record player and a ceramic coffee cup with sculpted steam."
+    },
+    {
+      "id": "sakura_daydream",
+      "name": "Sakura Daydream",
+      "direction": "Refined cherry-blossom porcelain and folded washi, pale blush lacquer, rose-gold accents, petal edges, tiny sakura branches and elegant fans. Signature motifs a gorgeous cherry blossom cluster and an original folded paper crane."
+    },
+    {
+      "id": "velvet_senpai",
+      "name": "Velvet Senpai",
+      "direction": "Original romantic pastel boutique, luxurious rose satin ribbons, ivory lace, sculpted pink pearl, plum enamel, sweet but sophisticated fabric depth. Signature motifs an elaborate satin bow and an original heart-shaped pearl vanity mirror."
+    },
+    {
+      "id": "static_hearts",
+      "name": "Static Hearts",
+      "direction": "Electric punk CRT hardware, smoked black acrylic, hot-pink iridescent enamel, violet phosphor glass, chunky chrome chain, pixel-like beveled details. Signature motifs an original broken neon heart and a tiny chrome CRT television."
+    },
+    {
+      "id": "seaside_reverie",
+      "name": "Seaside Reverie",
+      "direction": "Elegant coastal porcelain, turquoise enamel, creamy mother-of-pearl, sculpted wave crests, seafoam glass, delicate silver ropework. Signature motifs a pearlescent scallop shell and a graceful wave with tiny sea-glass stars."
+    },
+    {
+      "id": "cozy_breeze",
+      "name": "Cozy Breeze",
+      "direction": "Warm cream linen and sage ceramics, woven rattan, pale birch, pressed green leaves, handcrafted paper edges, tiny wooden wind-chime details. Signature motifs an original little swallow and a delicate leaf-and-wood wind chime."
+    },
+    {
+      "id": "dreem",
+      "name": "Dreem",
+      "direction": "Dreamy lavender crystal and pearlescent cloud sculpture, translucent lilac resin, delicate suspended stars, silver dreamcatcher strands, soft lunar glow. Signature motifs an original sleepy moon rabbit and a floating crystalline crescent cloud."
+    },
+    {
+      "id": "moonveil",
+      "name": "Moonveil",
+      "direction": "Refined monochrome moonlit fantasy, black obsidian, brushed silver, white moonstone, delicate smoke-like silver filigree, crescent arcs and starlight. Signature motifs an elaborate original silver lunar moth and a brilliant white crescent moon."
+    },
+    {
+      "id": "contact_sheet",
+      "name": "Contact Sheet",
+      "direction": "Luxury editorial analog photography, black camera leather, machined silver, warm ivory photo paper, real film perforations, contact-print tabs and darkroom amber accents. Signature motifs a beautifully detailed camera lens and a small stack of original anonymous studio portrait contact prints."
+    },
+    {
+      "id": "arcade_cabinet",
+      "name": "Arcade Cabinet",
+      "direction": "Extravagant premium 1990s arcade cabinet hardware, glossy black acrylic, cyan and magenta illuminated rails, chrome, coin slots, beveled neon glass and sculpted joystick details. Signature motifs an original arcade joystick and a holographic neon coin."
+    },
+    {
+      "id": "paper_district",
+      "name": "Paper District",
+      "direction": "Tactile pop-up paper city in cobalt, ivory and vermilion, thick precision-cut cardstock, folded tabs, miniature painted townhouse corners, rich paper shadows. Signature motifs a beautiful folded paper airplane and a tiny pop-up city block."
+    },
+    {
+      "id": "sample_room",
+      "name": "Sample Room",
+      "direction": "Luxury streetwear cutting studio, washed-black denim, cream dressmaking paper, brass pins, copper thread, exposed zipper teeth, frayed seams and brushed silver tailoring tools. Signature motifs detailed silver tailor's shears and a copper thread spool."
+    },
+    {
+      "id": "night_service",
+      "name": "Night Service",
+      "direction": "Rainy New York night transit, beautifully brushed stainless subway car panels, black glazed station tiles, amber signal lamps, authentic rivets, old brownstone ironwork, tiny rain beads. Signature motifs an original miniature silver subway train and a brownstone corner with an amber deli lamp. No real transit logos."
+    },
+    {
+      "id": "kitty_hotline",
+      "name": "Kitty Hotline",
+      "direction": "Original premium pink cat telephone fantasy, blush pearlescent enamel, ivory ceramic, juicy translucent pink glass, tiny paw pads, curly phone cords and glossy sculpted bows. Signature motifs a charming original cat-shaped telephone and a luxurious pink paw-heart charm. No licensed characters."
+    },
+    {
+      "id": "chromaforge",
+      "name": "Chromaforge",
+      "direction": "Liquid polished chrome sculpture, prismatic ice-blue and lilac glass inlays, aerodynamic flowing metal contours, brilliant restrained iridescence and futuristic jewelry craftsmanship. Signature motifs an original twisting liquid-metal sculpture and a prismatic chrome shard cluster; no robot armor."
+    },
+    {
+      "id": "lumen_grove",
+      "name": "Lumen Grove",
+      "direction": "Bioluminescent enchanted woodland, dark carved living bark, luminous jade mushrooms, teal fern fronds, firefly lanterns, silver dew and moonlit organic edges. Signature motifs a glowing mushroom lantern and a luminous fern-and-firefly cluster."
+    },
+    {
+      "id": "sunstone_relay",
+      "name": "Sunstone Relay",
+      "direction": "Refined retro space observatory, burnt-orange ceramic, warm ivory instruments, brushed brass, amber sunstone lenses, geometric solar fins and analog relay mechanisms. Signature motifs an original little satellite relay dish and an intricate glowing sunstone sundial."
+    }
+  ]
+}

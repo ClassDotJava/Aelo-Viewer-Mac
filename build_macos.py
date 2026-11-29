@@ -78,7 +78,7 @@ def select_xcode(environment, requested=None, applications=Path('/Applications')
 
 def preflight(environment,work):
     if sys.platform!='darwin':
-        raise RuntimeError('This build requires macOS and full Xcode. From Windows use the included GitHub Actions workflow. See MACOS_START_HERE.txt.')
+        raise RuntimeError('This build requires macOS and full Xcode. From Windows use the included GitHub Actions workflow. See docs/BUILDING.md.')
     if sys.version_info<(3,11):raise RuntimeError('Install Python 3.11 or newer.')
     for name in ('git','xcodebuild','xcrun','ditto','codesign','hdiutil','lipo','otool'):
         if not shutil.which(name,path=environment.get('PATH','')):raise RuntimeError('Missing Mac tool: '+name+'. Install full Xcode and select its Developer directory.')

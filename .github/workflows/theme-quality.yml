@@ -10,12 +10,10 @@ on:
       - 'source/indra/llui/llaelo*motion*.h'
       - 'source/indra/llui/llaelonativepremium.h'
       - 'tests/test_native_premium_contract.py'
-      - 'design/native-premium-2026/**'
+      - 'tests/fixtures/native-theme-assets/**'
       - 'tests/test_origin_motion_083.py'
       - 'source/indra/newview/**'
-      - 'design/premium-hud-packs/**'
-      - 'Decoration-Shop/theme*.py'
-      - 'Decoration-Shop/hud_packs.py'
+      - 'tools/audit_native_themes.py'
       - '.github/workflows/theme-quality.yml'
 
 permissions:
@@ -62,43 +60,3 @@ jobs:
           name: theme-validation
           path: theme-results/
           if-no-files-found: warn
-
-  hosted-status:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Record private job status in the team report
-        env:
-          HOSTED_THEME_REPORT_URL: ${{ vars.HOSTED_THEME_REPORT_URL }}
-          HOSTED_THEME_REPORT_TOKEN: ${{ secrets.HOSTED_THEME_REPORT_TOKEN }}
-        shell: python
-        run: |
-          import json, os
-          from pathlib import Path
-          from urllib.parse import urlsplit
-          from urllib.request import Request, urlopen
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              summary.write('## Private shop validation\n')
-              url, token = os.environ['HOSTED_THEME_REPORT_URL'], os.environ['HOSTED_THEME_REPORT_TOKEN']
-              if not url or not token:
-                  summary.write('Hosted report credentials are not configured.\n')
-                  raise SystemExit(0)
-              if urlsplit(url).scheme != 'https':
-                  raise SystemExit('The hosted report URL must use HTTPS.')
-              with urlopen(Request(url, headers={'Authorization': 'Bearer '+token}), timeout=20) as response:
-                  raw = response.read(2 * 1024 * 1024 + 1)
-                  if len(raw) > 2 * 1024 * 1024:
-                      raise SystemExit('Hosted theme report is too large.')
-                  report = json.loads(raw)
-              Path('hosted-theme-report.json').write_text(json.dumps(report, indent=2)+'\n')
-              failed = False
-              for row in report['items']:
-                  archived = row.get('delivery') == 'archived'
-                  summary.write(f"- **{row['theme']}** — {'archived ZIP' if archived else row['status']}\n")
-                  failed |= not archived and row['status'] == 'fail'
-              raise SystemExit(int(failed))
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: private-hosted-validation
-          path: hosted-theme-report.json
-          if-no-files-found: ignore

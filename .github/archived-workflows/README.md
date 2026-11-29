@@ -1,1 +1,0 @@
-These website and shop checks belong in the full Aelo shop workspace. This viewer-only Mac kit does not include their server requirements, store tests or website design tools. They are preserved here outside the active workflow folder so publishing viewer changes does not start incomplete website checks. The Mac build, theme quality and optional Flow workflows remain available.

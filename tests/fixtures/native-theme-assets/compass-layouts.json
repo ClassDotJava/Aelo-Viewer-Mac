@@ -1,0 +1,62 @@
+[
+  {
+    "id": "mecha_pulse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/mecha_pulse-compass-v2.png"
+  },
+  {
+    "id": "gothic_eclipse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/gothic_eclipse-compass-v2.png"
+  },
+  {
+    "id": "glasshouse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/glasshouse-compass-v2.png"
+  },
+  {
+    "id": "lofi_afterhours",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/lofi_afterhours-compass-v2.png"
+  },
+  {
+    "id": "sakura_daydream",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sakura_daydream-compass-v2.png"
+  },
+  {
+    "id": "static_hearts",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/static_hearts-compass-v2.png"
+  },
+  {
+    "id": "seaside_reverie",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/seaside_reverie-compass-v2.png"
+  },
+  {
+    "id": "cozy_breeze",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/cozy_breeze-compass-v2.png"
+  },
+  {
+    "id": "dreem",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/dreem-compass-v2.png"
+  },
+  {
+    "id": "moonveil",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/moonveil-compass-v2.png"
+  },
+  {
+    "id": "paper_district",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/paper_district-compass-v2.png"
+  },
+  {
+    "id": "kitty_hotline",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/kitty_hotline-compass-v2.png"
+  },
+  {
+    "id": "chromaforge",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/chromaforge-compass-v2.png"
+  },
+  {
+    "id": "lumen_grove",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/lumen_grove-compass-v2.png"
+  },
+  {
+    "id": "sunstone_relay",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sunstone_relay-compass-v2.png"
+  }
+]

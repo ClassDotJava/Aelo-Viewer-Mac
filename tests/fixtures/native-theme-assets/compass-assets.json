@@ -1,0 +1,92 @@
+[
+  {
+    "id": "night_service",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/night_service-compass-v2.png",
+    "sha256": "6b78553c032f1a26893d15d62dfab7b2b01efacb98a3a01a542bab532c1d8cd1"
+  },
+  {
+    "id": "sample_room",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sample_room-compass-v2.png",
+    "sha256": "5204f6ebabcc524344af6e7124c1c20f577ce2754b10e065e1429d642a692d18"
+  },
+  {
+    "id": "contact_sheet",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/contact_sheet-compass-v2.png",
+    "sha256": "f70e9b8f655b90359dccca4bca2a56fa805f6410fef36b2f982922d9d15f3330"
+  },
+  {
+    "id": "mecha_pulse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/mecha_pulse-compass-v2.png",
+    "sha256": "f68a116b7160fdc62352f0dc1972dd895500a5101b0efce7115961fa86f5cd98"
+  },
+  {
+    "id": "gothic_eclipse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/gothic_eclipse-compass-v2.png",
+    "sha256": "f801ddf03ccf4fb5021ff466b4b43177af867ef60cc569aab1662d1db35f80cd"
+  },
+  {
+    "id": "glasshouse",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/glasshouse-compass-v2.png",
+    "sha256": "bfdb20b1631d1962979de361d1c5ccf4e8b8330df834b117041d96705e354b9f"
+  },
+  {
+    "id": "lofi_afterhours",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/lofi_afterhours-compass-v2.png",
+    "sha256": "c22149e1a0a60ede2b8a05ee37c4eb6e711d3fcb4798207f91ac8e4b2d346f16"
+  },
+  {
+    "id": "sakura_daydream",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sakura_daydream-compass-v2.png",
+    "sha256": "017bfe1fb5a8d8c2c8b6dac7c7ac532db4d37fe6166a02db6fc8e714ca06ad23"
+  },
+  {
+    "id": "static_hearts",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/static_hearts-compass-v2.png",
+    "sha256": "66d4eeeb2edd6cc873291fd5662db5e9bde27d913ce8373970183f8c6a4695bb"
+  },
+  {
+    "id": "seaside_reverie",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/seaside_reverie-compass-v2.png",
+    "sha256": "5ab517578848638bc42267e763d02b8f36bab444c157b9be9e58b8ea8534998c"
+  },
+  {
+    "id": "cozy_breeze",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/cozy_breeze-compass-v2.png",
+    "sha256": "107ee2194bb7961324e2edc6ed72325fea550a5f8302463f5f7891bb241afb17"
+  },
+  {
+    "id": "dreem",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/dreem-compass-v2.png",
+    "sha256": "6a00c5d02a318bc438b3ad65d7a3571246fc6a8d480d8273a03be4d1a9c631b5"
+  },
+  {
+    "id": "moonveil",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/moonveil-compass-v2.png",
+    "sha256": "b3ee0258e6dd4d62cfb2b31d5be1c7e09688103e92c511ef2539268ef48aa444"
+  },
+  {
+    "id": "paper_district",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/paper_district-compass-v2.png",
+    "sha256": "beac6945ea048c04078977a86d4126b0984021c04c77f185198bffce395659be"
+  },
+  {
+    "id": "kitty_hotline",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/kitty_hotline-compass-v2.png",
+    "sha256": "aa603ce79a6fdef8fb238fff19c192fa07820d8df392a495e3a756157a311fa0"
+  },
+  {
+    "id": "chromaforge",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/chromaforge-compass-v2.png",
+    "sha256": "34e2bb9a8d828a76ec46f3419d97d5c075c7055c372098f5d3209e38b80df6ea"
+  },
+  {
+    "id": "lumen_grove",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/lumen_grove-compass-v2.png",
+    "sha256": "d2f4f85052400cd13303b182279f91802b1617e5ee0e03aff1a500f2c2ad1c4e"
+  },
+  {
+    "id": "sunstone_relay",
+    "target": "source/indra/newview/skins/default/textures/aurexa/native-premium-v1/sunstone_relay-compass-v2.png",
+    "sha256": "c85a327bf0974df90be8993e21a993adcd8148e2cc1950b11d4dbfe34e4127c1"
+  }
+]

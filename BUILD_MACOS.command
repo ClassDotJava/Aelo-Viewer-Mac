@@ -3,7 +3,7 @@ set -o pipefail
 cd -- "$(dirname -- "$0")" || exit 1
 if [[ "$OSTYPE" != darwin* ]]; then
     echo 'This script builds Aelo on macOS with Xcode.'
-    echo 'On Windows, use BUILD_AUREXA.cmd for a Windows build or see MACOS_START_HERE.txt to build for macOS on GitHub Actions.'
+    echo 'On Windows, use BUILD_AUREXA.cmd for a Windows build or see docs/BUILDING.md to build for macOS on GitHub Actions.'
     exit 1
 fi
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"

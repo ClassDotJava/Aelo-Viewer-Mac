@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
 NV=ROOT/'source/indra/newview'
-PROJECT=ROOT/'design/native-premium-2026'
+PROJECT=ROOT/'tests/fixtures/native-theme-assets'
 
 def luminance(color):
     values=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in color[:3]]
@@ -20,7 +20,7 @@ def contrast(first,second):
 
 def audit():
     themes=json.loads((PROJECT/'roster.json').read_bytes())['themes']
-    provenance={r['id']:r for r in json.loads((PROJECT/'artwork-provenance.json').read_bytes())}
+    provenance={r['id']:r for r in json.loads((PROJECT/'artwork-assets.json').read_bytes())}
     manifests=json.loads((NV/'app_settings/aurexa_theme_manifests.json').read_bytes())['themes']
     originals={r['id']:r for r in json.loads((PROJECT/'original-art-bindings.json').read_bytes())['themes']}
     aliases={n.get('name'):n.get('file_name') for n in ET.parse(NV/'skins/default/textures/textures.xml').getroot()}
@@ -35,7 +35,7 @@ def audit():
         if width!=height or width<256 or width>2048 or len(data)>8*1024*1024:
             errors.append('Artwork exceeds the native atlas budget.')
         if hashlib.sha256(data).hexdigest()!=provenance[id]['sha256']:
-            errors.append('Artwork differs from the selected generated master.')
+            errors.append('Artwork differs from the registered artwork master.')
         original=originals[id]
         for role in ('compass','material','dock'):
             if original[role] and not (NV/'skins/default/textures'/original[role]).is_file():
@@ -52,7 +52,7 @@ def audit():
                          texture_cells=16,
                          control_pixel_sizes=[24,32,40,48,56,64,80,96,112,128,160,192,256],
                          sampling='premultiplied Lanczos UI samples; isolated ornament mipmaps',
-                         cursor='generated last-cell art; measured tip; native 32/64/128 pixel cursors',
+                         cursor='dedicated cursor artwork; measured tip; native 32/64/128 pixel cursors',
                          compass='complete illustrated theme-specific panel; alpha-cropped and aspect-fitted',
                          control_backing='original material artwork in a source-shaped opaque well',
                          original_compass=original['compass'],original_material=original['material'],
@@ -69,7 +69,7 @@ def audit():
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--output',type=Path,default=ROOT/'design/native-premium-2026/audit')
+    parser.add_argument('--output',type=Path,default=ROOT/'theme-results')
     args=parser.parse_args()
     rows=audit();args.output.mkdir(parents=True,exist_ok=True)
     (args.output/'matrix.json').write_text(json.dumps(rows,indent=2)+'\n',encoding='utf-8')

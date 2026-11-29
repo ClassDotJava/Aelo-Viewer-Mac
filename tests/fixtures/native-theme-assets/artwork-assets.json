@@ -1,0 +1,140 @@
+[
+  {
+    "id": "mecha_pulse",
+    "name": "Mecha Pulse",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\mecha_pulse.png",
+    "sha256": "d721e17c94355f02efc845607522befac5a5b070984421bc055dfddf0d626dd3"
+  },
+  {
+    "id": "crimson_court",
+    "name": "Crimson Court",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\crimson_court.png",
+    "sha256": "fd6b622b014f001b10ad6d63efbb887905627d32c5ffc2e17a541cf821a8de4d"
+  },
+  {
+    "id": "deep_current",
+    "name": "Deep Current",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\deep_current.png",
+    "sha256": "37ba756664a0ec3be69d43e070680cbf6074d3440d0a7b8886ab3265bbd458c6"
+  },
+  {
+    "id": "velvet_hour",
+    "name": "Velvet Hour",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\velvet_hour.png",
+    "sha256": "e6b7c2b25128c8eeec9afee88a274a05913aba13c24f516a9da21063febee486"
+  },
+  {
+    "id": "glasshouse",
+    "name": "Glasshouse",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\glasshouse.png",
+    "sha256": "ee73d0dd85c1992698a440df4d9ee7b5bfd432b254af846cafe68c0e41c3345e"
+  },
+  {
+    "id": "gothic_eclipse",
+    "name": "Gothic Eclipse",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\gothic_eclipse.png",
+    "sha256": "710dd149ef4b79f8331112e45b4e4207cc16f5e353421c0c849c7b84d2e729dc"
+  },
+  {
+    "id": "lofi_afterhours",
+    "name": "Lo-fi Afterhours",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\lofi_afterhours.png",
+    "sha256": "a283d5a6baf85d44fac54d5a423159135e742ef6450f2431844a80ee8f56986b"
+  },
+  {
+    "id": "sakura_daydream",
+    "name": "Sakura Daydream",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\sakura_daydream.png",
+    "sha256": "e8225cdcaf872c1d72433faaf38cafb52911ba34bdb4c6580485db7a75265d40"
+  },
+  {
+    "id": "velvet_senpai",
+    "name": "Velvet Senpai",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\velvet_senpai.png",
+    "sha256": "5a7595757e3138c1a55639ee6f18d00094427711b5f4842c7699a2c6f6935487"
+  },
+  {
+    "id": "static_hearts",
+    "name": "Static Hearts",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\static_hearts.png",
+    "sha256": "852e65c86178f5a09282c981eafffaf9bea17a4168c82e6919dc267c114e5161"
+  },
+  {
+    "id": "seaside_reverie",
+    "name": "Seaside Reverie",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\seaside_reverie.png",
+    "sha256": "7228e2379839bf21ccb712399cfd4ff67315e9cab797440868e47048949a6881"
+  },
+  {
+    "id": "cozy_breeze",
+    "name": "Cozy Breeze",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\cozy_breeze.png",
+    "sha256": "6922a4915ef6fb2d6f0892f3ba227115ddb2a495da28d4fd325bd6346c00a2ce"
+  },
+  {
+    "id": "dreem",
+    "name": "Dreem",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\dreem.png",
+    "sha256": "fe4a436298165a6b6481a1ed48d550a4a854f41982eacb8aa93d2bec444cc2a6"
+  },
+  {
+    "id": "moonveil",
+    "name": "Moonveil",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\moonveil.png",
+    "sha256": "330ab8b6e93ff49c21dba9c48e39f11a4eb0085435da5436392ce8a6ce5e08ff"
+  },
+  {
+    "id": "contact_sheet",
+    "name": "Contact Sheet",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\contact_sheet.png",
+    "sha256": "a87c035640011857b04e593913e014321b9997d8dea564b7a344831cb097d38c"
+  },
+  {
+    "id": "arcade_cabinet",
+    "name": "Arcade Cabinet",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\arcade_cabinet.png",
+    "sha256": "1e0b01fc363a2824776c92a7e07252cc30e5cce9b4512589086496a3dd2af6c0"
+  },
+  {
+    "id": "paper_district",
+    "name": "Paper District",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\paper_district.png",
+    "sha256": "094e9cc2688569d0507ecbd52f8a2de351c62b0861eb6dc4e01ba458d15ca3fb"
+  },
+  {
+    "id": "sample_room",
+    "name": "Sample Room",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\sample_room.png",
+    "sha256": "60dd5cdfca5307332b8185f7712e065ae10f61a9ee61093a86ed6bd376e14f77"
+  },
+  {
+    "id": "night_service",
+    "name": "Night Service",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\night_service.png",
+    "sha256": "817c18bd16f3b963092f47fca15c2679f3945bb8b62871b1e56b8d1482d6729b"
+  },
+  {
+    "id": "kitty_hotline",
+    "name": "Kitty Hotline",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\kitty_hotline.png",
+    "sha256": "d4e921f2add2e9d0f0a4e65a5abac78975d02ff48a747aa5b4c66b56e79abd3d"
+  },
+  {
+    "id": "chromaforge",
+    "name": "Chromaforge",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\chromaforge.png",
+    "sha256": "4f9e146c655f8b5070bcfb36b9add39ae9ff3711cca5e4941dd9b16a4991c351"
+  },
+  {
+    "id": "lumen_grove",
+    "name": "Lumen Grove",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\lumen_grove.png",
+    "sha256": "204b2756ddb9661738615655746f8c9dc722064b7e6d41ce5d17cee74ce3108c"
+  },
+  {
+    "id": "sunstone_relay",
+    "name": "Sunstone Relay",
+    "destination": "C:\\Users\\ethan\\Desktop\\Aurexa_Viewer_Native_Alpha_0_1\\source\\indra\\newview\\skins\\default\\textures\\aurexa\\native-premium-v1\\sunstone_relay.png",
+    "sha256": "d460043c1800ed27829b6eded092ed4a3142af2b1735836f332994a775116c61"
+  }
+]
