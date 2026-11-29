@@ -134,6 +134,7 @@ void ensure(){
 std::string AurexaThemePalette::key(){
  if(!AurexaGlass::previewTheme.empty())return AurexaGlass::previewTheme;
  const auto decorative=AurexaGlass::decorativeStyle();if(!decorative.empty())return decorative;
+ if(const auto mockup=gSavedSettings.getString("AeloMockupTheme");!mockup.empty())return mockup;
  if(gSavedSettings.getBOOL("AurexaWhiteMatte"))return "white_matte";
  if(!gSavedSettings.getBOOL("AurexaDashboardTheme")&&!gSavedSettings.getBOOL("AurexaGlassTheme"))return "modern";
  if(gSavedSettings.getBOOL("AurexaGlassTheme"))return "glass";

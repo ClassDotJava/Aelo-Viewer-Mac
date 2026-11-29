@@ -39,9 +39,10 @@ inline void filterParts(Surface& surface, const Rig& rig, int slot, const BodyPo
 inline BodyPolicy::Coverage coverage(const ImportedModel& model, const Rig& rig)
 {
     BodyPolicy::Coverage result;
-    for (std::size_t index = 0; index < model.surfaces.size(); ++index)
+    const std::size_t total = model.surfaces.size() + model.hidden.size();
+    for (std::size_t index = 0; index < total; ++index)
     {
-        const auto& surface = model.surfaces[index];
+        const auto& surface = index < model.surfaces.size() ? model.surfaces[index] : model.hidden[index - model.surfaces.size()];
         const int fallback = surface.skinLayer == LLAvatarAppearanceDefines::TEX_HEAD_BODYPAINT ? 0 : 1;
         for (const auto vertexIndex : surface.indices)
         {
@@ -52,6 +53,36 @@ inline BodyPolicy::Coverage coverage(const ImportedModel& model, const Rig& rig)
         }
     }
     return result;
+}
+
+// What a worn mesh is, judged only by what it covers compared with the
+// system body: 0 head, 1 body, 2 hands, 3 feet, or -1 for clothing and
+// accessories. A body covers the torso and at least one hand or foot; a
+// head is about head-sized (hair and hats are much larger). A shirt or
+// trousers alone never count, so the body under clothes is never cut out.
+inline int bodyPartKind(const BodyPolicy::Coverage& reference, const BodyPolicy::Coverage& mesh)
+{
+    using namespace BodyPolicy;
+    const auto covers = replacements(reference, mesh, Mask{});
+    const auto snug = [&](int part)
+    {
+        if (mesh[part].samples == 0) return false;
+        for (unsigned axis = 0; axis < 3; ++axis)
+        {
+            const float referenceSpan = reference[part].high[axis] - reference[part].low[axis];
+            const float meshSpan = mesh[part].high[axis] - mesh[part].low[axis];
+            if (meshSpan > referenceSpan * 1.45f + .02f) return false;
+        }
+        return true;
+    };
+    const bool torso = covers[Torso];
+    const bool hands = covers[LeftHand] || covers[RightHand];
+    const bool feet = covers[LeftFoot] || covers[RightFoot];
+    if (torso && (hands || feet)) return 1;
+    if (covers[Head] && snug(Head)) return 0;
+    if (hands && !torso) return 2;
+    if (feet && !torso) return 3;
+    return -1;
 }
 
 }

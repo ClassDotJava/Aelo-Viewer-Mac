@@ -50,6 +50,11 @@ inline bool (*suppress)() = nullptr;
 inline LLView* alternateFloaterView = nullptr;
 inline LLHandle<LLView> externalParent;
 inline bool (*externalPointer)(LLView*, S32&, S32&) = nullptr;
+// A bounded Overview owns only the windows it presents. Snapshot capture still
+// uses their normal native draw; modal/notification windows remain untouched.
+inline bool (*overviewOwns)(LLView*) = nullptr;
+// Reestablish the overlay group after native keyboard-focus ordering.
+inline void (*overviewLayer)() = nullptr;
 
 struct Settings
 {

@@ -84,8 +84,11 @@ void LLPanelAeloBulkMesh::addPaths(const std::vector<std::string>& paths){
    if(info.has("error")||total>256LL*1024*1024){row.state=State::Failed;row.checked=false;row.message=info.has("error")?info["error"].asString():"Use a batch below 256 MB.";}else row.message="Queued. Prepare validates geometry, LOD, textures and physics before quoting.";
    self->mRows.push_back(std::move(row));++added;
   }++self->mGeneration;self->mAuthorized=false;
-  self->status(added ? std::to_string(added)+" files added. Check the files you want, then choose Prepare / quote."
-    : "No new files added. Choose Collada (.dae) files or a folder, or remove duplicates and check the 50-file limit.");self->refresh();
+  self->status(added ? std::to_string(added)+" files added. Checking them and getting quotes now; nothing uploads until you confirm."
+    : "No new files added. Choose Collada (.dae) files or a folder, or remove duplicates and check the 50-file limit.");
+  // Seamless: new files go straight into preparation, one after another.
+  if(added){self->mPaused=false;self->mPreparing=true;self->nextPrepare();}
+  self->refresh();
  })){mReading=false;status("File scanning is busy. Try again.");}refresh();
 }
 void LLPanelAeloBulkMesh::clearReview(){
@@ -142,10 +145,18 @@ void LLPanelAeloBulkMesh::prepareChecked(S32 index,bool automatic,const LLSD& in
 void LLPanelAeloBulkMesh::nextPrepare(){
  if(!mPreparing||mWorking>=0||!sameSession())return;
  for(S32 i=0;i<S32(mRows.size());++i)if(mRows[i].checked&&(mRows[i].state==State::Pending||mRows[i].state==State::Cancelled)){prepare(i,true);return;}
- mPreparing=false;status("Preparation finished. Review individual files if needed, then check the total and confirm Upload selected.");refresh();
+ mPreparing=false;
+ S32 ready=0,failed=0;std::int64_t total=0;const F64 now=LLFrameTimer::getElapsedSeconds();
+ for(const auto& row:mRows){if(row.state==State::Ready&&row.prepared&&AeloBulkMeshPolicy::fresh(row.prepared->quoted,now)){++ready;AeloBulkMeshPolicy::addPrice(total,row.prepared->price);}if(row.state==State::Failed)++failed;}
+ if(mConfirmAfterPrepare){const bool all=mConfirmAfterPrepare==2;mConfirmAfterPrepare=0;refresh();mAutoConfirming=true;confirm(all);mAutoConfirming=false;return;}
+ status(std::to_string(ready)+(ready==1?" file":" files")+" ready · L$"+std::to_string(total)+" in total"+
+  (failed?" · "+std::to_string(failed)+" need a look (see each card)":"")+". Press Upload all to see the total and confirm.");refresh();
 }
 void LLPanelAeloBulkMesh::confirm(bool all){
  if(!canDrop())return;
+ // A fresh press may refresh quotes once; the automatic return after that may not.
+ if(mConfirmAfterPrepare==0&&!mPreparing)mQuoteRefreshUsed=mAutoConfirming;
+ mConfirmAll=all;
  const bool skip=getChild<LLCheckBoxCtrl>("skip_errors")->getValue().asBoolean();
  for(auto& row:mRows){
   if(all)row.checked=uploadChoice(row.state);
@@ -159,8 +170,23 @@ void LLPanelAeloBulkMesh::confirm(bool all){
 void LLPanelAeloBulkMesh::confirmChecked(){
  if(mSending>=0||mWorking>=0||mConfirming||!sameSession())return;
  const F64 now=LLFrameTimer::getElapsedSeconds();std::int64_t total=0;std::set<LLUUID> approved;
+ const bool skip=getChild<LLCheckBoxCtrl>("skip_errors")->getValue().asBoolean();
+ // Missing, changed or expired quotes: get fresh ones once, then come back here.
+ std::vector<Row*> stale;
+ for(auto& row:mRows)if(row.checked&&uploadChoice(row.state)&&
+  (row.state!=State::Ready||!row.prepared||!unchanged(row)||!AeloBulkMeshPolicy::fresh(row.prepared->quoted,now))){
+  if(row.state==State::Failed&&(skip||mQuoteRefreshUsed)){row.checked=false;continue;}
+  stale.push_back(&row);
+ }
+ if(!stale.empty()&&!mQuoteRefreshUsed){
+  mQuoteRefreshUsed=true;
+  for(auto* row:stale){row->state=State::Pending;row->prepared.reset();row->message="Getting a fresh quote before upload.";}
+  mConfirmAfterPrepare=mConfirmAll?2:1;mPaused=false;mPreparing=true;++mGeneration;
+  status("Getting fresh quotes for "+std::to_string(stale.size())+(stale.size()==1?" file":" files")+". The total appears for you to confirm when they are ready.");
+  nextPrepare();refresh();return;
+ }
  for(const auto& row:mRows)if(row.checked&&uploadChoice(row.state)){
-  if(row.state!=State::Ready||!row.prepared||!unchanged(row)||!AeloBulkMeshPolicy::fresh(row.prepared->quoted,now)){status("Every selected file needs a current quote. Prepare expired or changed files first, or uncheck them.");return;}
+  if(row.state!=State::Ready||!row.prepared||!unchanged(row)||!AeloBulkMeshPolicy::fresh(row.prepared->quoted,now)){status("Some files could not be quoted. Uncheck them or open their card to review, then press Upload again.");return;}
   if(!AeloBulkMeshPolicy::addPrice(total,row.prepared->price)){status("The batch exceeds the L$1,000,000 confirmation limit. Choose fewer files.");return;}approved.insert(row.id);
  }
  if(approved.empty()){status("Select prepared files first.");return;}
@@ -270,8 +296,8 @@ void LLPanelAeloBulkMesh::refreshActions(){
  enable("review",editing&&index>=0&&chosen!=State::Done&&chosen!=State::Uncertain);
  enable("use_folder",editing);enable("prepare",editing&&prepareAny);enable("retry",editing&&retryAny);
  enable("checked_retry",editing&&chosen==State::Uncertain);enable("select_ready",editing&&selectReady);
- enable("upload",editing&&ready>0&&waiting==0&&totalValid);
- enable("upload_all",editing&&allReady>0&&allWaiting==0);
+ enable("upload",editing&&(ready+waiting)>0&&totalValid);
+ enable("upload_all",editing&&(allReady+allWaiting)>0);
  getChild<LLCheckBoxCtrl>("skip_errors")->setEnabled(editing);
  enable("retry_failed",editing&&failedAny);
  enable("new_batch",editing&&!mRows.empty());
@@ -368,9 +394,9 @@ bool LLPanelAeloBulkMesh::postBuild(){
  getChild<LLButton>("upload")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm(false);});
  getChild<LLButton>("upload_all")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm(true);});
  getChild<LLButton>("open_inventory")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_inventory");});
- getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=true;clearReview();++mFileTicket;mChecking=false;for(auto& row:mRows)if(row.state==State::Preparing){row.state=State::Pending;row.message="Preparation paused. Resume continues validation.";}status(mSending>=0?"Pausing after the current server response.":"Queue paused. Completed uploads are retained.");refresh();});
+ getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=true;mConfirmAfterPrepare=0;clearReview();++mFileTicket;mChecking=false;for(auto& row:mRows)if(row.state==State::Preparing){row.state=State::Pending;row.message="Preparation paused. Resume continues validation.";}status(mSending>=0?"Pausing after the current server response.":"Queue paused. Completed uploads are retained.");refresh();});
  getChild<LLButton>("resume")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=false;if(mAuthorized)nextUpload();else{mPreparing=true;nextPrepare();}refresh();});
- getChild<LLButton>("cancel")->setClickedCallback([this](LLUICtrl*,const LLSD&){mAuthorized=false;mPaused=true;clearReview();++mFileTicket;mChecking=mReading=false;if(mSending<0)++mGeneration;for(auto& row:mRows)if(row.state==State::Pending||row.state==State::Ready||row.state==State::Preparing){row.state=State::Cancelled;row.prepared.reset();}status(mSending>=0?"Remaining files cancelled. The submitted upload still needs its server response.":"Remaining queue cancelled. Uploaded inventory is unchanged.");refresh();});
+ getChild<LLButton>("cancel")->setClickedCallback([this](LLUICtrl*,const LLSD&){mAuthorized=false;mPaused=true;mConfirmAfterPrepare=0;clearReview();++mFileTicket;mChecking=mReading=false;if(mSending<0)++mGeneration;for(auto& row:mRows)if(row.state==State::Pending||row.state==State::Ready||row.state==State::Preparing){row.state=State::Cancelled;row.prepared.reset();}status(mSending>=0?"Remaining files cancelled. The submitted upload still needs its server response.":"Remaining queue cancelled. Uploaded inventory is unchanged.");refresh();});
  reshape(getRect().getWidth(),getRect().getHeight());return true;
 }
 void LLPanelAeloBulkMesh::onOpen(const LLSD& key){
@@ -378,7 +404,7 @@ void LLPanelAeloBulkMesh::onOpen(const LLSD& key){
  if(gAgent.getID()!=mAccount||gAgent.getSessionID()!=mSession){
   ++mGeneration;clearReview();mUploadObserver.reset();mRows.clear();mSending=mWorking=-1;mAuthorized=mPreparing=mConfirming=false;mPaused=true;
   mReading=mChecking=false;++mFileTicket;mAccount=gAgent.getID();mSession=gAgent.getSessionID();mRegion=gAgent.getRegion()?gAgent.getRegion()->getRegionID():LLUUID::null;mDestination=gInventory.findCategoryUUIDForType(LLFolderType::FT_OBJECT);
-  getChild<LLTextBox>("destination")->setText(std::string("Destination: Objects"));status("Add mesh files. Preparation quotes each file; Upload selected shows the total before sending anything.");
+  getChild<LLTextBox>("destination")->setText(std::string("Destination: Objects"));status("Add or drop mesh files. Each one is checked and quoted straight away; Upload shows the total before sending anything.");
  }else syncRegion();
  refresh();
 }

@@ -38,7 +38,7 @@ int main(){using namespace AurexaExperiencePolicy;
   self.assertIn('activateSlot("theme",data["kind"]',callback);self.assertIn('activateSlot("chat",data["kind"]',callback)
   result=text[text.index('void LLFloaterAurexaShop::result'):];self.assertNotIn('setBOOL("AurexaUsePremiumTheme",true)',result)
  def test_color_fringe_uses_master_strength(self):
-  shader=(N/'app_settings/shaders/class1/deferred/postDeferredTonemap.glsl').read_text();delta=next(line for line in shader.splitlines() if 'vec2 delta=' in line)
+  shader=(N/'app_settings/shaders/class1/deferred/postDeferredTonemap.glsl').read_text();delta=next(line for line in shader.splitlines() if 'vec2 delta=' in line and 'aurexa_fx' in line)
   self.assertIn('aurexa_grade.x',delta)
  def test_studio_refreshes_on_reopen_and_explains_failed_saves(self):
   text=(N/'llaurexaexperience.cpp').read_text();body=text[text.index('void LLFloaterAurexaExperience::onOpen'):text.index('bool LLFloaterAurexaExperience::postBuild')]

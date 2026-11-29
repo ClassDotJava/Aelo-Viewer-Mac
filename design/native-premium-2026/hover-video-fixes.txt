@@ -1,0 +1,49 @@
+Native artwork hover, sharpness and motion — 2026-11-20
+
+Reviewed the full 56.96s supplied recording (1918 x 976, approximately 18fps),
+including the dock hover sequence and Velvet Senpai, Static Hearts, Paper
+District, Kitty Hotline and Moonveil theme switches. Timeline and original-size
+hover details are saved under build-work/theme-hover-video-review.
+
+Corrections in source:
+- The paint dispatcher no longer switches to the Hover cell for its opaque
+  backing, nor draws both the base and the generated Hover bezel. That second
+  frame had a different silhouette/halo, producing the dark rectangular edge
+  and layered blur seen when crossing the hover threshold. Hover now lights one
+  stable bezel, with a 1px inset well. Pressed and selected states retain art.
+- Native chrome bypasses legacy hover rings and accent overlays. Orbit already
+  disables its children's fallback ring; the shared guard covers other native
+  controls too. Hit targets and text positions remain unchanged.
+- Optical texture selection reserves 30% for hover magnification. A key no
+  longer enlarges a texture selected only for its smaller resting footprint.
+- Art and its backing use the same readiness fade, preventing an opaque dark
+  well from appearing ahead of its illustrated rim during theme changes.
+- Material motion now has visible interior lighting and bounded movement,
+  including water/refraction, cloth, paper, foliage, ribbon, mist and themed
+  neon/metal/transit light. Compass pictures use material UV flow. The control
+  well mesh has an interior vertex so its UV flow is not only sampled at edges.
+  Moving texture coordinates no longer counteract the artwork's mesh motion.
+- Native bottom dock inset is 14px; compass top inset is 6px. This prevents the
+  illustrated edges and their animation from being cut off by the viewport.
+- Native tooltips have opaque theme-colored wells and live theme text colors,
+  addressing the faint text over the world seen in the recording.
+- Ready-art diagnostics record motion, reduced-motion and focus state. User
+  motion preferences and app focus are still respected.
+
+Validation:
+- Actual C++ paint-dispatcher regression with a recording GL/texture boundary:
+  the previously built source fails at the hover threshold; corrected source
+  paints one bezel with stable well dimensions and continuous hover lighting.
+  This is not a real OpenGL rendering test.
+- Actual C++ motion math for all 23 profiles: 153 positions and 49 phases per
+  theme; continuous loop seams, visible material variation and peak movement
+  within 4 logical pixels. Live glyphs and click targets are separate.
+- Actual C++ resizer test: all 23 dock PNGs remain nonempty, controls still work,
+  invalid sizes rejected. No new image generation or source PNG edits.
+- All 24 native source/resource contracts and 23 resource audits pass.
+- Final source/payload checksums: hover-video-guard-audit.json.
+
+The user still needs their normal incremental viewer build and live GPU check.
+No viewer compilation, staging, installation or launch was performed. Isolated
+C++ unit tests link only the small pixel/math/recording helpers in temporary
+directories, not the viewer. The prepared checkout was read only.

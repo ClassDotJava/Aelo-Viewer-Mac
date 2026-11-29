@@ -978,6 +978,11 @@
   <texture name="AurexaDashboardFocusOutline" file_name="aurexa/workspace40/DashboardFocusOutline.png" scale.left="24" scale.right="104" scale.bottom="24" scale.top="104" />
   <texture name="AurexaWhiteMatteFocusOutline" file_name="aurexa/workspace40/WhiteMatteFocusOutline.png" scale.left="24" scale.right="104" scale.bottom="24" scale.top="104" />
   <texture name="AurexaThemeCard_dashboard" file_name="aurexa/theme_cards41/dashboard.png" preload="true" />
+  <texture name="AeloSendIcon" file_name="aurexa/aelo_send.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_midnight" file_name="aurexa/theme_cards41/aelo_midnight.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_midnight_selected" file_name="aurexa/theme_cards41/aelo_midnight_selected.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_daylight" file_name="aurexa/theme_cards41/aelo_daylight.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_daylight_selected" file_name="aurexa/theme_cards41/aelo_daylight_selected.png" preload="true" />
   <texture name="AurexaThemeCard_dashboard_selected" file_name="aurexa/theme_cards41/dashboard_selected.png" preload="true" />
   <texture name="AurexaThemeCard_white_matte" file_name="aurexa/theme_cards41/white_matte.png" preload="true" />
   <texture name="AurexaThemeCard_white_matte_selected" file_name="aurexa/theme_cards41/white_matte_selected.png" preload="true" />
@@ -4267,6 +4272,14 @@
   <texture name="AurexaLogin70_velvet_hour_Surface" file_name="aurexa/velvet_hour/LoginPanel.png" preload="false" scale.left="32" scale.right="224" scale.bottom="32" scale.top="224" />
   <texture name="AurexaLogin70_velvet_hour_Card" file_name="aurexa/velvet_hour/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
   <texture name="AurexaStudio70_velvet_hour" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
+  <texture name="AurexaStudio70_arcade_cabinet" file_name="aurexa/decoration-art-v2/arcade_cabinet_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_paper_district" file_name="aurexa/decoration-art-v2/paper_district_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_sample_room" file_name="aurexa/decoration-art-v2/sample_room_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_night_service" file_name="aurexa/decoration-art-v2/night_service_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_kitty_hotline" file_name="aurexa/decoration-art-v2/kitty_hotline_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_chromaforge" file_name="aurexa/native-premium-v1/chromaforge-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_lumen_grove" file_name="aurexa/native-premium-v1/lumen_grove-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_sunstone_relay" file_name="aurexa/native-premium-v1/sunstone_relay-backdrop.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_theme_0" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_0" file_name="aurexa/velvet_hour/banner_0.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_1" file_name="aurexa/velvet_hour/banner_1.png" preload="false" />

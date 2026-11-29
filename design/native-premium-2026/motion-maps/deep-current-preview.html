@@ -1,0 +1,265 @@
+<title>Deep Current Living Artwork</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a stage that fills the width, with a slim control rail under it. One deep-sea look, by choice. */
+:root {
+  --abyss: #050d18;
+  --trench: #0a1a2b;
+  --kelp: #12304a;
+  --foam: #dff4ff;
+  --mist: #8fb2c8;
+  --current: #49d6e6;
+  --pearl: #f2e9ff;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--abyss);
+  color: var(--foam);
+  font: 15px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px;
+}
+.wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+h1 { font: 600 clamp(22px, 3.4vw, 30px)/1.15 var(--display); margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+header p { margin: 0; color: var(--mist); max-width: 62ch; }
+.stage {
+  position: relative; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, var(--kelp), var(--trench) 55%, var(--abyss));
+  border: 1px solid #1c3b56;
+  display: grid; place-items: center; padding: clamp(8px, 2vw, 20px);
+}
+canvas { display: block; width: 100%; height: auto; max-width: 100%; }
+.status { position: absolute; left: 14px; bottom: 12px; font-size: 12px; color: var(--mist); background: #050d18cc; padding: 4px 10px; border-radius: 99px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mist); margin-right: 4px; }
+button, select {
+  font: 500 13px var(--body); color: var(--foam); background: var(--trench);
+  border: 1px solid #224a6a; border-radius: 99px; padding: 6px 12px; cursor: pointer;
+}
+button[aria-pressed="true"] { background: var(--current); color: var(--abyss); border-color: var(--current); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--pearl); outline-offset: 2px; }
+label.check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; }
+input[type="range"] { accent-color: var(--current); width: 120px; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.legend div { background: var(--trench); border: 1px solid #17344d; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--mist); }
+.legend b { display: flex; gap: 8px; align-items: center; color: var(--foam); font-weight: 600; margin-bottom: 2px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Deep Current, living artwork</h1>
+    <p>The theme's own artwork, moved by its motion map. Water flows, shells shimmer, coral and tentacles sway. Silver frames stay still.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="stage" width="1254" height="1254" aria-label="Deep Current theme artwork, animated"></canvas>
+    <div class="status" id="status">Loading artwork…</div>
+  </div>
+
+  <div class="controls">
+    <div class="group" role="group" aria-label="View">
+      <span class="label">View</span>
+      <button id="view-live" aria-pressed="true">Animated</button>
+      <button id="view-still" aria-pressed="false">Original</button>
+      <button id="view-map" aria-pressed="false">Motion map</button>
+    </div>
+    <div class="group">
+      <span class="label">Piece</span>
+      <select id="piece" aria-label="Piece to show">
+        <option value="0,0,1254,1254">Whole sheet</option>
+        <option value="15,355,620,605">Dock end caps</option>
+        <option value="630,405,1245,530">Dock body and bar</option>
+        <option value="15,625,935,910">Compass pieces</option>
+        <option value="345,925,610,1225">Jellyfish</option>
+        <option value="630,955,940,1220">Nautilus</option>
+        <option value="10,10,320,310">Window frame</option>
+      </select>
+    </div>
+    <div class="group">
+      <span class="label">Effects</span>
+      <label class="check"><input type="checkbox" id="fx-water" checked> Water</label>
+      <label class="check"><input type="checkbox" id="fx-sheen" checked> Sheen</label>
+      <label class="check"><input type="checkbox" id="fx-sway" checked> Sway</label>
+    </div>
+    <div class="group">
+      <label class="label" for="speed">Speed</label>
+      <input type="range" id="speed" min="0.25" max="2" step="0.25" value="1">
+      <button id="pause" aria-pressed="false">Pause</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div><b><span class="swatch" style="background:#e0453a"></span>Water</b>Teal ribbons drift along their length; deep wells catch moving caustic light.</div>
+    <div><b><span class="swatch" style="background:#53d35a"></span>Sheen</b>Shells, pearls, opals and the jellyfish bell catch a travelling iridescent light.</div>
+    <div><b><span class="swatch" style="background:#4b62e6"></span>Sway</b>Coral, fins and tentacles move from their roots, more at the tips.</div>
+    <div><b><span class="swatch" style="background:#2a3440"></span>Still</b>Silver frames, rims and anything under text or controls never move.</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const status = document.getElementById('status');
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, alpha: true });
+  if (!gl) { status.textContent = 'This browser has WebGL turned off, so the preview can’t run.'; return; }
+
+  const vertex = `
+    attribute vec2 aPos; varying vec2 vUv; uniform vec4 uCrop;
+    void main() { vUv = mix(uCrop.xy, uCrop.zw, aPos * .5 + .5); gl_Position = vec4(aPos.x, -aPos.y, 0., 1.); }`;
+  const fragment = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uArt, uMap;
+    uniform float uTime, uWater, uSheen, uSway, uMode;
+    uniform vec2 uTexel;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float caustic(vec2 p, float t) {
+      float c = 0.;
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        p += vec2(sin(p.y * 1.7 + t * .9 + fi), cos(p.x * 1.3 - t * .7 + fi * 1.7)) * .55;
+        c += abs(sin(p.x + p.y * .6 + t * (.6 + fi * .2)));
+      }
+      return pow(1. - c / 3., 3.);
+    }
+    void main() {
+      vec2 uv = vUv;
+      vec4 m = texture2D(uMap, uv);
+      if (uMode > 1.5) {                       // motion map view
+        vec4 art = texture2D(uArt, uv);
+        gl_FragColor = vec4(m.rgb * .9 + .06, max(art.a, step(.01, m.b) * .35));
+        return;
+      }
+      if (uMode > .5) { gl_FragColor = texture2D(uArt, uv); return; }   // original
+      float t = uTime;
+      float ribbon = step(.7, m.r), well = step(.3, m.r) * (1. - ribbon);
+      float sway = m.b * uSway;
+      // Sway: coral, fins and tentacles bend from the root; tips move up to ~4px.
+      vec2 disp = vec2(sin(t * 1.25 + uv.y * 38. + uv.x * 9.), .35 * cos(t * 1.05 + uv.x * 31.)) * sway * 4.2 * uTexel;
+      // Flow: ribbons drift gently along their length.
+      disp += vec2(sin(uv.y * 92. + t * 1.9), .5 * sin(uv.x * 64. - t * 1.5)) * ribbon * uWater * 1.3 * uTexel;
+      vec2 suv = uv + disp;
+      vec4 ms = texture2D(uMap, suv);
+      // Never pull pixels across classes (no water smearing into silver, no frame moving).
+      bool swaySource = ms.b > .01 || texture2D(uArt, suv).a < .4;
+      if (sway > .01 && !swaySource) suv = uv;
+      if (sway <= .01 && abs(ms.r - m.r) > .2) suv = uv;
+      vec4 c = texture2D(uArt, suv);
+      float luma = dot(c.rgb, vec3(.299, .587, .114));
+      // Water: travelling light along the ribbons, caustics in the deep wells.
+      float streak = pow(.5 + .5 * sin(uv.x * 55. + uv.y * 24. - t * 2.6), 10.);
+      c.rgb += ribbon * uWater * streak * vec3(.45, .85, .95) * .28;
+      c.rgb += well * uWater * caustic(uv * 38., t * .8) * vec3(.30, .62, .78) * .55;
+      // Sheen: an iridescent band sweeping across shells and pearls, plus rare glints.
+      float sheen = texture2D(uMap, suv).g * uSheen;
+      float band = pow(.5 + .5 * sin((uv.x * 1.2 + uv.y) * 22. - t * 1.1), 7.);
+      vec3 irid = .5 + .5 * cos(6.2832 * (vec3(0., .33, .67) + uv.x * 4. + uv.y * 3. + t * .12));
+      c.rgb += sheen * (band * .32 + .10 * irid * luma);
+      vec2 cell = floor(uv * 160.);
+      float glint = step(.985, hash(cell)) * pow(max(0., sin(t * 2.2 + hash(cell + 7.) * 40.)), 24.);
+      c.rgb += sheen * glint * .8;
+      gl_FragColor = vec4(min(c.rgb, 1.), c.a);
+    }`;
+
+  const compile = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const program = gl.createProgram();
+  try {
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
+    gl.linkProgram(program);
+  } catch (e) { status.textContent = 'The effect shader failed to compile: ' + e.message; return; }
+  gl.useProgram(program);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(program, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  const u = name => gl.getUniformLocation(program, name);
+  const U = { art: u('uArt'), map: u('uMap'), time: u('uTime'), water: u('uWater'), sheen: u('uSheen'),
+              sway: u('uSway'), mode: u('uMode'), texel: u('uTexel'), crop: u('uCrop') };
+
+  const load = (src, unit) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, unit === 1 ? gl.NEAREST : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      resolve(img);
+    };
+    img.onerror = () => reject(new Error(src));
+    img.src = src;
+  });
+
+  const state = { mode: 0, speed: 1, paused: false, time: 0, crop: [0, 0, 1254, 1254] };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) state.paused = true;
+
+  const pressed = (id, on) => document.getElementById(id).setAttribute('aria-pressed', String(on));
+  const setMode = mode => { state.mode = mode; pressed('view-live', mode === 0); pressed('view-still', mode === 1); pressed('view-map', mode === 2); };
+  document.getElementById('view-live').onclick = () => setMode(0);
+  document.getElementById('view-still').onclick = () => setMode(1);
+  document.getElementById('view-map').onclick = () => setMode(2);
+  const pauseButton = document.getElementById('pause');
+  const syncPause = () => { pauseButton.textContent = state.paused ? 'Play' : 'Pause'; pressed('pause', state.paused); };
+  pauseButton.onclick = () => { state.paused = !state.paused; syncPause(); };
+  syncPause();
+  document.getElementById('speed').oninput = e => { state.speed = Number(e.target.value); };
+  const piece = document.getElementById('piece');
+  const resize = () => {
+    const [l, t, r, b] = state.crop;
+    const w = r - l, h = b - t;
+    const scale = Math.min(2, Math.max(1, 1254 / Math.max(w, h)));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.style.maxWidth = Math.min(1100, w * Math.max(1.6, scale)) + 'px';
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+  piece.onchange = () => { state.crop = piece.value.split(',').map(Number); resize(); };
+
+  Promise.all([load('deep_current.png', 0), load('deep_current_motion.png', 1)]).then(() => {
+    status.textContent = reduced ? 'Paused because your device asks for reduced motion. Press Play to watch.' : 'Live';
+    if (!reduced) setTimeout(() => { status.hidden = true; }, 2500);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    resize();
+    let last = performance.now();
+    const frame = now => {
+      const dt = Math.min(.1, (now - last) / 1000); last = now;
+      if (!state.paused) state.time += dt * state.speed;
+      const [l, t, r, b] = state.crop;
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1i(U.art, 0); gl.uniform1i(U.map, 1);
+      gl.uniform1f(U.time, state.time);
+      gl.uniform1f(U.water, document.getElementById('fx-water').checked ? 1 : 0);
+      gl.uniform1f(U.sheen, document.getElementById('fx-sheen').checked ? 1 : 0);
+      gl.uniform1f(U.sway, document.getElementById('fx-sway').checked ? 1 : 0);
+      gl.uniform1f(U.mode, state.mode);
+      gl.uniform2f(U.texel, 1 / 1254, 1 / 1254);
+      gl.uniform4f(U.crop, l / 1254, t / 1254, r / 1254, b / 1254);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }).catch(e => { status.textContent = 'The artwork didn’t load (' + e.message + ').'; });
+})();
+</script>

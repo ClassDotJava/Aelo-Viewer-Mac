@@ -8,6 +8,9 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 NV = ROOT/'source/indra/newview'
 UI = ROOT/'source/indra/llui'
 PROJECT = ROOT/'design/native-premium-2026'
@@ -139,7 +142,7 @@ class NativePremiumContracts(unittest.TestCase):
 
     def test_generated_pointer_pixels_reach_both_native_platforms(self):
         loader=(NV/'llaelonativepremium.cpp').read_text(encoding='utf-8')
-        self.assertIn('if(index==15)result.cursor=AeloNativePixels::cursors(original,id)',loader)
+        self.assertIn('result.cursor=AeloNativePixels::cursors(cursor,id)',loader)
         self.assertIn('AeloCursors::publishGenerated(std::move(pending->decoded.cursor))',loader)
         cursors=(ROOT/'source/indra/llwindow/llaelocursors.h').read_text(encoding='utf-8')
         self.assertIn('selected!=select(0,generatedArtwork.theme)',cursors)
@@ -202,7 +205,7 @@ class NativePremiumContracts(unittest.TestCase):
         self.assertIn('controlBacking(state,well,surface%artworkAlpha,time)',drawing)
         self.assertIn('const auto& material=artwork.originals[1]',drawing)
         self.assertIn('widePicture(artwork.originals[2]',drawing)
-        self.assertIn('const auto caps=frameCaps(box,corner)',drawing)
+        self.assertIn('frameCaps(box,corner)',drawing)
         self.assertIn('if(!dock)',drawing)
         pixels=(NV/'llaelonativepixels.h').read_text(encoding='utf-8')
         self.assertIn('if(queue.size()>largest.size())largest=queue;',pixels)
@@ -225,8 +228,10 @@ class NativePremiumContracts(unittest.TestCase):
 
     def test_paper_studio_matte_is_removed_before_geometry_and_sampling(self):
         loader=(NV/'llaelonativepremium.cpp').read_text(encoding='utf-8')
-        matte=loader.index('if(id=="paper_district")alpha=')
+        matte=loader.index('U32 alpha=value<=16?0u:')
         self.assertLess(matte,loader.index('AeloNativePixels::bounds(original)'))
+        self.assertIn('oldAlpha<=208?0u:',loader)
+        self.assertIn('native-premium-gui-v2/',loader)
         try:
             from PIL import Image
         except ImportError:
@@ -262,7 +267,7 @@ class NativePremiumContracts(unittest.TestCase):
         loader=(NV/'llaelonativepremium.cpp').read_text(encoding='utf-8')
         self.assertNotIn('tile=result.buttons[size_t(index)].back()',loader)
         self.assertIn('constexpr S32 extraSizes=S32(buttonSizes.size());',loader)
-        self.assertIn('constexpr S32 uploadsTotal=atlasUploads+3;',loader)
+        self.assertIn('constexpr S32 uploadsTotal=atlasUploads+3+mapUploads;',loader)
         self.assertIn('readOriginal(original->material,original->materialCrop,true,result.error)',loader)
         self.assertIn('if(!AeloNativePixels::valid(image))return fail(',loader)
         self.assertIn('decoded->getComponents()!=3&&decoded->getComponents()!=4',loader)

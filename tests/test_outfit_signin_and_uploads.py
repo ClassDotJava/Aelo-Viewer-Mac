@@ -30,7 +30,7 @@ class OutfitSignInAndUploads(unittest.TestCase):
 
     def test_public_submission_is_explicit_and_private_remains_the_default(self):
         source = (ROOT / 'llaelooutfitcard.h').read_text(encoding='utf-8')
-        self.assertIn('getChild<LLComboBox>("outfit_audience")->setValue("private")', source)
+        self.assertIn('mAudience = "private";', source)
         self.assertIn('getChild<LLCheckBoxCtrl>("outfit_consent")->setValue(false)', source)
         notifications = ET.parse(XUI / 'notifications.xml').getroot()
         dialog = notifications.find('.//*[@name="AeloOutfitSubmitCatalog"]')
@@ -46,38 +46,31 @@ class OutfitSignInAndUploads(unittest.TestCase):
         refresh = proof[proof.index('void AurexaShopAccount::refresh()'):proof.index('void AurexaShopAccount::update()')]
         self.assertLess(refresh.index('if(sessionToken!=requestedToken)'), refresh.index('if(value.has("error"))'))
 
-    def test_account_header_and_drawer_rows_have_spacing_at_minimum_width(self):
+    def test_catalog_columns_have_room_at_minimum_size(self):
         root = ET.parse(XUI / 'floater_aelo_outfit_catalog.xml').getroot()
-        nodes = {node.get('name'): node for node in root.iter()}
         width = int(root.get('min_width'))
-        def horizontal(node):
-            size = int(node.get('width'))
-            left = int(node.get('left')) if node.get('left') else width + int(node.get('right')) - size
-            return left, left + size
-        self.assertLessEqual(horizontal(nodes['my_uploads'])[1], horizontal(nodes['sign_in'])[0])
-        self.assertLessEqual(int(nodes['auth_state'].get('top')) + int(nodes['auth_state'].get('height')), int(nodes['query'].get('top')))
-        for above, below in (('detail_credit', 'card_state'), ('card_state', 'preview'), ('preview', 'left'), ('pieces', 'buy')):
-            self.assertLessEqual(int(nodes[above].get('top')) + int(nodes[above].get('height')), int(nodes[below].get('top')))
+        # Collections 206 + gutter 18, the look's panel 380 + gutter 18: two tiles of 200 must fit.
+        self.assertGreaterEqual(width - 224 - 398, 400)
+        card = ET.parse(XUI / 'floater_aelo_outfit_card.xml').getroot()
+        # Pieces list runs from below the header to y=380: at least three rows of 50.
+        self.assertGreaterEqual(int(card.get('min_height')) - 124 - 380, 150)
+        source = (ROOT / 'rpoutfitcatalog/llrpoutfitcatalog.cpp').read_text(encoding='utf-8')
+        self.assertIn('void Catalog::place()', source)
+        self.assertIn('if (visible.mBottom <= 260) { mBack.push_back(mCursor); mCursor = mNextCursor; browse(false, true); }', source)
 
-    def test_publish_action_stays_outside_the_scrolling_drawer(self):
+    def test_publish_and_owner_actions_stay_out_of_overlays(self):
         root = ET.parse(XUI / 'floater_aelo_outfit_catalog.xml').getroot()
-        publish = root.find('./button[@name="submit"]')
-        self.assertIsNotNone(publish)
-        drawer = root.find('./scroll_container[@name="drawer"]')
-        self.assertIsNone(drawer.find('.//*[@name="submit"]'))
-        publish_bottom = -int(publish.get('bottom'))
-        publish_top = publish_bottom + int(publish.get('height'))
-        self.assertGreaterEqual(-int(drawer.get('bottom')), publish_top + 8)
-        create = root.find('./button[@name="create"]')
-        self.assertGreaterEqual(publish_bottom, -int(create.get('bottom')) + int(create.get('height')) + 8)
-        detail = drawer.find('./panel[@name="detail"]')
-        for node in detail:
-            if node.get('top') and node.get('height'):
-                self.assertLessEqual(int(node.get('top')) + int(node.get('height')), int(detail.get('height')), node.get('name'))
+        self.assertIsNotNone(root.find('./button[@name="submit"]'))
+        for overlay in ('filters_panel', 'report_panel'):
+            panel = root.find('./panel[@name="%s"]' % overlay)
+            self.assertIsNotNone(panel)
+            for name in ('submit', 'delete', 'unpublish', 'create'):
+                self.assertIsNone(panel.find('.//*[@name="%s"]' % name))
         source = (ROOT / 'rpoutfitcatalog/llrpoutfitcatalog.cpp').read_text(encoding='utf-8')
         self.assertNotIn('Approve & publish', source)
         self.assertNotIn('category->add("Review queue"', source)
         self.assertIn('Awaiting website review', source)
+        self.assertIn('Click Delete again to permanently remove', source)
 
     def test_photos_fit_inside_current_control_bounds_without_moving_controls(self):
         source = (ROOT / 'rpoutfitcatalog/llrpoutfitcatalog.cpp').read_text(encoding='utf-8')

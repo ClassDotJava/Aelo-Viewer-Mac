@@ -4,7 +4,14 @@
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
 #include "llaeloposestand.h"
+#include "llaurexapose.h"
+#include "llsdserialize.h"
 #include "llaurexarlv.h"
+#include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
+#include "llaurexaprofiledraw.h"
+#include "llaeloavatarportrait.h"
+#include "llrender2dutils.h"
+#include <array>
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
 #include "llagent.h"
@@ -36,6 +43,7 @@
 #include "llworld.h"
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace AeloPhotoSession
 {
@@ -55,6 +63,11 @@ struct Session
     S32 sequence=0,lastSequence=-1;
     U32 poseGeneration=0;
     std::string requestedPose;
+    // Custom poses: mine as last sent, and whose poses are shown here.
+    std::string sentPose;
+    F64 nextPose=0.;
+    bool poseBusy=false;
+    std::set<LLUUID> shownPoses;
 } session;
 std::string statusText="Create a private session, then invite up to four nearby Aelo residents.";
 std::map<LLUUID,F64> offers;
@@ -80,6 +93,41 @@ std::string name(const LLUUID& id)
     return "Resident "+id.asString().substr(0,8);
 }
 void received(const LLSD& value);
+// Members' Pose Studio poses, shown on their avatars here when "See everyone's poses" is on.
+void showPoses(const LLSD& poses)
+{
+    std::set<LLUUID> now;
+    if(choice("show_poses")&&poses.isMap())
+        for(auto it=poses.beginMap();it!=poses.endMap();++it)
+        {
+            const LLUUID id(it->first);
+            if(id.isNull()||id==gAgent.getID()||LLMuteList::getInstance()->isMuted(id))continue;
+            AurexaPose::setShared(id,it->second);now.insert(id);
+        }
+    for(const auto& id:session.shownPoses)if(!now.count(id))AurexaPose::setShared(id,LLSD());
+    session.shownPoses=std::move(now);
+}
+// Sends my pose when it changed (at most once a second), or withdraws it.
+void sharePose(bool force=false)
+{
+    if(!current()||!session.online||session.poseBusy||AurexaShopAccount::token().empty())return;
+    const F64 time=now();
+    if(!force&&time<session.nextPose)return;
+    session.nextPose=time+1.;
+    const LLSD pose=choice("share_my_pose")?AurexaPose::shareable():LLSD();
+    std::ostringstream text;LLSDSerialize::toNotation(pose,text);
+    if(!force&&text.str()==session.sentPose)return;
+    LLSD body;body["room"]=session.id;body["pose"]=pose;
+    session.poseBusy=true;
+    const auto id=session.id,agent=session.agent;const auto sent=text.str();
+    AurexaShopAPI::request(session.base,"/v1/photo-sessions/pose",AurexaShopAccount::token(),body,[id,agent,sent](LLSD result)
+    {
+        if(session.id!=id||session.agent!=agent)return;
+        session.poseBusy=false;
+        if(result.has("error")){statusText=result["error"].asString();return;}
+        session.sentPose=sent;showPoses(result["poses"]);
+    });
+}
 void request(const std::string& action,LLSD body=LLSD::emptyMap())
 {
     if(!current()||session.busy||AurexaShopAccount::token().empty())return;
@@ -194,7 +242,7 @@ void leave()
 {
     if(current()&&session.online&&!AurexaShopAccount::token().empty())
     {LLSD body;body["room"]=session.id;AurexaShopAPI::request(session.base,"/v1/photo-sessions/leave",AurexaShopAccount::token(),body,[](LLSD){});}
-    releaseCamera();releasePose();session={};statusText="Left the photo session. Your camera and session-owned pose were restored.";
+    releaseCamera();releasePose();AurexaPose::clearShared();session={};statusText="Left the photo session. Your camera and session-owned pose were restored.";
 }
 namespace
 {
@@ -213,6 +261,7 @@ void received(const LLSD& value)
     const bool newlyConnected=!session.online;session.online=true;session.lastHost=now();
     session.sequence=llmax(session.sequence,value["seq"].asInteger());
     session.guests.clear();for(const auto& id:members)if(id!=session.host){session.guests[id]=now();session.invited.erase(id);}
+    showPoses(value["poses"]);
     if(newlyConnected)statusText="Photo session connected. Camera and group poses remain optional.";
     const auto state=value["state"];
     if(!hosting())
@@ -293,6 +342,7 @@ void tick()
         }
     }
     if(!choice("follow_pose"))releasePose();
+    sharePose();
     if(session.countdown>0.&&time>=session.countdown)
     {
         session.countdown=0.;
@@ -308,6 +358,17 @@ void drawCountdown(S32 width,S32 height)
 }
 bool Floater::postBuild()
 {
+    setBackgroundVisible(false);
+    const std::array<const char*,4> poses{"t_pose","down_together","forward_apart","straight_sitting"};
+    for(S32 i=0;i<4;++i)
+        getChild<LLButton>("pose_"+std::to_string(i))->setClickedCallback([this,key=poses[i]](LLUICtrl*,const LLSD&)
+        { getChild<LLComboBox>("pose_preset")->setValue(LLSD(key)); });
+    getChild<LLButton>("pose_stop")->setClickedCallback([](LLUICtrl*,const LLSD&)
+    {
+        if(!hosting())return;
+        session.requestedPose.clear();session.nextFrame=0.;pose(std::string());
+        statusText="Group pose ended for everyone.";
+    });
     getChild<LLButton>("create")->setClickedCallback([](LLUICtrl*,const LLSD&){create();});
     getChild<LLButton>("leave")->setClickedCallback([](LLUICtrl*,const LLSD&){leave();});
     getChild<LLButton>("refresh")->setClickedCallback([](LLUICtrl*,const LLSD&){nearby();});
@@ -329,6 +390,8 @@ bool Floater::postBuild()
     });
     getChild<LLCheckBoxCtrl>("follow_pose")->setCommitCallback([](LLUICtrl*,const LLSD&){if(choice("follow_pose"))pose(session.requestedPose);else releasePose();});
     getChild<LLCheckBoxCtrl>("follow_camera")->setCommitCallback([](LLUICtrl*,const LLSD&){if(!choice("follow_camera"))releaseCamera();});
+    getChild<LLCheckBoxCtrl>("share_my_pose")->setCommitCallback([](LLUICtrl*,const LLSD&){sharePose(true);});
+    getChild<LLCheckBoxCtrl>("show_poses")->setCommitCallback([](LLUICtrl*,const LLSD&){if(!choice("show_poses")){AurexaPose::clearShared();session.shownPoses.clear();}});
     getChild<LLButton>("countdown")->setClickedCallback([](LLUICtrl*,const LLSD&)
     {
         if(!hosting()||session.countdown>now())return;
@@ -339,22 +402,141 @@ bool Floater::postBuild()
 void Floater::onOpen(const LLSD& value){LLFloater::onOpen(value);nearby();}
 void Floater::onClose(bool quitting)
 {
-    if(quitting){releaseCamera();releasePose();session={};}else leave();
+    if(quitting){releaseCamera();releasePose();AurexaPose::clearShared();session={};}else leave();
     LLFloater::onClose(quitting);
 }
 void Floater::draw()
 {
     const bool host=hosting(),joined=active();
-    getChild<LLButton>("create")->setEnabled(!joined);getChild<LLButton>("leave")->setEnabled(joined);
-    for(const auto* key:{"invite","pose","countdown"})getChild<LLButton>(key)->setEnabled(host&&session.online);
-    getChild<LLCheckBoxCtrl>("share_camera")->setEnabled(host);getChild<LLCheckBoxCtrl>("follow_camera")->setEnabled(joined&&!host);
-    getChild<LLTextBox>("session_state")->setText(joined?(host?"Hosting · "+std::to_string(session.guests.size())+" / 4 guests":"Joined · Host: "+name(session.host)):"No active session");
-    auto* list=getChild<LLScrollListCtrl>("members");list->deleteAllItems();
-    if(joined)
+    const auto c=AeloRPDraw::colors();
+    const S32 W=getRect().getWidth(),H=getRect().getHeight();
+    // Show only what fits: nothing yet, hosting, or joined as a guest.
+    getChildView("create")->setVisible(!joined);
+    for(const auto* key:{"nearby","refresh","invite","avatar_uuid","pose_0","pose_1","pose_2","pose_3","pose","pose_stop","countdown","share_camera"})
+        getChildView(key)->setVisible(host);
+    getChildView("follow_camera")->setVisible(joined&&!host);
+    getChildView("follow_pose")->setVisible(joined);
+    getChildView("capture_preview")->setVisible(joined);
+    getChildView("share_my_pose")->setVisible(joined);
+    getChildView("show_poses")->setVisible(joined);
+    getChildView("leave")->setVisible(joined);
+    for(const auto* key:{"invite","pose","pose_stop","countdown"})getChild<LLButton>(key)->setEnabled(host&&session.online);
+    getChild<LLButton>("countdown")->setEnabled(host&&session.online&&session.countdown<=now());
+    getChild<LLTextBox>("status")->setText(statusText);
+    if(auto* close=findChild<LLButton>("llfloater_close_btn")){const LLRect box(W-40,H-12,W-12,H-40);if(close->getRect()!=box)close->setShape(box);}
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     {
-        LLSD row;row["value"]=session.host;row["columns"][0]["value"]=name(session.host)+" · host";list->addElement(row);
-        for(const auto& guest:session.guests){row["value"]=guest.first;row["columns"][0]["value"]=name(guest.first)+(guest.first==gAgent.getID()?" · you":" · joined");list->addElement(row);}
+        LLColor4 face=c.surface,rim=c.rim;face.mV[VALPHA]=.98f;rim.mV[VALPHA]=1.f;
+        AurexaProfileDraw::rounded(getLocalRect(),14.f,rim,rim);
+        LLRect inner=getLocalRect();inner.stretch(-1);
+        AurexaProfileDraw::rounded(inner,13.f,face,face);
     }
-    getChild<LLTextBox>("status")->setText(statusText);LLFloater::draw();
+    gl_rect_2d(1,H-52,W-1,H-53,c.text%.08f);
+    LLFloater::draw();
+
+    // Header and state
+    AeloRPDraw::icon("path:3,8 3,19 21,19 21,8 16.5,8 15,5 9,5 7.5,8 3,8|c12,13,3.5",LLRect(16,H-16,36,H-36),c.text);
+    AeloRPDraw::text("Photo session",44,H-26,c.text,true,160,0,false);
+    {
+        const std::string pill=!joined?std::string("No session"):host?
+            llformat("Hosting \xC2\xB7 %d / 4 guests",S32(session.guests.size())):"Joined";
+        const bool live=joined&&session.online;
+        const S32 w=AeloRPDraw::textWidth(pill,true)+30,x=W-48-w;
+        const LLRect box(x,H-14,x+w,H-38);
+        const LLColor4 tone=live?c.bar:c.muted;
+        AurexaProfileDraw::rounded(box,12.f,tone%.16f,tone%.16f);
+        AurexaProfileDraw::ellipse(LLRect(box.mLeft+10,box.getCenterY()+4,box.mLeft+18,box.getCenterY()-4),tone);
+        AeloRPDraw::text(pill,box.mLeft+24,box.getCenterY(),live?c.bar:c.muted,true,w-28);
+    }
+    if(auto* close=findChild<LLButton>("llfloater_close_btn");close&&close->getVisible())
+    {
+        const auto& b=close->getRect();
+        if(AeloRPDraw::hovered(this,close))AurexaProfileDraw::rounded(b,8.f,c.text%.1f,c.text%.1f);
+        AeloRPDraw::icon("close",LLRect(b.getCenterX()-8,b.getCenterY()+8,b.getCenterX()+8,b.getCenterY()-8),c.text,2.f);
+    }
+    // Nothing yet: what it is and one button.
+    if(!joined)
+    {
+        AeloRPDraw::text("Shoot together",12,H-78,c.text,true,W-24,0,false);
+        AeloRPDraw::text("Host a private shoot with up to four friends in this region.",12,H-100,c.muted,false,W-24);
+        AeloRPDraw::text("Guests can follow your camera and the pose you ask for, if they want.",12,H-118,c.muted,false,W-24);
+        AeloRPDraw::primary(this,getChild<LLButton>("create"),"Start a session");
+        const std::array<const char*,3> steps{"Invite people nearby: they accept in IM.","Pick a group pose, then start the countdown.","Everyone gets a preview to save in Snapshot Studio."};
+        S32 y=H-206;
+        for(std::size_t i=0;i<steps.size();++i)
+        {
+            const LLRect dot(12,y+11,34,y-11);
+            AurexaProfileDraw::ellipse(dot,c.accent%.18f);
+            AeloRPDraw::text(std::to_string(i+1),dot.getCenterX(),dot.getCenterY(),c.accent,true,22,1);
+            AeloRPDraw::text(steps[i],44,y,c.text,false,W-56);
+            y-=34;
+        }
+        AeloRPDraw::outlined(this,getChild<LLButton>("studio"),"Open Snapshot Studio");
+        return;
+    }
+    // People
+    {
+        AeloRPDraw::text("PEOPLE",12,H-70,c.muted,true,200);
+        std::vector<std::pair<LLUUID,std::string>> rows{{session.host,"Host"}};
+        for(const auto& guest:session.guests)rows.emplace_back(guest.first,guest.first==gAgent.getID()?"You":"Joined");
+        for(const auto& invite:session.invited)if(!session.guests.count(invite.first))rows.emplace_back(invite.first,"Invited");
+        S32 top=H-84;
+        for(std::size_t i=0;i<rows.size()&&i<8;++i)
+        {
+            const auto& [id,role]=rows[i];
+            const std::string who=name(id)+(id==gAgent.getID()&&role=="Host"?" (you)":"");
+            const LLRect face(12,top-4,40,top-32);
+            AeloAvatarPortrait::draw(id,who,face);
+            AeloRPDraw::text(who,50,face.getCenterY(),c.text,false,W-160);
+            const S32 w=AeloRPDraw::textWidth(role,true)+16;
+            const LLRect tag(W-12-w,face.getCenterY()+10,W-12,face.getCenterY()-10);
+            const LLColor4 tone=role=="Host"?c.accent:role=="Invited"?c.warn:c.bar;
+            AurexaProfileDraw::rounded(tag,10.f,tone%.16f,tone%.16f);
+            AeloRPDraw::text(role,tag.getCenterX(),tag.getCenterY(),tone,true,w,1);
+            top-=36;
+        }
+        if(!session.online)AeloRPDraw::text("Connecting to the photo service\xE2\x80\xA6",12,top-10,c.muted,false,W-24);
+    }
+    if(host)
+    {
+        auto* refresh=getChild<LLButton>("refresh");
+        const auto& r=refresh->getRect();
+        AeloRPDraw::outlined(this,refresh,"");
+        AeloRPDraw::icon("path:20,12 19,15.5 16.5,18.5 12,20 7.5,18.5 4.5,15 4,11 6,7 9.5,4.5 14,4.3 18,6.5|18,3 18,6.5 14.5,6.5",
+            LLRect(r.getCenterX()-8,r.getCenterY()+8,r.getCenterX()+8,r.getCenterY()-8),c.text,1.8f);
+        auto* invite=getChild<LLButton>("invite");
+        if(invite->getEnabled())AeloRPDraw::primary(this,invite,"Invite");else AeloRPDraw::outlined(this,invite,"Invite");
+        AeloRPDraw::text("GROUP POSE",12,getChild<LLButton>("pose_0")->getRect().mTop+14,c.muted,true,200);
+        const std::array<std::pair<const char*,const char*>,4> chips{{{"T-pose","t_pose"},{"Arms down","down_together"},{"Arms out","forward_apart"},{"Seated","straight_sitting"}}};
+        const auto chosen=getChild<LLComboBox>("pose_preset")->getValue().asString();
+        for(std::size_t i=0;i<chips.size();++i)
+        {
+            auto* chip=getChild<LLButton>("pose_"+std::to_string(i));
+            const auto& b=chip->getRect();
+            const bool on=chosen==chips[i].second;
+            if(on)AurexaProfileDraw::rounded(b,15.f,c.text,c.text);
+            else{const LLColor4 line=c.text%(AeloRPDraw::hovered(this,chip)?.3f:.16f);AurexaProfileDraw::rounded(b,15.f,line,line);LLRect hole(b);hole.stretch(-1);AurexaProfileDraw::rounded(hole,14.f,c.surface,c.surface);}
+            AeloRPDraw::text(chips[i].first,b.getCenterX(),b.getCenterY(),on?c.surface:c.muted,on,b.getWidth(),1);
+        }
+        AeloRPDraw::outlined(this,getChild<LLButton>("pose"),"Ask everyone");
+        AeloRPDraw::outlined(this,getChild<LLButton>("pose_stop"),"Stop group pose");
+        auto* countdown=getChild<LLButton>("countdown");
+        const bool counting=session.countdown>now();
+        const std::string label=counting?llformat("Photo in %d\xE2\x80\xA6",S32(std::ceil(session.countdown-now()))):"Start 5-second countdown";
+        if(countdown->getEnabled())AeloRPDraw::primary(this,countdown,label);else AeloRPDraw::outlined(this,countdown,label);
+    }
+    else
+    {
+        AeloRPDraw::text("Follow along if you like. Moving your camera stops following.",12,getChildView("follow_camera")->getRect().mTop+16,c.muted,false,W-24);
+    }
+    AeloRPDraw::outlined(this,getChild<LLButton>("studio"),"Snapshot Studio");
+    auto* leave=getChild<LLButton>("leave");
+    {
+        const auto& b=leave->getRect();
+        const LLColor4 line=c.bad%(AeloRPDraw::hovered(this,leave)?.6f:.35f);
+        AurexaProfileDraw::rounded(b,9.f,line,line);
+        LLRect hole(b);hole.stretch(-1);AurexaProfileDraw::rounded(hole,8.f,c.surface,c.surface);
+        AeloRPDraw::text(host?"End session":"Leave session",b.getCenterX(),b.getCenterY(),c.bad,true,b.getWidth(),1);
+    }
 }
 }

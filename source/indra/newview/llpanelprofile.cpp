@@ -95,6 +95,7 @@
 #include "llviewertexturelist.h"
 #include "llvoiceclient.h"
 #include "llweb.h"
+#include "llaelospacing.h"
 #include <algorithm>
 
 
@@ -172,10 +173,11 @@ class LLAurexaProfilePortrait final : public LLPanel
 {
 public:
     void setDecoratedBackdrop(bool value) { mDecoratedBackdrop = value; }
+    void setBorderEquipped(bool value) { mBorderEquipped = value; }
 
     void draw() override
     {
-        if (!mDecoratedBackdrop)
+        if (!mDecoratedBackdrop && !mBorderEquipped)
         {
             LLRect shadow=getLocalRect();shadow.stretch(3);shadow.translate(0,-2);
             AurexaProfileDraw::rounded(shadow,19.f,LLColor4(0.f,0.f,0.f,.18f),LLColor4(0.f,0.f,0.f,.18f));
@@ -186,6 +188,7 @@ public:
 
 private:
     bool mDecoratedBackdrop = false;
+    bool mBorderEquipped = false;
 };
 class LLAurexaProfileImage final : public LLProfileImageCtrl
 {
@@ -195,19 +198,30 @@ public:
     // during static initialization, before normal viewer logging starts.
     struct Params : public LLInitParam::Block<Params, LLProfileImageCtrl::Params> {};
     explicit LLAurexaProfileImage(const Params& p):LLProfileImageCtrl(p) {}
+    void setBorderEquipped(bool value) { mBorderEquipped=value; }
     void draw() override
     {
+        const auto masked=[this](LLTexture* texture) {
+            const auto* profile=getParentByType<LLPanelProfileSecondLife>();
+            return mBorderEquipped&&profile&&AurexaShop::drawProfilePortrait(profile->getAvatarId(),getLocalRect(),texture,getDrawContext().mAlpha);
+        };
         auto image=getImage();
         if(image.notNull())
         {
             image->addTextureStats(F32(getRect().getWidth()*getRect().getHeight()));
             image->setKnownDrawSize(getRect().getWidth(),getRect().getHeight());
+            if(masked(image.get()))return;
             AurexaProfileDraw::rounded(getLocalRect(),10.f,LLColor4::white,LLColor4::white,image,
                 AurexaProfileDraw::cover(image->getFullWidth(),image->getFullHeight(),getRect().getWidth(),getRect().getHeight()));
         }
         else if(auto fallback=LLUI::getUIImage("Generic_Person_Large"))
+        {
+            if(masked(fallback->getImage().get()))return;
             AurexaProfileDraw::rounded(getLocalRect(),10.f,profileColor("AurexaMuted"),profileColor("AurexaMuted"),fallback->getImage());
+        }
     }
+private:
+    bool mBorderEquipped=false;
 };
 static LLDefaultChildRegistry::Register<LLAurexaProfileImage> t_aurexa_profile_image("aurexa_profile_image");
 static LLPanelInjector<LLAurexaProfileBanner> t_aurexa_profile_banner("aurexa_profile_banner");
@@ -2925,12 +2939,15 @@ void LLPanelProfileSecondLife::layoutShowcase()
     };
     const S32 nameRight = sideActions ? primaryLeft - 12 : right;
     header("aurexa_profile_banner", 16, 12, width-32, 142);
-    header("image_panel", 32, 129, 76, 76);
-    header("display_name_panel", 124, 157, nameRight-124, 32);
-    header("user_name", 124, 188, nameRight-124, 18);
-    header("aelo_role", 126, 208, 96, 19);
-    header("online_layout", 228, 208, 78, 19);
-    header("friend_layout", 314, 208, nameRight-314, 19);
+    const bool portraitBorder=profileAppearance()<2&&AurexaShop::profileBorderEquipped(getAvatarId());
+    const S32 identityLeft=portraitBorder?176:124;
+    // Reserve the complete illustrated silhouette around a normal-sized photo.
+    header("image_panel", portraitBorder?16:32, portraitBorder?90:129, portraitBorder?144:76, portraitBorder?144:76);
+    header("display_name_panel", identityLeft, 157, nameRight-identityLeft, 32);
+    header("user_name", identityLeft, 188, nameRight-identityLeft, 18);
+    header("aelo_role", identityLeft+2, 208, 96, 19);
+    header("online_layout", identityLeft+104, 208, 78, 19);
+    header("friend_layout", identityLeft+190, 208, nameRight-identityLeft-190, 19);
     header("aurexa_primary", primaryLeft, actionTop, 94, 30);
     header("aurexa_decorate", primaryLeft+102, actionTop, 90, 30);
     header("profile_offer_teleport", primaryLeft+200, actionTop, 100, 30);
@@ -2954,7 +2971,8 @@ void LLPanelProfileSecondLife::layoutShowcase()
     viewport->setShape(LLRect(leftOutset+16,height-headerBottom-12,leftOutset+width-16,llmax(10,bottomOutset)));
     auto* body = getChild<LLPanel>("profile_body");
     const S32 bodyWidth = llmax(1,viewport->getRect().getWidth()-viewport->getSize()-2);
-    constexpr S32 gap = 12, inset = 14, tileHeight = 74;
+    // Profile cards share the window gutter instead of an off-grid 14px.
+    constexpr S32 gap = AeloSpacing::md, inset = AeloSpacing::md, tileHeight = 112;
     const S32 leftWidth = wide ? (bodyWidth-gap)*55/100 : bodyWidth;
     const S32 rightX = wide ? leftWidth+gap : 0;
     const S32 rightWidth = bodyWidth-rightX;
@@ -2975,7 +2993,10 @@ void LLPanelProfileSecondLife::layoutShowcase()
     const bool searchVisible = mShowAllProfileGroups || mShowcaseGroups.size()>8;
     const S32 tileTop = searchVisible ? 76 : 42;
     const S32 tileCount = static_cast<S32>(mShowcaseGroupTiles.size());
-    const S32 tileRows = (tileCount+2)/3;
+    const S32 gridWidth = rightWidth-2*inset;
+    // Horizontal cards leave room for an icon and two lines inside the bezel.
+    const S32 tileColumns=llclamp((gridWidth+8)/228,1,3);
+    const S32 tileRows = (tileCount+tileColumns-1)/tileColumns;
     const S32 gridHeight = tileRows ? tileRows*(tileHeight+8)-8 : 24;
     const S32 groupsHeight = tileTop+gridHeight+14;
     const S32 detailSpace = mExpandProfileDetails ? 198 : 0;
@@ -3033,15 +3054,18 @@ void LLPanelProfileSecondLife::layoutShowcase()
     place(empty,groupsHeight,inset,tileTop,rightWidth-2*inset,24);
     auto* grid = getChild<LLPanel>("profile_group_tiles");
     grid->setVisible(tileCount>0);
-    const S32 gridWidth = rightWidth-2*inset;
     place(grid,groupsHeight,inset,tileTop,gridWidth,gridHeight);
-    const S32 tileWidth = (gridWidth-16)/3;
+    const S32 tileWidth = (gridWidth-(tileColumns-1)*8)/tileColumns;
     for (S32 i=0; i<tileCount; ++i)
     {
         auto* tile = mShowcaseGroupTiles[i];
-        place(tile,gridHeight,(i%3)*(tileWidth+8),(i/3)*(tileHeight+8),tileWidth,tileHeight);
-        place(tile->getChild<LLView>("insignia"),tileHeight,(tileWidth-32)/2,7,32,32);
-        place(tile->getChild<LLView>("group_name"),tileHeight,5,42,tileWidth-10,30);
+        place(tile,gridHeight,(i%tileColumns)*(tileWidth+8),(i/tileColumns)*(tileHeight+8),tileWidth,tileHeight);
+        const auto well=AeloNativePremium::controlContentRect(tile->getLocalRect());
+        const S32 iconSize=llmin(32,well.getHeight());
+        const S32 iconTop=tileHeight-well.getCenterY()-iconSize/2;
+        place(tile->getChild<LLView>("insignia"),tileHeight,well.mLeft,iconTop,iconSize,iconSize);
+        place(tile->getChild<LLView>("group_name"),tileHeight,well.mLeft+iconSize+8,
+            tileHeight-well.getCenterY()-16,well.getWidth()-iconSize-8,32);
     }
 
     rightTop += groupsHeight+gap;
@@ -3087,6 +3111,8 @@ void LLPanelProfileSecondLife::draw()
     const auto appearance = profileAppearance();
     const bool decorationsEnabled = gSavedSettings.getBOOL("AurexaProfileDecorations");
     const bool showArtwork = decorationsEnabled && appearance < 2;
+    const bool portraitBorder=showArtwork&&AurexaShop::profileBorderEquipped(getAvatarId());
+    if(mLayeredProfile&&mSecondLifePicLayout->getRect().getWidth()!=(portraitBorder?144:76))layoutShowcase();
     const auto bounds = getLocalRect();
     childSetVisible("aelo_activity", AurexaShop::socialAvailable());
     getChild<LLButton>("aelo_activity")->setLabel(getSelfProfile() ? "Edit Activity" : "Activity");
@@ -3266,7 +3292,21 @@ void LLPanelProfileSecondLife::draw()
         banner->setDecoratedBackdrop(decoratedBackdrop && !mLayeredProfile);
         banner->setShowArtwork(showArtwork);
     }
-    if (auto* portrait = dynamic_cast<LLAurexaProfilePortrait*>(mSecondLifePicLayout)) portrait->setDecoratedBackdrop(decoratedBackdrop && !mLayeredProfile);
+    if (auto* portrait = dynamic_cast<LLAurexaProfilePortrait*>(mSecondLifePicLayout))
+    {
+        portrait->setDecoratedBackdrop(decoratedBackdrop && !mLayeredProfile);
+        portrait->setBorderEquipped(portraitBorder);
+    }
+    // Fit after layout, including asynchronous decoration and frame updates.
+    // Follows="all" must not size the photograph independently of its ring.
+    LLRect photo=mSecondLifePicLayout->getLocalRect();
+    if(portraitBorder)photo=AurexaShop::profilePortraitRect(getAvatarId(),photo);
+    else photo.stretch(-5);
+    if(mSecondLifePic->getRect()!=photo)mSecondLifePic->setShape(photo);
+    if(auto* picture=dynamic_cast<LLAurexaProfileImage*>(mSecondLifePic))picture->setBorderEquipped(portraitBorder);
+    auto* photoProgress=getChild<LLView>("image_upload_indicator");
+    const LLRect progress(photo.getCenterX()-12,photo.getCenterY()+12,photo.getCenterX()+12,photo.getCenterY()-12);
+    if(photoProgress->getRect()!=progress)photoProgress->setShape(progress);
     {
     const LLLocalClipRect bodyClip(mLayeredProfile ? profileBodyViewport() : getLocalRect(), mLayeredProfile);
     if (activeSlot)

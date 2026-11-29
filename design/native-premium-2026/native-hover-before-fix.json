@@ -1,0 +1,5 @@
+{
+  "expected_failure": true,
+  "reason": "old dispatcher paints multiple/different bezels across the hover threshold",
+  "viewer_built": false
+}

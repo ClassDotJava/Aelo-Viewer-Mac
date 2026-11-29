@@ -88,6 +88,8 @@ const char* windowMotionStatus()
 
 std::string themePreset(const std::string& style)
 {
+    if (style == "aelo_midnight") return "aelo_blue";
+    if (style == "aelo_daylight") return "aelo_daylight_blue";
     if (AeloIncludedThemes::style(style) != AeloIncludedThemes::Style::None) return style;
     if (style == "y2k") return "cyber";
     if (style == "sims") return "life_green";
@@ -220,6 +222,8 @@ LLColor4 accent()
     const auto preset = trialPreset.empty() ? gSavedSettings.getString("AurexaThemePreset") : trialPreset;
     if (const auto style = AeloIncludedThemes::style(preset); style != AeloIncludedThemes::Style::None)
         return AeloIncludedThemes::colors(style).accent;
+    if (preset == "aelo_blue") return LLColor4(.298f,.553f,1.f,1.f);          // #4C8DFF
+    if (preset == "aelo_daylight_blue") return LLColor4(.184f,.420f,.769f,1.f); // #2F6BC4
     if (preset == "fluent_blue") return LLColor4(.0f,.36f,.72f,1.f);
     if (preset == "puppy_rose") return LLColor4(.64f,.26f,.39f,1.f);
     if (preset == "sugar_lilac") return LLColor4(.47f,.32f,.51f,1.f);
@@ -433,7 +437,7 @@ void AurexaTheme::apply()
 
 void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
 {
-        static const std::set<std::string> allowed={"modern","dashboard","white_matte","glass","kitty","kuromi","y2k","chrome_hearts","sims","macos","lofi","windows11","pupcore","cutecore","night_drive","porcelain"};
+        static const std::set<std::string> allowed={"modern","dashboard","white_matte","glass","kitty","kuromi","y2k","chrome_hearts","sims","macos","lofi","windows11","pupcore","cutecore","night_drive","porcelain","aelo_midnight","aelo_daylight"};
         if(!allowed.count(mode))return;
         gSavedPerAccountSettings.setString("AeloNativeThemeSelection","");
         gSavedPerAccountSettings.setBOOL("AeloNativeThemeMigrated",true);
@@ -443,8 +447,10 @@ void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
         const std::string previous_style = AurexaGlass::decorativeStyle();
         gSavedPerAccountSettings.setBOOL("AurexaUsePremiumTheme",false);gSavedSettings.setString("AurexaActivePremiumTheme","");
         gSavedSettings.setString("AurexaDecorativeTheme", mode == "kitty" || mode == "y2k" || mode == "kuromi" || mode == "chrome_hearts" || mode == "sims" || mode == "macos" || mode == "lofi" || mode == "windows11" || mode == "pupcore" || mode == "cutecore" || new_included ? mode : "");
-        gSavedSettings.setBOOL("AurexaDashboardTheme", mode == "dashboard" || mode == "white_matte");
-        gSavedSettings.setBOOL("AurexaWhiteMatte", mode == "white_matte");
+        const bool mockup = mode == "aelo_midnight" || mode == "aelo_daylight";
+        gSavedSettings.setString("AeloMockupTheme", mockup ? mode : std::string());
+        gSavedSettings.setBOOL("AurexaDashboardTheme", mode == "dashboard" || mode == "white_matte" || mockup);
+        gSavedSettings.setBOOL("AurexaWhiteMatte", mode == "white_matte" || mode == "aelo_daylight");
         gSavedSettings.setBOOL("AurexaGlassTheme", mode == "glass");
         if (const auto preset = themePreset(mode); !preset.empty()) gSavedSettings.setString("AurexaThemePreset", preset);
         switchWorkspacePreferences(previous_style, mode);
@@ -565,8 +571,11 @@ bool LLFloaterAurexaTheme::postBuild()
 void LLFloaterAurexaTheme::refresh()
 {
     const std::string selected = AurexaGlass::decorative() ? AurexaGlass::decorativeStyle() :
+        !gSavedSettings.getString("AeloMockupTheme").empty() ? gSavedSettings.getString("AeloMockupTheme") :
         AurexaGlass::whiteMatte() ? "white_matte" : gSavedSettings.getBOOL("AurexaDashboardTheme") ? "dashboard" : gSavedSettings.getBOOL("AurexaGlassTheme") ? "glass" : "modern";
-    getChild<LLTextBox>("help")->setText(std::string(selected == "night_drive" ?
+    getChild<LLTextBox>("help")->setText(std::string(selected == "aelo_midnight" ?
+        "Aelo Midnight is the redesign: calm midnight glass, clear type and blue accents." : selected == "aelo_daylight" ?
+        "Aelo Daylight is the redesign in white: bright panels, dark ink and blue accents." : selected == "night_drive" ?
         "Night Drive pairs satin graphite panels with amber-lit instrument switches." : selected == "porcelain" ?
         "Porcelain uses ivory enamel, cobalt rims, and softly recessed controls." : AurexaGlass::pupcore() ?
         "Pink Pupcore pairs strawberry satin, stitched docks, and a plush puppy clubhouse." : AurexaGlass::cutecore() ?
@@ -824,7 +833,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
     for (const auto& theme : AeloAppearance::originalThemes)
     {
         const std::string id(theme.id);
-        const bool light = id == "white_matte" || id == "porcelain" || id == "lofi" || id == "cutecore" ||
+        const bool light = id == "white_matte" || id == "aelo_daylight" || id == "porcelain" || id == "lofi" || id == "cutecore" ||
             id == "pupcore" || id == "sims" || id == "macos" || id == "windows11";
         themes.push_back({id, std::string(theme.name), "AurexaThemeCard_" + id, false, false, true, false, light});
     }
@@ -937,6 +946,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
 
         const auto action = [&](const std::string& title, const std::string& hint, S32 x, S32 span, auto handler) {
             LLButton::Params params;
+            params.name("theme_card_action");
             params.label(title);
             params.tool_tip(hint);
             params.hover_hand_cursor(true);
@@ -1119,7 +1129,7 @@ void LLFloaterAurexaDock::refreshMode()
     for (const char* name : {"toolbar_layout", "interface_scale", "dock_size", "icon_style", "match_hud", "icon_scale",
         "dock_auto_hide", "dock_delay", "dock_magnify", "dock_zoom"})
         getChildView(name)->setVisible(!mOrbit);
-    for (const char* name : {"orbit_sizes", "orbit_idle", "orbit_sounds"})
+    for (const char* name : {"orbit_sizes", "orbit_idle", "orbit_sounds", "orbit_labels", "orbit_topbar"})
         getChildView(name)->setVisible(mOrbit);
     getChild<LLTextBox>("intro")->setText(std::string(mOrbit ?
         "Resize each part of Orbit below. Sizes save to your current layout profile." :

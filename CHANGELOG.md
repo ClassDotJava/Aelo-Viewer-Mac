@@ -1,5 +1,372 @@
 # Aelo Viewer changelog
 
+## 2026-11-28 - Chat redesign, chat bubbles, inventory sorter and Edit Studio fixes
+
+- Chat list always on the left of the conversations window: All / People /
+  Groups tabs, a search field, Pinned and Recent sections, profile pictures with
+  borders, name effects and badges, the last message, the time and a red unread
+  count. Right-click to pin a chat to the top (saved per account). People also
+  lists friends online and people nearby, Groups lists every group you are in;
+  one click starts a chat. Setting: AeloChatRail.
+- Jump to a chat (Ctrl+J, or Jump to a chat... under Conversations in the menu): type a few
+  letters to reach any open chat, friend, person nearby or group. Up and Down
+  choose, Enter opens, Esc closes.
+- Chat bubbles: people who message you float at the side of the screen with
+  their picture, an unread count and a preview of the message. Click to open
+  the chat, drag the stack to either side, hover for a dismiss button,
+  right-click for Dismiss all or Turn off. They spring in from the edge, squish
+  when pressed, glide when the stack reorders and pop away when opened. More
+  than six fold into "+N". Setting: AeloChatHeads.
+- The upper-right message pop-up is hidden while chat bubbles are on (the
+  bubble shows the message). Right-click a bubble to bring it back. Setting:
+  AeloChatHeadsHideToasts.
+- Chat rows: the badge no longer covers the time, names show their name
+  effect, profile pictures show the equipped border, and group chats show the
+  sender's group title or Moderator after the time.
+- GIFs in chat: smooth playback (every frame is ready before it moves, no
+  stutter on the first loop), the picture glides to its real shape instead of
+  jumping, a soft loading shimmer, no reload or fade when scrolling back, they
+  keep their place when the viewer loses focus, and up to 8 play at once.
+- Videos in chat: load under a dark cover with a spinner (no white flash),
+  a round play button, keep playing when you click out of the viewer, and no
+  longer restart when you scroll past them.
+- Fixed: the chat list folding and springing back when switching chats, and the
+  duplicate Conversations button over the messages.
+- Edit Studio:
+  - Fixed tools floating outside the window: hidden stock controls are now kept
+    in a hidden holder instead of 300 to 1000 pixels to the left.
+  - Much less lag while editing: no repeated searches of the texture panel
+    every frame; the toolbar refreshes 10 times a second and the property
+    pages reflow at most every 0.12 s while you drag.
+  - Cleaner header: Find, Undo, Redo and More (Classic Edit, highlights, tool
+    layout, every command).
+  - Quick actions: Duplicate (Ctrl+D), Delete (Delete key), Take copy, Look at,
+    Deselect.
+  - Edit linked button beside Snap, Stretch, Scope and Highlights.
+- Inventory sorter (Sort button in the inventory, or Sort inventory in the tools list):
+  files loose things from the top of your inventory and Received Items into a
+  Sorted folder (Avatar, Clothing, Shoes, Hair, Accessories, Animations & poses,
+  Home & furniture, Boxes to unpack, Demos and more). Store folders move whole;
+  nothing inside your own folders is touched. Review first, Undo the last sort.
+  - Recognises shoes, hair and outfits from the folder name, the names of the
+    items inside (a folder of tops, skirts and boots is an outfit) and well
+    known store names.
+  - Your own rules: words or tags like "doux, stealthic" or "[AV]" send matches
+    to a folder you name, wherever it is in your inventory. "+ Rule" on any item
+    it is unsure of fills one in for you.
+  - Unsure items are left unticked and never filed automatically.
+  - Optional: file new deliveries automatically (only sure ones; things you
+    make yourself stay put).
+  - Redesigned window: counts, destination chips that filter the list,
+    coloured destination tags and the reason for each.
+- Wardrobe & Vault is archived for now; Classic Inventory is the only
+  inventory, and the duplicate Classic Inventory menu entry is gone.
+- Validation: chat bubble, spring and wiring tests, chat effect tests, redesign
+  window tests, inventory sorter tests (shoes, hair brands, outfits, rules) and
+  Edit Studio tests. No viewer was built or launched by these checks.
+
+## 2026-11-28 - Photo mode: shared posing, new pose tools and shoe contact
+
+- Shared photo sessions now carry real poses. Every member (not only the host)
+  can share the pose they build in Pose Studio, and everyone sees everyone's
+  pose on their avatar. New session toggles: Share my pose, See everyone's
+  poses. Only turned or moved joints are sent, when they change, at most once a
+  second; leaving puts avatars back. Needs the updated Decoration-Shop server
+  (`photo_sessions.py`: members-only `pose` action with strict validation and a
+  16 KB cap) to be deployed.
+- New pose tools in Pose Studio and the studio Pose page: mirror the whole
+  pose, symmetric editing (changes mirror to the other side live), hand poses
+  (relaxed, open, soft grip, fist, point, peace) for either or both hands, look
+  at camera (up to 75 degrees), rest on ground, and keep the pose on the ground.
+- Shoe contact sole detection rebuilt:
+  - Bare feet on mesh bodies are measured from foot-weighted vertices instead
+    of the whole body being rejected as too tall.
+  - Stiletto tips and thin outsoles count: the sole is the lowest height that
+    at least three vertices share within 8 mm; a lone stray vertex is ignored.
+  - Every face is sampled at least 48 times, or completely; shoes and feet get
+    three times the budget of loose objects. Rigged hair and tops are skipped.
+  - Grounds on one foot when the other is hidden or over an unreadable floor,
+    uses the planted foot when one is lifted, and allows steps up to 45 cm.
+  - While posing, the pose itself is kept on the floor (kneeling, floor sitting,
+    one-leg poses) instead of shoe contact freezing.
+- Redesigned Shoe contact window: live side view of the shoe over the floor
+  with the height in use, Live/Holding/Off badge, Off/Automatic/Snap once.
+- Validation: new shoe-shape test (stiletto, sneaker with stray vertex,
+  platform, low-poly boot, bare mesh-body feet, per-face sampling), original
+  contact tests, Photo Studio tests and session-server tests (8, including
+  pose sharing). No viewer was built or launched.
+
+## 2026-11-28 - Photo Studio pages redesigned
+
+- Lens & focus, Pose, Frame, Light, Looks, Scenes, Subjects and the Graphics
+  drawer are now native cards: sliders with live values, switches, hold-to-repeat
+  steppers, chip choices and colour tiles. One-tap lens chips (18 to 135 mm),
+  lighting and look tiles, hold-to-move orbit buttons.
+- Every control drives the original setting behind it, so behaviour and restore
+  on exit are unchanged. Text fields, the subject list and the photo preview stay
+  real fields inside the cards. Classic Photo Mode looks as before.
+
+## 2026-11-28 - Picture mode redesign
+
+- Camera chrome rebuilt as floating smoked glass over the viewfinder: round
+  exit and a title capsule with live mode, frame, size and lens chips; Keep view
+  and Classic; a rail of round tool keys (a strip under the bar on small
+  windows); a capture dock with gallery, white-ring shutter and quick timer,
+  frame, size and grid keys; mode carousel and lens chips.
+- One-tap face focus key: locks depth of field on the face nearest the centre;
+  tap again for the next face, then back to auto.
+- Autofocus: with nothing locked, depth of field follows your chosen subjects,
+  else a face near the pointer, else whatever is under it. Ignores the pointer
+  over studio controls. Setting: Studio auto focus.
+- With the interface hidden (studio clean view or the viewer's hide-UI), the
+  flycam keeps working: W A S D, R/F, Q/E, mouse look and zoom.
+- Fixed tool pages being darkened by the studio's glass layer.
+
+## 2026-11-28 - Beginner tour with Aelo
+
+- New spotlight tour: the screen dims except the real control being explained,
+  and Aelo (the logo with eyes, white on dark themes, black on light) hops beside
+  it with a speech bubble. 36 lessons in six sections: getting around, chat and
+  friends, inventory, your avatar (mesh bodies and heads, where to get them,
+  BoM layers and moving them, alphas, attachments, shape) and Aelo features.
+- Starts on a new account's first login; anyone can open it with Ctrl+Alt+B or
+  Help > Beginner tour with Aelo. Progress is saved per account. It only points,
+  explains and opens windows.
+- Fixed the spotlight sticking at full screen.
+
+## 2026-11-28 - Loading screen, living login pictures and Materialize
+
+- New loading scene: you fly toward a bright horizon through streaming stars,
+  with where you are going, a progress line with steps (Connecting, Your world,
+  Your look, Arriving), the message of the day and a rotating tip. Teleports use
+  it too. Setting: Loading scene.
+- Living login pictures: the featured account card breathes and waves hello.
+  Idle, wave and flight frames are recorded locally with the login picture.
+  Setting: Living pictures. Walk and flight animations for the rig.
+- Materialize redesigned as a hologram on a light pad: progress arc, scanlines,
+  edge glow, a scan ring at the load height, rising motes and a soft upward
+  dissolve on arrival.
+
+## 2026-11-28 - Holographic interface
+
+- Optional (Ctrl+Alt+H, Me menu or Settings): the interface leans up to 3
+  degrees toward the pointer, turning around it so clicks land where they always
+  did, with a rim light, faint scanlines and slight colour fringing. Flat while
+  typing or dragging; off with Reduce Motion.
+
+## 2026-11-28 - Settings, graphics and lighting
+
+- New Settings window (Ctrl+P): every option from the classic preferences in
+  one searchable place, with Undo, native colour, notification, upload and
+  click-action editors, and the key binding, controller and voice panels hosted
+  inside. Classic preferences stay available.
+- Look presets (Natural, Cinematic, Golden hour, Moody, Performance), AgX tone
+  curve, eye adaptation, clarity, stronger and wider ambient occlusion, and
+  smoother shadow edges.
+
+## 2026-11-28 - Weather, login, groups and everyday fixes
+
+- Weather: puddles that reflect, footstep ripples and splashes, snow that
+  builds up, real haze, rain that falls in the world rather than on the screen,
+  and a redesigned Weather Studio with an exit button.
+- Weather looks right on avatars too, and the Weather Studio sliders no longer
+  drag the window. Weather can be turned on from the studio again.
+- New login screen: saved accounts as cards with a picture of your last look
+  (kept only on this computer), one-click switching, start location, theme
+  preview, and a cleaner sign-in. Fixed the grey logoff picture and the menu
+  bar showing on the login screen.
+- Modern group window with working buttons, and group insignia in People.
+- Area search (Ctrl+Alt+F); copy a location link from the top bar (right-click
+  the star or the compass); hide the left rail from the Me menu or Settings.
+- Script permission requests (for example animation requests) always pop up.
+- Minimized windows no longer leave their buttons floating on screen.
+
+## 2026-11-27 - Rig Preview: import that works
+
+- Rebuilt model import: .dae, .gltf and .glb are read with the same loaders
+  Upload Model uses, so the preview shows exactly what an upload would; rigged
+  models pose on your skeleton. .obj files (geometry only) can be pinned to a
+  bone. Imported models no longer face the wrong way.
+- Fixed a crash while importing.
+
+## 2026-11-27 - Premium themes with artwork that moves
+
+- Premium theme artwork now animates by material: water ripples, plants sway,
+  flames flicker, mist drifts, ribbons flow and screens glow, driven by a motion
+  map painted for each theme. Labels and click targets stay still; Reduce Motion
+  turns it off.
+- Fixed Kitty Hotline not moving, a glitchy smoke effect on Sakura Daydream,
+  Sample Room and Glass House, and Sample Room's missing animation.
+
+## 2026-11-27 - Premium top-bar corner fitting
+
+- Removed the extra full-width rounded panel that protruded through painted
+  header corners, and the location backplate that could create a stepped edge.
+- Preserved complete header caps, aligned their reading band with the controls,
+  and reserved viewport clearance for outside decoration tips.
+- Fitted the calm center inside the artwork for all 23 premium themes.
+- Validation: 138 source-art coverage cases across normal/wide layouts and
+  100/150% scale, 43 regression tests and a native SDK syntax-only check.
+  No viewer was built, prepared, installed or launched.
+
+## 2026-11-27 - Fresh premium artwork for the redesigned GUI
+
+- Replaced the native control artwork for all 23 premium themes with fresh
+  generated assets, keeping each theme's identity and existing ownership.
+- Added a separate illustrated rim surrounding the outside edges of the full
+  top bar for every premium theme, keeping the bar's interior clear and readable.
+- Fitted the artwork to the redesign's rounded buttons, icon keys, fields,
+  window controls and shared Profile, People and Roleplay presenters.
+- Preserved complete small bezels and window crests instead of slicing their
+  ornaments. Repeated connector material keeps long trims in proportion.
+- Connected the new dock pieces and tightened the action bar around its keys;
+  end artwork no longer adds a second stretch of empty space beside the buttons.
+- Retained theme-specific material animation, stable labels/hit targets and
+  reduced motion. Original compasses and generated cursors remain available.
+- Validation: native paint/optical-resizer fixtures, all-theme motion and
+  regression checks, source-art browser review and SDK syntax-only checks.
+  No viewer was built, prepared, installed or launched; in-viewer visual and
+  performance verification follows the user's build.
+
+## 2026-11-23 - Photo Studio: instant shutter, auto-save and gallery
+
+- The shutter no longer re-renders the scene for screen-size photos. It copies
+  the finished world frame (before HUD and interface) through a pixel buffer
+  and fence, then scales, builds previews and saves on a worker thread. Larger
+  sizes and Transparent mode still render at full size and show a notice.
+- One tap per photo: shots save automatically to Pictures/Aelo (PNG or JPEG,
+  never overwriting), with a flash, the local snapshot sound (respects Quiet
+  snapshots) and a last-photo thumbnail. Studio stays live for the next shot.
+- Cleaner layout: slim top bar, vertical tool rail, one capture deck with modes,
+  lenses, Full screen/1:1/4:5/3:4/3:2/16:9 frames and Screen/HD/2K/4K/8K sizes,
+  fading status pill and a large timer countdown.
+- New gallery with this session's filmstrip, Open folder, Save a copy, Change
+  folder, format and "show each photo after taking it". Esc returns to camera.
+- Validation: capture-plan, layout (60–150% scale, 320 px–4K), resource and
+  hook-order tests; the readback/develop path ran against SDK stand-ins. No
+  viewer was built or launched; native timing and visuals await the user build.
+
+## 2026-11-23 - Inventory search and cleaner animated text
+
+- Removed unnecessary creator-name lookups from item-name and empty searches,
+  reducing repeated metadata work for large inventories.
+- Unified list and thumbnail search matching: case-insensitive names, trimmed
+  input, spaced `+` terms and quoted whole phrases. Changing an exact phrase
+  correctly restarts filtering. Existing inventory restrictions stay native.
+- Gave visible searches a bounded, shared foreground allowance in Flow so
+  background asset work cannot reduce them to its tiny idle allowance.
+- Added native fetch startup/resume checks and clearer search scope/loading
+  status. Search results are marked incomplete while inventory is loading.
+- Restored steady text-effect letters with animated fill and subtle accents.
+  Removed bobbing, thick outlines and synthetic shadows from effect letters;
+  light/dark ink contrast adapts without changing the effect's pattern or clock.
+- Kept continuous UI animation, reduced-motion support and native handling of
+  links, selection and emoji. This replaces the earlier glyph-motion styling.
+- Validation: 120,000-row source fixture, actual glyph emission across all 17
+  effects, Flow regression policies and SDK syntax checks. Native account search
+  timings and visual review remain for the user's build; no viewer was built.
+
+## 2026-11-23 - Visible, continuous text-effect animation
+
+- Added clearer travelling sheen and bounded theme-specific glyph motion to all
+  17 built-in text effects. Electronic scan styles keep a steady baseline.
+- Fixed retained UI repainting so visible animated messages keep updating after
+  typing stops, including the cached UI path. Hidden/static text does not keep
+  requesting animation redraws.
+- Added Animate text effects in chat and speech bubbles under Preferences →
+  Chat Media, on by default and independent of theme artwork animation.
+  Reduced motion still pauses playback; the same recipe drives typing, sent
+  messages and speech. Links, selection, emoji and text layout stay native.
+- Verified actual emitted animation frames, palette parity, alpha/vertex limits,
+  all 17 aura bounds, static mode and UI repaint lifecycle. User build and native
+  visual verification remain pending; no viewer was built or launched.
+
+## 2026-11-23 - Spaces visibility and matching chat effects
+
+- Fixed focus ordering that could draw Spaces' dim layer over its cards. Cards
+  stay above it without stealing search focus or repeating correct ordering.
+- Removed internal status overlays from new and saved arrangements, hid Flow's
+  chip during Overview, and gave untitled cards readable names.
+- Fit Overview to the native snap area. Added throttled preview capture during
+  adaptive mode and per-card retries so one unavailable window cannot block all.
+- Kept one text-effect foreground palette across typing, chat history and speech
+  bubbles. Light surfaces use contrast trim instead of different foreground
+  colors. Links, emoji and selected text retain normal rendering.
+- Nearby typing and speech now use the selected conversation font, matching
+  sent messages instead of reverting to separate native font defaults.
+- Added layer-executor and glyph-emitter regressions. A user build and native
+  appearance/input verification remain necessary.
+
+## 2026-11-23 - Aelo Spaces & Flow (source implementation)
+
+- Added Spaces: animated native window overview, editable Social/Shopping/
+  Creating/Play arrangements, pins, Add/Move, shared or per-space state,
+  safe switching and a dock-adjacent switcher. Drafts stay in live windows.
+- Added account-local storage and portable layout/tab exports. Private folder/
+  conversation targets and images stay local. Unsupported state is Layout only.
+- Added Flow Off/Balanced/Smooth controls for native loading work and gradual
+  crowd rendering, using the existing Realism/Adaptive FPS governor. Includes
+  real status/debug metrics, exclusions and scene calibration/reset.
+- Added local trace export, camera replay, Inventory/Chat timing steps, a real-
+  window Spaces demo and paired-run analysis with missing-data gates.
+- Both features default off. Orbit exposes the controls. Default shortcuts:
+  Ctrl+Shift+Space (Overview), Ctrl+Alt+1–9 (spaces), Ctrl+Shift+F7 (Flow panel).
+- Policy/privacy/resource tests, SDK syntax and source-XUI geometry checks passed.
+  No viewer build or native performance run was performed. Motion, relog and
+  hardware acceptance await the user's build; no speed claim is made.
+
+## 2026-11-22 - Avatar decoration build fix
+
+- Fixed the missing profile crop-helper include in the avatar decoration
+  renderer, which stopped builds with `cover` and `texCoord2f` errors.
+- The portrait regression now exercises the actual crop helper and requires
+  its declaring header, preserving photo aspect and fitting all 33 borders.
+
+## 2026-11-21 - Clearer premium theme controls
+
+- Refined all 23 native premium themes with calmer reading areas, solid input
+  wells, fine illustrated trim on utility buttons and clearer selected/focus states.
+- Fixed black title rails and inconsistent button ink on light premium themes.
+- Simplified tiny checkbox/radio frames so their indicators remain recognizable.
+- Retained each theme's original window artwork, full sculpted HUD keys, dock
+  trays, compass, portrait/group card fitting and material animations.
+- Verified contrast across 690 theme/state samples, native hover/motion and pixel
+  resizing, profile fitting, and isolated browser fixtures. Viewer runtime checks
+  remain for the user's next build; no viewer was built, installed or launched.
+
+## 2026-11-21 - Owner controls for store viewing access
+
+- Added Store viewing access under Owner Studio → People, including a shortcut
+  to load the Aelo account connected in the same browser.
+- Owners can review and change an account's allowed content ratings with an
+  eligibility confirmation and recorded reason. Changes preserve display names
+  and are logged; other staff and customer accounts cannot grant this access.
+- Changing a browsing filter continues to respect the approved allowance and
+  the block list. Permission changes take effect on the next store request.
+
+## 2026-11-21 - Visible Creator Stores content filters
+
+- Added Content rating beside creator search and a direct Store preferences
+  button. Residents no longer need the shop's general Display dialog to find it.
+- Explained when General browsing, sign-in or verified viewing permission hides
+  a store. Existing account permissions and blocks continue to apply.
+- History / Publish now identifies the live revision and content rating and
+  refreshes that status after publishing. A filtered store remains active.
+- Verified backend access rules and the generated website in isolated browsers,
+  including mobile layout, saved filters and live publishing feedback.
+
+## 2026-11-21 - Profile portrait borders and premium group cards
+
+- Fitted all 33 built-in avatar borders to the actual transparent portrait
+  opening. The photograph follows curved and irregular outlines; the complete
+  illustrated ring keeps its proportions and the outer pale backing is removed.
+- Reserved header space for the full portrait decoration and refitted it when
+  artwork arrives, changes or is hidden by Readable mode.
+- Reflowed profile groups into responsive horizontal cards. Icons and wrapped
+  names now fit inside the premium artwork's cap sizes with room for motion.
+- Added actual-art pixel coverage, production draw/layout harnesses and browser
+  fixtures. Viewer build and in-world validation remain for the user's build.
+
 ## 2026-11-21 - Photo Studio crash on exit
 
 - Fixed the shutdown order that let Photo Studio access the camera after it

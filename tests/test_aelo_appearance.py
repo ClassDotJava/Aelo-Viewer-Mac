@@ -18,6 +18,7 @@ class AppearanceTests(unittest.TestCase):
         skin = VIEWER / "skins/default/textures"
         aliases = {entry.get("name"): entry.get("file_name") for entry in ET.parse(skin / "textures.xml").getroot()}
         source = (INDRA / "llui/llaeloappearance.h").read_text()
+        native = (INDRA / "llui/llaelonativeoriginals.h").read_text(encoding="utf-8")
         for theme_id, theme in themes.items():
             if not theme["premium"]:
                 continue
@@ -33,8 +34,12 @@ class AppearanceTests(unittest.TestCase):
                     color = theme["palette"][name]
                     self.assertEqual(len(color), 4)
                     self.assertTrue(all(isinstance(value, (int, float)) and 0 <= value <= 1 for value in color))
-                for alias in (theme["login"]["poster"], f"AurexaStudio70_{theme_id}",
-                              f"AurexaLogin70_{theme_id}_Surface"):
+                # Native premium themes paint their login form from their own
+                # artwork (llpanellogin.cpp themedChrome) and need no Surface.
+                required = [theme["login"]["poster"], f"AurexaStudio70_{theme_id}"]
+                if f'{{"{theme_id}"' not in native:
+                    required.append(f"AurexaLogin70_{theme_id}_Surface")
+                for alias in required:
                     self.assertTrue((skin / aliases[alias]).is_file(), alias)
 
     def test_trial_buttons_fit_their_panel_without_overlap(self):
@@ -167,9 +172,10 @@ class AppearanceTests(unittest.TestCase):
         draw = source.split("void LLPanelLogin::draw()", 1)[1].split("bool LLFloaterAurexaLoginBackground::postBuild()", 1)[0]
         before, after = draw.split("LLPanel::draw();", 1)
         self.assertIn('AurexaGlass::loginImage(isCard ? "Surface" : "Card")', before)
-        self.assertIn('usesFormArtwork = style == "glasshouse" ||', before)
+        # Native premium themes joined the form-artwork group later.
+        self.assertIn('usesFormArtwork = nativeTheme || style == "glasshouse" ||', before)
         self.assertIn('AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None', before)
-        self.assertIn("if(!usesFormArtwork && !AurexaGlass::artStyle().empty())", after)
+        self.assertIn("if (!themedChrome && !usesFormArtwork && !AurexaGlass::artStyle().empty())", after)
 
     def test_macos_theme_uses_scene_blur_with_opaque_fallback(self):
         macos = (INDRA / "llui/llaurexamacos.h").read_text(encoding="utf-8")

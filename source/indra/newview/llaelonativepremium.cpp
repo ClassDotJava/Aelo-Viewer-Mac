@@ -10,6 +10,9 @@
 #include "lldir.h"
 #include "llfile.h"
 #include "llviewercontrol.h"
+#include "llviewershadermgr.h"
+#include "llglslshader.h"
+#include <cmath>
 #include "workqueue.h"
 #include <cstring>
 #include <memory>
@@ -27,7 +30,11 @@ S32 failedAttempts=0;
 F64 nextRetry=0.;
 struct Decoded
 {
-    struct Original { LLPointer<LLImageRaw> raw;S32 width=0,height=0;LLColor4 average=LLColor4::black,darkPatch=LLColor4::black,lightPatch=LLColor4::black; };
+    struct Original { LLPointer<LLImageRaw> raw;S32 width=0,height=0,fullWidth=0,fullHeight=0;LLColor4 average=LLColor4::black,darkPatch=LLColor4::black,lightPatch=LLColor4::black; };
+    // Motion maps (optional): one per sheet tile, and for the compass and dock originals.
+    struct Map { LLPointer<LLImageRaw> raw;S32 width=0,height=0; };
+    std::array<Map,16> tileMaps;
+    std::array<Map,3> originalMaps;
     std::array<LLPointer<LLImageRaw>,16> tiles;
     std::array<S32,16> width{},height{};
     std::array<std::array<F32,4>,16> content{};
@@ -107,7 +114,7 @@ Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& 
     }
     if(!AeloNativePixels::valid(image))return fail("material/artwork resample returned an invalid buffer");
     Decoded::Original result;
-    result.width=image.width;result.height=image.height;
+    result.width=image.width;result.height=image.height;result.fullWidth=fullW;result.fullHeight=fullH;
     std::array<F64,3> sums{};F64 alphaSum=0.;
     std::array<std::array<F64,4>,64> patches{};
     for(size_t pixel=0;pixel<image.rgba.size();pixel+=4)
@@ -134,6 +141,49 @@ Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& 
     result.raw->expandToPowerOfTwo(2048,false);
     return result;
 }
+// A motion map is data, not artwork: exact values, no premultiplying, no
+// resampling. Missing maps are fine; the theme keeps its existing motion.
+LLPointer<LLImageRaw> readMotionMap(const std::string& name)
+{
+    const auto path=gDirUtilp->getExpandedFilename(LL_PATH_SKINS,"default","textures","aurexa/native-premium-motion/"+name);
+    if(!LLFile::isfile(path))return nullptr;
+    llifstream input(path,std::ios::binary|std::ios::ate);
+    if(!input)return nullptr;
+    const auto count=input.tellg();
+    if(count<24||count>8*1024*1024)return nullptr;
+    std::string bytes(size_t(count),'\0');input.seekg(0);
+    if(!input.read(bytes.data(),std::streamsize(count)))return nullptr;
+    LLPointer<LLImagePNG> png=new LLImagePNG;
+    auto* compressed=png->allocateData(S32(bytes.size()));if(!compressed)return nullptr;
+    std::memcpy(compressed,bytes.data(),bytes.size());
+    if(!png->updateData()||png->getWidth()<8||png->getHeight()<8||png->getWidth()>2048||png->getHeight()>2048)return nullptr;
+    LLPointer<LLImageRaw> decoded=new LLImageRaw;
+    if(!png->decode(decoded.get(),0.f)||decoded->getComponents()<3)return nullptr;
+    return decoded;
+}
+// Cut a region out of a map (rows run bottom-up, like the art) and pad it to a
+// power of two, keeping its real size for the UV extent.
+Decoded::Map cutMotionMap(const LLImageRaw& map,S32 left,S32 bottom,S32 width,S32 height)
+{
+    Decoded::Map result;
+    const S32 mapW=map.getWidth(),mapH=map.getHeight(),components=map.getComponents();
+    left=llclamp(left,0,mapW-1);bottom=llclamp(bottom,0,mapH-1);
+    width=llclamp(width,1,mapW-left);height=llclamp(height,1,mapH-bottom);
+    result.raw=new LLImageRaw(U16(width),U16(height),4);
+    auto* target=result.raw->getData();
+    if(!target){result.raw=nullptr;return result;}
+    const auto* source=map.getData();
+    for(S32 y=0;y<height;++y)for(S32 x=0;x<width;++x)
+    {
+        const size_t src=(size_t(bottom+y)*size_t(mapW)+size_t(left+x))*size_t(components);
+        const size_t dst=(size_t(y)*size_t(width)+size_t(x))*4;
+        for(size_t c=0;c<3;++c)target[dst+c]=source[src+c];
+        target[dst+3]=255;
+    }
+    result.width=width;result.height=height;
+    result.raw->expandToPowerOfTwo(1024,false);
+    return result;
+}
 Decoded read(const std::string& path,const std::string& id,const std::shared_ptr<std::atomic<bool>>& stop)
 {
     const auto fail=[&](const char* reason){Decoded result;result.error=path+": "+reason;return result;};
@@ -155,6 +205,7 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
     if(!png->decode(master.get(),0.f)||master->getComponents()!=4)return fail("master RGBA decode failed");
     const S32 width=master->getWidth(),height=master->getHeight();
     Decoded result;
+    const bool hazy=id=="sakura_daydream"||id=="sample_room"||id=="glasshouse";
     for(S32 index=0;index<16;++index)
     {
         if(stop->load(std::memory_order_relaxed))return {};
@@ -169,17 +220,32 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
         for(S32 y=0;y<h;++y)for(S32 x=0;x<w;++x)
         {
             const auto src=size_t(((bottom+y)*width+left+x)*4),dst=size_t((y*w+x)*4);
-            U32 alpha=source[src+3]>2?U32(source[src+3]):0u;
-            // This master has a translucent studio matte (its empty centers
-            // are around alpha 180-200). Remove that matte, preserving opaque
-            // cut-paper edges, before bounds, contours or mipmaps are derived.
-            if(id=="paper_district")alpha=alpha<=208?0u:llmin(255u,(alpha-208u)*255u/36u);
+            // Generated transparent PNGs can carry a faint studio haze. Remove
+            // it before alpha-correct sampling so no square matte follows a key.
+            const U32 value=U32(source[src+3]);
+            U32 alpha=value<=16?0u:(value-16u)*255u/239u;
+            // Some sheets also carry a heavier grey haze: Sakura Daydream's
+            // cloud, Sample Room's fog and Glasshouse's smudged button glass.
+            // It reads as dirty smoke, so fade faint grey pixels out. Painted
+            // rims are nearly opaque and keep every pixel.
+            if(hazy&&alpha&&alpha<200)
+            {
+                const U32 r=source[src],g=source[src+1],b=source[src+2];
+                const U32 top=llmax(r,llmax(g,b)),low=llmin(r,llmin(g,b));
+                if((top-low)*100<=top*14)
+                {
+                    const F32 t=llclamp((F32(alpha)-110.f)/80.f,0.f,1.f);
+                    alpha=U32(F32(alpha)*t*t*(3.f-2.f*t));
+                }
+            }
             for(S32 channel=0;channel<3;++channel)
                 target[dst+size_t(channel)]=U8((U32(source[src+size_t(channel)])*alpha+127)/255);
             target[dst+3]=U8(alpha);
         }
         AeloNativePixels::Image original{w,h,std::vector<unsigned char>(target,target+size_t(w)*size_t(h)*4)};
-        if(index>=4&&index<15)
+        // End caps are single illustrated objects; discard isolated atlas
+        // spill outside them. The connecting body's separate rails stay intact.
+        if(index==4||index==5||(index>=8&&index<=10)||index==13||index==14)
         {
             AeloNativePixels::cleanOrnament(original);
             std::memcpy(target,original.rgba.data(),original.rgba.size());
@@ -210,8 +276,19 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
             result.width[size_t(index)]=w;result.height[size_t(index)]=h;
             tile->expandToPowerOfTwo(512,false);
         }
-        if(index==15)result.cursor=AeloNativePixels::cursors(original,id);
+
         // Non-control ornaments retain independent alpha-correct mip chains.
+    }
+    if(const auto map=readMotionMap(id+".png"))
+    {
+        // The same 4x4 cut as the artwork, in the map's own pixels.
+        const S32 mapW=map->getWidth(),mapH=map->getHeight();
+        for(S32 index=0;index<16;++index)
+        {
+            const S32 column=index%4,row=3-index/4;
+            const S32 left=column*mapW/4,bottom=row*mapH/4;
+            result.tileMaps[size_t(index)]=cutMotionMap(*map,left,bottom,(column+1)*mapW/4-left,(row+1)*mapH/4-bottom);
+        }
     }
     if(const auto* original=AeloNativeOriginals::find(id))
     {
@@ -221,7 +298,46 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
         result.originals[2]=readOriginal(original->dock,original->dockCrop,false,result.error);
         if(!result.originals[1].raw||!result.originals[2].raw||
             (original->compass[0]&&!result.originals[0].raw))return result;
+        // Compass and dock maps cover the whole source PNG; crop them the way
+        // the artwork is cropped (crops are top-down; map rows are bottom-up).
+        const auto cropMap=[&](size_t slot,const std::string& name,const std::array<int,4>& crop)
+        {
+            const auto& art=result.originals[slot];
+            const auto map=art.raw?readMotionMap(name):nullptr;
+            if(!map||art.fullWidth<=0||art.fullHeight<=0)return;
+            const F32 sx=F32(map->getWidth())/F32(art.fullWidth),sy=F32(map->getHeight())/F32(art.fullHeight);
+            const bool cropped=crop[2]>crop[0]&&crop[3]>crop[1];
+            const S32 left=cropped?crop[0]:0,top=cropped?crop[1]:0;
+            const S32 right=cropped?crop[2]:art.fullWidth,bottom=cropped?crop[3]:art.fullHeight;
+            result.originalMaps[slot]=cutMotionMap(*map,ll_round(F32(left)*sx),ll_round(F32(art.fullHeight-bottom)*sy),
+                llmax(1,ll_round(F32(right-left)*sx)),llmax(1,ll_round(F32(bottom-top)*sy)));
+        };
+        cropMap(0,id+"-compass.png",original->compassCrop);
+        cropMap(2,id+"-dock.png",original->dockCrop);
     }
+    // GUI tile 15 is now the redesigned icon key, not a cursor. Preserve the
+    // established cursor artwork from the original master instead of turning
+    // the pointer into a square button when this new set is selected.
+    const auto oldName="aurexa/native-premium-v1/"+id+".png";
+    auto legacy=readOriginal(oldName,{0,0,0,0},false,result.error);
+    if(!legacy.raw)return result;
+    const S32 left=3*legacy.width/4,bottom=0,w=legacy.width-left,h=legacy.height/4;
+    AeloNativePixels::Image cursor{w,h,std::vector<unsigned char>(size_t(w)*size_t(h)*4)};
+    const auto* cursorBytes=legacy.raw->getData();const S32 stride=legacy.raw->getWidth();
+    for(S32 y=0;y<h;++y)for(S32 x=0;x<w;++x)
+    {
+        const size_t src=(size_t(bottom+y)*size_t(stride)+size_t(left+x))*4;
+        const size_t dst=(size_t(y)*size_t(w)+size_t(x))*4;
+        for(size_t c=0;c<4;++c)cursor.rgba[dst+c]=cursorBytes[src+c];
+        if(id=="paper_district")
+        {
+            const U32 oldAlpha=cursor.rgba[dst+3];
+            const U32 nextAlpha=oldAlpha<=208?0u:llmin(255u,(oldAlpha-208u)*255u/36u);
+            for(size_t c=0;c<3;++c)cursor.rgba[dst+c]=oldAlpha?U8(U32(cursor.rgba[dst+c])*nextAlpha/oldAlpha):0;
+            cursor.rgba[dst+3]=U8(nextAlpha);
+        }
+    }
+    result.cursor=AeloNativePixels::cursors(cursor,id);
     result.valid=true;
     return result;
 }
@@ -235,10 +351,26 @@ void upload(const std::string& id)
     constexpr S32 uploadsPerFrame=4;
     constexpr S32 extraSizes=S32(buttonSizes.size());
     constexpr S32 atlasUploads=16+4*extraSizes;
-    constexpr S32 uploadsTotal=atlasUploads+3;
+    constexpr S32 mapUploads=16+3;
+    constexpr S32 uploadsTotal=atlasUploads+3+mapUploads;
     for(S32 count=0;count<uploadsPerFrame&&pending->next<uploadsTotal;++count)
     {
         const S32 part=pending->next++;
+        if(part>=atlasUploads+3)
+        {
+            // Motion maps: nearest filtering, so material classes never blend.
+            const size_t slot=size_t(part-atlasUploads-3);
+            const auto& map=slot<16?pending->decoded.tileMaps[slot]:pending->decoded.originalMaps[slot-16];
+            if(!map.raw)continue;
+            auto texture=LLViewerTextureManager::getLocalTexture(map.raw.get(),false);
+            if(!texture||!texture->hasGLTexture())continue; // optional: the art still shows
+            texture->setAddressMode(LLTexUnit::TAM_CLAMP);texture->setFilteringOption(LLTexUnit::TFO_POINT);
+            Sample sample;sample.texture=texture.get();sample.pixels=llmin(map.width,map.height);
+            sample.usedU=F32(map.width)/F32(map.raw->getWidth());sample.usedV=F32(map.height)/F32(map.raw->getHeight());
+            if(slot<16)pending->result.tiles[slot].motionMap=sample;
+            else pending->result.originals[slot-16].motionMap=sample;
+            continue;
+        }
         if(part>=atlasUploads)
         {
             const size_t original=size_t(part-atlasUploads);
@@ -281,7 +413,7 @@ void upload(const std::string& id)
     if(pending->next==uploadsTotal)
     {
         pending->result.texture=pending->result.tiles[0].texture;
-        pending->result.id=id;pending->result.motion=artwork.motion;
+        pending->result.id=id;pending->result.motion=artwork.motion;pending->result.guiV2=true;
         pending->result.readyAt=LLFrameTimer::getElapsedSeconds();
         if(!pending->decoded.cursor.theme.empty())AeloCursors::publishGenerated(std::move(pending->decoded.cursor));
         artwork=std::move(pending->result);pending.reset();
@@ -293,6 +425,28 @@ void upload(const std::string& id)
     }
 }
 }
+// The UI shader reads the bound artwork's motion map (uiF.glsl).
+bool beginMotionMap(LLTexture* map,const std::array<F32,4>& scaleAndExtent,F32 strength)
+{
+    if(!map||LLGLSLShader::sCurBoundShaderPtr!=&gUIProgram)return false;
+    static const LLStaticHashedString sampler("aeloMotionMap"),motion("aeloMotion"),art("aeloMotionArt");
+    gGL.flush();
+    gGL.getTexUnit(1)->bind(map);
+    gGL.getTexUnit(0)->activate();
+    gUIProgram.uniform1i(sampler,1);
+    const F32 seconds=F32(std::fmod(LLFrameTimer::getElapsedSeconds(),3600.));
+    gUIProgram.uniform4f(motion,seconds,1.f,scaleAndExtent[0],scaleAndExtent[1]);
+    gUIProgram.uniform4f(art,scaleAndExtent[2],scaleAndExtent[3],strength,0.f);
+    return true;
+}
+void endMotionMap()
+{
+    static const LLStaticHashedString motion("aeloMotion");
+    gGL.flush();
+    gUIProgram.uniform4f(motion,0.f,0.f,0.f,0.f);
+    gGL.getTexUnit(1)->unbind(LLTexUnit::TT_TEXTURE);
+    gGL.getTexUnit(0)->activate();
+}
 void reload()
 {
     ++generation;requested.clear();cancelDecode();pending.reset();previous={};artwork={};AeloCursors::clearGenerated();
@@ -300,6 +454,7 @@ void reload()
 }
 void update()
 {
+    if(!motionMapHooks.begin)motionMapHooks={&beginMotionMap,&endMotionMap};
     artwork.motion=AeloAppearance::tokens.premiumMotion&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
         !AeloAppearance::tokens.reduceMotion&&gFocusMgr.getAppHasFocus();
     const auto id=AurexaGlass::premiumStyle();
@@ -334,7 +489,7 @@ void update()
     AeloCursors::beginGenerated(id);
     const auto stop=std::make_shared<std::atomic<bool>>(false);decodeCancelled=stop;
     const auto path=gDirUtilp->getExpandedFilename(LL_PATH_SKINS,"default","textures",
-        "aurexa/native-premium-v1/"+id+".png");
+        "aurexa/native-premium-gui-v2/"+id+".png");
     decoding=true;
     if(!main->postTo(worker,[path,id,stop]{return read(path,id,stop);},[current,id](Decoded decoded){
         if(current!=generation||id!=requested||id!=AurexaGlass::premiumStyle())return;

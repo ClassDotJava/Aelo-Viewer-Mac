@@ -1,0 +1,1759 @@
+{
+  "themes": [
+    {
+      "id": "mecha_pulse",
+      "compass": "aurexa/native-premium-v1/mecha_pulse-compass-v2.png",
+      "compass_aspect": 3.2086438152011922,
+      "compass_crop": [
+        10,
+        14,
+        2163,
+        685
+      ],
+      "material": "aurexa/atelier74/mecha_pulse.png",
+      "material_crop": [
+        791,
+        231,
+        1101,
+        531
+      ],
+      "material_average": [
+        0.08419586745144236,
+        0.23584365705269633,
+        0.334858085704014
+      ],
+      "dark_patch": [
+        0.0067154944451126635,
+        0.10690445556095364,
+        0.19490919848391444
+      ],
+      "light_patch": [
+        0.19447847479864183,
+        0.4120439423529077,
+        0.525523403651808
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/mecha_pulse-dock-v3.png",
+      "dock_crop": [
+        3,
+        69,
+        2170,
+        613
+      ],
+      "roof": [
+        24,
+        7,
+        7,
+        17,
+        5,
+        5,
+        5,
+        17,
+        7,
+        7,
+        24
+      ],
+      "floor": [
+        74,
+        74,
+        85,
+        85,
+        97,
+        97,
+        97,
+        85,
+        85,
+        74,
+        74
+      ],
+      "curved": false
+    },
+    {
+      "id": "crimson_court",
+      "compass": "aurexa/premium-refresh/crimson_court/compass.png",
+      "compass_aspect": 6.4,
+      "compass_crop": [
+        0,
+        0,
+        1024,
+        160
+      ],
+      "material": "aurexa/atelier74/crimson_court.png",
+      "material_crop": [
+        755,
+        136,
+        1127,
+        524
+      ],
+      "material_average": [
+        0.2167793015084027,
+        0.009534866799806875,
+        0.022444534779022456
+      ],
+      "dark_patch": [
+        0.16467826383165124,
+        0.0006012514251225774,
+        0.0033436639672743567
+      ],
+      "light_patch": [
+        0.3471927928216573,
+        0.05459912989871115,
+        0.08680130907257444
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/crimson_court-dock-v3.png",
+      "dock_crop": [
+        0,
+        0,
+        2172,
+        619
+      ],
+      "roof": [
+        9,
+        15,
+        21,
+        6,
+        9,
+        2,
+        9,
+        6,
+        21,
+        15,
+        9
+      ],
+      "floor": [
+        43,
+        69,
+        78,
+        88,
+        92,
+        100,
+        92,
+        88,
+        78,
+        69,
+        43
+      ],
+      "curved": false
+    },
+    {
+      "id": "deep_current",
+      "compass": "aurexa/premium-refresh/deep_current/compass.png",
+      "compass_aspect": 6.4,
+      "compass_crop": [
+        0,
+        0,
+        1024,
+        160
+      ],
+      "material": "aurexa/deep_current/Water.png",
+      "material_crop": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "material_average": [
+        0.031022120457069546,
+        0.2331083709118413,
+        0.417264975753485
+      ],
+      "dark_patch": [
+        0.00214077818627451,
+        0.07512733609068628,
+        0.24852558210784315
+      ],
+      "light_patch": [
+        0.0892788756127451,
+        0.49436083026960786,
+        0.6772326899509804
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65203007518797,
+      "dock": "aurexa/native-premium-v1/deep_current-dock-v3.png",
+      "dock_crop": [
+        2,
+        144,
+        2170,
+        543
+      ],
+      "roof": [
+        35,
+        19,
+        9,
+        6,
+        6,
+        6,
+        6,
+        6,
+        9,
+        19,
+        35
+      ],
+      "floor": [
+        65,
+        80,
+        88,
+        91,
+        96,
+        96,
+        96,
+        91,
+        88,
+        80,
+        65
+      ],
+      "curved": true
+    },
+    {
+      "id": "velvet_hour",
+      "compass": "aurexa/premium-refresh/velvet_hour/compass.png",
+      "compass_aspect": 6.4,
+      "compass_crop": [
+        0,
+        0,
+        1024,
+        160
+      ],
+      "material": "aurexa/velvet_hour/Velvet.png",
+      "material_crop": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "material_average": [
+        0.21901035682827819,
+        0.012083868886910232,
+        0.016381028119255514
+      ],
+      "dark_patch": [
+        0.08711990655637254,
+        0.0028885186887254903,
+        0.0024634267769607842
+      ],
+      "light_patch": [
+        0.4374167049632353,
+        0.04802676930147059,
+        0.05891256893382353
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/velvet_hour-dock-v3.png",
+      "dock_crop": [
+        5,
+        70,
+        2168,
+        614
+      ],
+      "roof": [
+        27,
+        24,
+        13,
+        10,
+        5,
+        2,
+        5,
+        10,
+        13,
+        24,
+        27
+      ],
+      "floor": [
+        68,
+        82,
+        83,
+        91,
+        98,
+        100,
+        98,
+        91,
+        83,
+        82,
+        68
+      ],
+      "curved": false
+    },
+    {
+      "id": "glasshouse",
+      "compass": "aurexa/native-premium-v1/glasshouse-compass-v2.png",
+      "compass_aspect": 3.0,
+      "compass_crop": [
+        0,
+        0,
+        2172,
+        724
+      ],
+      "material": "aurexa/glasshouse/Backdrop.png",
+      "material_crop": [
+        430,
+        200,
+        1200,
+        780
+      ],
+      "material_average": [
+        0.10372180220050403,
+        0.15440538096116188,
+        0.0941814230394352
+      ],
+      "dark_patch": [
+        0.05186117826125884,
+        0.09188378547766138,
+        0.05212194466827827
+      ],
+      "light_patch": [
+        0.15548633805374001,
+        0.260472267610748,
+        0.1843313135439361
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/glasshouse-dock-v3.png",
+      "dock_crop": [
+        9,
+        112,
+        2164,
+        555
+      ],
+      "roof": [
+        48,
+        38,
+        28,
+        13,
+        5,
+        1,
+        5,
+        13,
+        28,
+        38,
+        48
+      ],
+      "floor": [
+        74,
+        87,
+        92,
+        94,
+        96,
+        96,
+        96,
+        94,
+        92,
+        87,
+        74
+      ],
+      "curved": true
+    },
+    {
+      "id": "gothic_eclipse",
+      "compass": "aurexa/native-premium-v1/gothic_eclipse-compass-v2.png",
+      "compass_aspect": 3.0166666666666666,
+      "compass_crop": [
+        0,
+        1,
+        2172,
+        721
+      ],
+      "material": "aurexa/atelier74/gothic_eclipse.png",
+      "material_crop": [
+        774,
+        155,
+        1117,
+        510
+      ],
+      "material_average": [
+        0.08233793074346615,
+        0.039119438154620496,
+        0.10537224342284916
+      ],
+      "dark_patch": [
+        0.02067047315321266,
+        0.0013859396983795476,
+        0.03458583504303535
+      ],
+      "light_patch": [
+        0.34822672523008347,
+        0.28449425728225186,
+        0.34517864607568594
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/gothic_eclipse-dock-v3.png",
+      "dock_crop": [
+        4,
+        46,
+        2168,
+        655
+      ],
+      "roof": [
+        19,
+        10,
+        21,
+        11,
+        6,
+        2,
+        6,
+        11,
+        21,
+        10,
+        19
+      ],
+      "floor": [
+        71,
+        80,
+        76,
+        95,
+        88,
+        100,
+        88,
+        95,
+        76,
+        80,
+        71
+      ],
+      "curved": false
+    },
+    {
+      "id": "lofi_afterhours",
+      "compass": "aurexa/native-premium-v1/lofi_afterhours-compass-v2.png",
+      "compass_aspect": 3.206231454005935,
+      "compass_crop": [
+        6,
+        19,
+        2167,
+        693
+      ],
+      "material": "aurexa/atelier74/lofi_afterhours.png",
+      "material_crop": [
+        745,
+        199,
+        1140,
+        571
+      ],
+      "material_average": [
+        0.46308427752685144,
+        0.4197548323068279,
+        0.37638413360692435
+      ],
+      "dark_patch": [
+        0.06279807699277515,
+        0.05993705841389833,
+        0.06368461305961211
+      ],
+      "light_patch": [
+        0.9162337275335666,
+        0.8431117127702145,
+        0.7520846636526951
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.6698181818181819,
+      "dock": "aurexa/native-premium-v1/lofi_afterhours-dock-v3.png",
+      "dock_crop": [
+        12,
+        150,
+        2161,
+        535
+      ],
+      "roof": [
+        23,
+        8,
+        7,
+        7,
+        4,
+        4,
+        4,
+        7,
+        7,
+        8,
+        23
+      ],
+      "floor": [
+        70,
+        82,
+        82,
+        89,
+        96,
+        96,
+        96,
+        89,
+        82,
+        82,
+        70
+      ],
+      "curved": false
+    },
+    {
+      "id": "sakura_daydream",
+      "compass": "aurexa/native-premium-v1/sakura_daydream-compass-v2.png",
+      "compass_aspect": 3.0265734265734268,
+      "compass_crop": [
+        6,
+        5,
+        2170,
+        720
+      ],
+      "material": "aurexa/atelier74/sakura_daydream.png",
+      "material_crop": [
+        763,
+        189,
+        1130,
+        548
+      ],
+      "material_average": [
+        0.9492033407711695,
+        0.8603763493803959,
+        0.8391911043590308
+      ],
+      "dark_patch": [
+        0.9110241085453997,
+        0.6714832823513663,
+        0.615316192867595
+      ],
+      "light_patch": [
+        0.9890481140692488,
+        0.9740101659422508,
+        0.9718596747012337
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/sakura_daydream-dock-v3.png",
+      "dock_crop": [
+        8,
+        98,
+        2164,
+        541
+      ],
+      "roof": [
+        29,
+        12,
+        18,
+        6,
+        10,
+        3,
+        10,
+        6,
+        18,
+        12,
+        29
+      ],
+      "floor": [
+        54,
+        76,
+        85,
+        92,
+        88,
+        99,
+        88,
+        92,
+        85,
+        76,
+        54
+      ],
+      "curved": true
+    },
+    {
+      "id": "velvet_senpai",
+      "compass": "aurexa/premium-refresh/velvet_senpai/compass.png",
+      "compass_aspect": 6.4,
+      "compass_crop": [
+        0,
+        0,
+        1024,
+        160
+      ],
+      "material": "aurexa/atelier74/velvet_senpai.png",
+      "material_crop": [
+        771,
+        201,
+        1104,
+        513
+      ],
+      "material_average": [
+        0.11487577514674835,
+        0.0220638454449243,
+        0.09821022660838892
+      ],
+      "dark_patch": [
+        0.05187104394687469,
+        0.0006535837310293861,
+        0.03623737447219307
+      ],
+      "light_patch": [
+        0.531035812254748,
+        0.3807594170468037,
+        0.5118989226449694
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/velvet_senpai-dock-v3.png",
+      "dock_crop": [
+        17,
+        80,
+        2156,
+        553
+      ],
+      "roof": [
+        6,
+        8,
+        19,
+        10,
+        6,
+        4,
+        6,
+        10,
+        19,
+        8,
+        6
+      ],
+      "floor": [
+        78,
+        90,
+        80,
+        92,
+        96,
+        98,
+        96,
+        92,
+        80,
+        90,
+        78
+      ],
+      "curved": true
+    },
+    {
+      "id": "static_hearts",
+      "compass": "aurexa/native-premium-v1/static_hearts-compass-v2.png",
+      "compass_aspect": 3.41335453100159,
+      "compass_crop": [
+        13,
+        33,
+        2160,
+        662
+      ],
+      "material": "aurexa/atelier74/static_hearts.png",
+      "material_crop": [
+        790,
+        219,
+        1111,
+        525
+      ],
+      "material_average": [
+        0.1766778290384484,
+        0.17547077075922735,
+        0.1263334708954958
+      ],
+      "dark_patch": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "light_patch": [
+        0.5927810090196456,
+        0.5550082701804108,
+        0.4947426196118419
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/static_hearts-dock-v3.png",
+      "dock_crop": [
+        3,
+        141,
+        2167,
+        547
+      ],
+      "roof": [
+        27,
+        4,
+        17,
+        4,
+        7,
+        7,
+        7,
+        4,
+        17,
+        4,
+        27
+      ],
+      "floor": [
+        48,
+        79,
+        73,
+        95,
+        88,
+        97,
+        88,
+        95,
+        73,
+        79,
+        48
+      ],
+      "curved": false
+    },
+    {
+      "id": "seaside_reverie",
+      "compass": "aurexa/native-premium-v1/seaside_reverie-compass-v2.png",
+      "compass_aspect": 3.7356521739130435,
+      "compass_crop": [
+        10,
+        55,
+        2158,
+        630
+      ],
+      "material": "aurexa/atelier74/seaside_reverie.png",
+      "material_crop": [
+        799,
+        227,
+        1130,
+        552
+      ],
+      "material_average": [
+        0.6271596986360785,
+        0.8496042781198179,
+        0.8283139022638099
+      ],
+      "dark_patch": [
+        0.49259447691747205,
+        0.6724170357427575,
+        0.6204756317360892
+      ],
+      "light_patch": [
+        0.7818847837524912,
+        0.9715731817223835,
+        0.9513917758574122
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.6603092783505154,
+      "dock": "aurexa/native-premium-v1/seaside_reverie-dock-v3.png",
+      "dock_crop": [
+        19,
+        140,
+        2154,
+        528
+      ],
+      "roof": [
+        33,
+        23,
+        10,
+        3,
+        3,
+        10,
+        7,
+        4,
+        4,
+        13,
+        28
+      ],
+      "floor": [
+        60,
+        70,
+        85,
+        95,
+        94,
+        91,
+        95,
+        99,
+        89,
+        80,
+        55
+      ],
+      "curved": true
+    },
+    {
+      "id": "cozy_breeze",
+      "compass": "aurexa/native-premium-v1/cozy_breeze-compass-v2.png",
+      "compass_aspect": 3.026647966339411,
+      "compass_crop": [
+        6,
+        3,
+        2164,
+        716
+      ],
+      "material": "aurexa/coastal/cozy_breeze/Tile.png",
+      "material_crop": [
+        0,
+        0,
+        128,
+        128
+      ],
+      "material_average": [
+        0.8616775237686267,
+        0.8904020944889492,
+        0.7912810427753292
+      ],
+      "dark_patch": [
+        0.7441655024524979,
+        0.7750049652095415,
+        0.6530185317644728
+      ],
+      "light_patch": [
+        0.9696691176470589,
+        0.9674785539215687,
+        0.8829350490196078
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/cozy_breeze-dock-v3.png",
+      "dock_crop": [
+        16,
+        107,
+        2150,
+        534
+      ],
+      "roof": [
+        34,
+        15,
+        7,
+        7,
+        11,
+        5,
+        11,
+        7,
+        7,
+        15,
+        34
+      ],
+      "floor": [
+        55,
+        77,
+        86,
+        91,
+        98,
+        95,
+        98,
+        91,
+        86,
+        77,
+        55
+      ],
+      "curved": true
+    },
+    {
+      "id": "dreem",
+      "compass": "aurexa/native-premium-v1/dreem-compass-v2.png",
+      "compass_aspect": 3.6774744027303754,
+      "compass_crop": [
+        7,
+        53,
+        2162,
+        639
+      ],
+      "material": "aurexa/coastal/dreem/Tile.png",
+      "material_crop": [
+        0,
+        0,
+        128,
+        128
+      ],
+      "material_average": [
+        0.959879292301694,
+        0.9280389199801381,
+        0.9658312615280454
+      ],
+      "dark_patch": [
+        0.7686274509803922,
+        0.5369532428355958,
+        0.7686274509803922
+      ],
+      "light_patch": [
+        1.0,
+        0.9975490196078431,
+        1.0
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/dreem-dock-v3.png",
+      "dock_crop": [
+        12,
+        144,
+        2162,
+        547
+      ],
+      "roof": [
+        42,
+        14,
+        4,
+        6,
+        3,
+        6,
+        4,
+        9,
+        8,
+        17,
+        34
+      ],
+      "floor": [
+        61,
+        81,
+        91,
+        91,
+        97,
+        100,
+        98,
+        92,
+        88,
+        76,
+        50
+      ],
+      "curved": true
+    },
+    {
+      "id": "moonveil",
+      "compass": "aurexa/native-premium-v1/moonveil-compass-v2.png",
+      "compass_aspect": 3.2643504531722054,
+      "compass_crop": [
+        6,
+        30,
+        2167,
+        692
+      ],
+      "material": "aurexa/moonveil/Card.png",
+      "material_crop": [
+        0,
+        0,
+        128,
+        128
+      ],
+      "material_average": [
+        0.09979545514374293,
+        0.09979545514374293,
+        0.09979545514374293
+      ],
+      "dark_patch": [
+        0.03753063725490196,
+        0.03753063725490196,
+        0.03753063725490196
+      ],
+      "light_patch": [
+        0.20993321717096167,
+        0.20993321717096167,
+        0.20993321717096167
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/moonveil-dock-v3.png",
+      "dock_crop": [
+        10,
+        63,
+        2162,
+        583
+      ],
+      "roof": [
+        9,
+        16,
+        20,
+        9,
+        5,
+        5,
+        5,
+        9,
+        20,
+        16,
+        9
+      ],
+      "floor": [
+        25,
+        45,
+        70,
+        85,
+        94,
+        99,
+        94,
+        85,
+        70,
+        45,
+        25
+      ],
+      "curved": true
+    },
+    {
+      "id": "contact_sheet",
+      "compass": "aurexa/native-premium-v1/contact_sheet-compass-v2.png",
+      "compass_aspect": 3.9943396226415095,
+      "compass_crop": [
+        18,
+        88,
+        2135,
+        618
+      ],
+      "material": "aurexa/contact_sheet/ThemeTile.png",
+      "material_crop": [
+        242,
+        4,
+        480,
+        104
+      ],
+      "material_average": [
+        0.30148179271708686,
+        0.2826450815620366,
+        0.26364524633382763
+      ],
+      "dark_patch": [
+        0.10301659125188536,
+        0.09905480140774259,
+        0.09091000502765209
+      ],
+      "light_patch": [
+        0.5927668845315904,
+        0.5619063180827887,
+        0.5325708061002179
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/contact_sheet-dock-v3.png",
+      "dock_crop": [
+        9,
+        140,
+        2165,
+        541
+      ],
+      "roof": [
+        15,
+        6,
+        6,
+        11,
+        6,
+        6,
+        6,
+        11,
+        6,
+        6,
+        15
+      ],
+      "floor": [
+        75,
+        94,
+        94,
+        88,
+        94,
+        94,
+        94,
+        88,
+        94,
+        94,
+        75
+      ],
+      "curved": false
+    },
+    {
+      "id": "arcade_cabinet",
+      "compass": "aurexa/native-premium-v1/originals/arcade_cabinet-compass.png",
+      "compass_aspect": 4.0,
+      "compass_crop": [
+        0,
+        0,
+        1024,
+        256
+      ],
+      "material": "aurexa/native-premium-v1/originals/arcade_cabinet-status.png",
+      "material_crop": [
+        56,
+        56,
+        200,
+        200
+      ],
+      "material_average": [
+        0.05516956749323897,
+        0.07252838243370398,
+        0.15943408119125144
+      ],
+      "dark_patch": [
+        0.04377849052845543,
+        0.06063833182743754,
+        0.14840285052274382
+      ],
+      "light_patch": [
+        0.18941093411936585,
+        0.21566399750728024,
+        0.28870803227572783
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.6596923076923077,
+      "dock": "aurexa/native-premium-v1/arcade_cabinet-dock-v3.png",
+      "dock_crop": [
+        14,
+        156,
+        2158,
+        546
+      ],
+      "roof": [
+        21,
+        8,
+        8,
+        3,
+        3,
+        3,
+        3,
+        3,
+        8,
+        8,
+        21
+      ],
+      "floor": [
+        83,
+        88,
+        95,
+        95,
+        100,
+        100,
+        100,
+        95,
+        95,
+        88,
+        83
+      ],
+      "curved": false
+    },
+    {
+      "id": "paper_district",
+      "compass": "aurexa/native-premium-v1/paper_district-compass-v2.png",
+      "compass_aspect": 3.3073394495412844,
+      "compass_crop": [
+        4,
+        11,
+        2167,
+        665
+      ],
+      "material": "aurexa/native-premium-v1/originals/paper_district-status.png",
+      "material_crop": [
+        28,
+        28,
+        100,
+        100
+      ],
+      "material_average": [
+        0.1089165758896151,
+        0.14412596828854998,
+        0.327969922536916
+      ],
+      "dark_patch": [
+        0.07649479544904382,
+        0.14059549745824257,
+        0.3334785766158315
+      ],
+      "light_patch": [
+        0.7100459937061244,
+        0.20150084725248124,
+        0.16005809731299928
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.7982608695652174,
+      "dock": "aurexa/native-premium-v1/paper_district-dock-v3.png",
+      "dock_crop": [
+        15,
+        193,
+        2157,
+        515
+      ],
+      "roof": [
+        20,
+        12,
+        12,
+        5,
+        5,
+        5,
+        5,
+        5,
+        12,
+        12,
+        20
+      ],
+      "floor": [
+        84,
+        92,
+        92,
+        100,
+        100,
+        100,
+        100,
+        100,
+        92,
+        92,
+        84
+      ],
+      "curved": false
+    },
+    {
+      "id": "sample_room",
+      "compass": "aurexa/native-premium-v1/sample_room-compass-v2.png",
+      "compass_aspect": 3.9741219963031424,
+      "compass_crop": [
+        7,
+        73,
+        2157,
+        614
+      ],
+      "material": "aurexa/native-premium-v1/originals/sample_room-status.png",
+      "material_crop": [
+        28,
+        28,
+        100,
+        100
+      ],
+      "material_average": [
+        0.13385908375695957,
+        0.12382746308399903,
+        0.12716654563059793
+      ],
+      "dark_patch": [
+        0.12006778019849915,
+        0.11188574195110143,
+        0.11779230210602759
+      ],
+      "light_patch": [
+        0.6401839748244977,
+        0.5823287339627209,
+        0.49111595255386103
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.7084931506849315,
+      "dock": "aurexa/native-premium-v1/sample_room-dock-v3.png",
+      "dock_crop": [
+        9,
+        164,
+        2164,
+        529
+      ],
+      "roof": [
+        14,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        14
+      ],
+      "floor": [
+        87,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        87
+      ],
+      "curved": false
+    },
+    {
+      "id": "night_service",
+      "compass": "aurexa/native-premium-v1/night_service-compass-v2.png",
+      "compass_aspect": 4.476987447698745,
+      "compass_crop": [
+        16,
+        108,
+        2156,
+        586
+      ],
+      "material": "aurexa/native-premium-v1/originals/night_service-status.png",
+      "material_crop": [
+        28,
+        28,
+        100,
+        100
+      ],
+      "material_average": [
+        0.09803921568627451,
+        0.16470588235294117,
+        0.23529411764705882
+      ],
+      "dark_patch": [
+        0.09803921568627451,
+        0.16470588235294117,
+        0.23529411764705882
+      ],
+      "light_patch": [
+        0.09803921568627451,
+        0.16470588235294117,
+        0.23529411764705882
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/night_service-dock-v3.png",
+      "dock_crop": [
+        13,
+        29,
+        2157,
+        596
+      ],
+      "roof": [
+        13,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        13
+      ],
+      "floor": [
+        85,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        85
+      ],
+      "curved": false
+    },
+    {
+      "id": "kitty_hotline",
+      "compass": "aurexa/native-premium-v1/kitty_hotline-compass-v2.png",
+      "compass_aspect": 3.0916905444126073,
+      "compass_crop": [
+        8,
+        8,
+        2166,
+        706
+      ],
+      "material": "aurexa/native-premium-v1/originals/kitty_hotline-status.png",
+      "material_crop": [
+        28,
+        21,
+        100,
+        75
+      ],
+      "material_average": [
+        0.21764705882352942,
+        0.0784313725490196,
+        0.16470588235294117
+      ],
+      "dark_patch": [
+        0.17516339869281045,
+        0.060784313725490195,
+        0.13137254901960785
+      ],
+      "light_patch": [
+        0.2593837535014006,
+        0.0957983193277311,
+        0.19719887955182072
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/kitty_hotline-dock-v3.png",
+      "dock_crop": [
+        8,
+        140,
+        2163,
+        583
+      ],
+      "roof": [
+        18,
+        9,
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        4,
+        9,
+        18
+      ],
+      "floor": [
+        83,
+        94,
+        98,
+        98,
+        99,
+        100,
+        99,
+        98,
+        98,
+        94,
+        83
+      ],
+      "curved": true
+    },
+    {
+      "id": "chromaforge",
+      "compass": "aurexa/native-premium-v1/chromaforge-compass-v2.png",
+      "compass_aspect": 3.287022900763359,
+      "compass_crop": [
+        10,
+        23,
+        2163,
+        678
+      ],
+      "material": "aurexa/native-premium-v1/originals/chromaforge-status.png",
+      "material_crop": [
+        49,
+        42,
+        175,
+        150
+      ],
+      "material_average": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dark_patch": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "light_patch": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/chromaforge-dock-v3.png",
+      "dock_crop": [
+        1,
+        112,
+        2172,
+        521
+      ],
+      "roof": [
+        21,
+        4,
+        4,
+        4,
+        11,
+        11,
+        11,
+        4,
+        4,
+        4,
+        21
+      ],
+      "floor": [
+        82,
+        95,
+        95,
+        95,
+        100,
+        100,
+        100,
+        95,
+        95,
+        95,
+        82
+      ],
+      "curved": false
+    },
+    {
+      "id": "lumen_grove",
+      "compass": "aurexa/native-premium-v1/lumen_grove-compass-v2.png",
+      "compass_aspect": 3.0638297872340425,
+      "compass_crop": [
+        6,
+        14,
+        2166,
+        719
+      ],
+      "material": "aurexa/native-premium-v1/originals/lumen_grove-status.png",
+      "material_crop": [
+        49,
+        42,
+        175,
+        150
+      ],
+      "material_average": [
+        0.7830226370833991,
+        0.5840691252586995,
+        0.997638528647389
+      ],
+      "dark_patch": [
+        0.6,
+        0.6,
+        1.0
+      ],
+      "light_patch": [
+        1.0,
+        0.7203822705552809,
+        0.9312901631240732
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/lumen_grove-dock-v3.png",
+      "dock_crop": [
+        9,
+        144,
+        2163,
+        550
+      ],
+      "roof": [
+        22,
+        17,
+        11,
+        5,
+        2,
+        1,
+        2,
+        5,
+        11,
+        17,
+        22
+      ],
+      "floor": [
+        80,
+        83,
+        87,
+        93,
+        98,
+        100,
+        98,
+        93,
+        87,
+        83,
+        80
+      ],
+      "curved": true
+    },
+    {
+      "id": "sunstone_relay",
+      "compass": "aurexa/native-premium-v1/sunstone_relay-compass-v2.png",
+      "compass_aspect": 3.175,
+      "compass_crop": [
+        7,
+        13,
+        2166,
+        693
+      ],
+      "material": "aurexa/native-premium-v1/originals/sunstone_relay-status.png",
+      "material_crop": [
+        49,
+        42,
+        175,
+        150
+      ],
+      "material_average": [
+        0.9449492262496819,
+        0.677292529280686,
+        0.41706491483734665
+      ],
+      "dark_patch": [
+        0.7906520747834017,
+        0.4160510715914273,
+        0.2302781577747378
+      ],
+      "light_patch": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 0.65,
+      "dock": "aurexa/native-premium-v1/sunstone_relay-dock-v3.png",
+      "dock_crop": [
+        14,
+        71,
+        2101,
+        584
+      ],
+      "roof": [
+        21,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        7,
+        9,
+        18,
+        23
+      ],
+      "floor": [
+        86,
+        95,
+        95,
+        95,
+        95,
+        95,
+        95,
+        94,
+        90,
+        85,
+        80
+      ],
+      "curved": false
+    }
+  ],
+  "copies": [
+    {
+      "source": "design\\premium-hud-packs\\arcade_cabinet\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/arcade_cabinet-compass.png",
+      "sha256": "ef749b4823ae8c0cb4670bd643fce85ceed935a693c6b0c24f7372fe425f7599"
+    },
+    {
+      "source": "design\\premium-hud-packs\\arcade_cabinet\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/arcade_cabinet-dock.png",
+      "sha256": "27b1aafb624f934abb8227d4c6bd0f3f75585925b035614ffaf3556531a9042b"
+    },
+    {
+      "source": "design\\premium-hud-packs\\arcade_cabinet\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/arcade_cabinet-status.png",
+      "sha256": "06d77f551067b2b66ee51ce6488643837bac830ab43d9dfa904092d7657147bb"
+    },
+    {
+      "source": "design\\premium-hud-packs\\paper_district\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/paper_district-compass.png",
+      "sha256": "a1acbdd22ccf7690596b7295839e5f3db4aee60d0018d7b28634f707aa040178"
+    },
+    {
+      "source": "design\\premium-hud-packs\\paper_district\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/paper_district-dock.png",
+      "sha256": "22f6d609370a8444db4d3077c9f8100016d5d1fcfe20891972446481f67742dc"
+    },
+    {
+      "source": "design\\premium-hud-packs\\paper_district\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/paper_district-status.png",
+      "sha256": "76116dd1734b843891c4475a9b698d6a49735eb085359a2c52d76a0e9f0cf5fd"
+    },
+    {
+      "source": "design\\premium-hud-packs\\sample_room\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/sample_room-compass.png",
+      "sha256": "a890f547013ec36b55b9ae687639beedec68ff97ee3c9c59b02821f40d6c5493"
+    },
+    {
+      "source": "design\\premium-hud-packs\\sample_room\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/sample_room-dock.png",
+      "sha256": "b8547024f8fb0317f4a75de9fedb9a9371da43e3a188c74b68ab416cd68555a2"
+    },
+    {
+      "source": "design\\premium-hud-packs\\sample_room\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/sample_room-status.png",
+      "sha256": "d197141f0c265de43a48dcee4b74760ac7950b4f2b90717875f248ee7d884c2f"
+    },
+    {
+      "source": "design\\premium-hud-packs\\night_service\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/night_service-compass.png",
+      "sha256": "c87e8b356744b9cf5d3101979f1da2224ae1121759fc82dfc426ce418edf140c"
+    },
+    {
+      "source": "design\\premium-hud-packs\\night_service\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/night_service-dock.png",
+      "sha256": "096bb8f0f59134e02e88458d537eae59ff5c66021580d7386f53c3025eda1abe"
+    },
+    {
+      "source": "design\\premium-hud-packs\\night_service\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/night_service-status.png",
+      "sha256": "0b562ad431a9050d00098756539ad7acc4c1ab9ac3dc8c53ee4972450070ae0d"
+    },
+    {
+      "source": "design\\premium-hud-packs\\Kitty-Hotline.zip!kitty_hotline/compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/kitty_hotline-compass.png",
+      "sha256": "e3ad14affb6d632fce930c21583e7ab557d77c135d2fb7f49d598f40ec67598a"
+    },
+    {
+      "source": "design\\premium-hud-packs\\Kitty-Hotline.zip!kitty_hotline/dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/kitty_hotline-dock.png",
+      "sha256": "b23e88bb2d3d686fe38ffde40a75baf67fe63ab376cb04110e9999f2a43c21e2"
+    },
+    {
+      "source": "design\\premium-hud-packs\\Kitty-Hotline.zip!kitty_hotline/status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/kitty_hotline-status.png",
+      "sha256": "ae55c67735c72cdef48b9dcdc245221873b1476661094c9a33587a7dda96fd9b"
+    },
+    {
+      "source": "design\\premium-hud-packs\\chromaforge\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/chromaforge-compass.png",
+      "sha256": "a93f4b4a38d374dcf892a45dbf0c6c9482889698efea669c75bcbd7c4039d09e"
+    },
+    {
+      "source": "design\\premium-hud-packs\\chromaforge\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/chromaforge-dock.png",
+      "sha256": "ccd63b4c1ea02ffa15846530a7e1c9680ba7fc9c7e3c0bac2fb39db12c6adbf3"
+    },
+    {
+      "source": "design\\premium-hud-packs\\chromaforge\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/chromaforge-status.png",
+      "sha256": "6d0323646bf99ef462a89596e383febebafbb507bbf203adbc74fcd0d3950d38"
+    },
+    {
+      "source": "design\\premium-hud-packs\\lumen_grove\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/lumen_grove-compass.png",
+      "sha256": "c3f4267c894134581845e7138a163afe4a4379f52e9b265ac1bc6d1856ec243b"
+    },
+    {
+      "source": "design\\premium-hud-packs\\lumen_grove\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/lumen_grove-dock.png",
+      "sha256": "5e928db5a83614550d8d5e8700c1c004fb5af682b75c8388abb97c1a18664993"
+    },
+    {
+      "source": "design\\premium-hud-packs\\lumen_grove\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/lumen_grove-status.png",
+      "sha256": "693b35adbef53ea4e033a29704702a0988e2f6ce9aa4c9910e36c19340253a56"
+    },
+    {
+      "source": "design\\premium-hud-packs\\sunstone_relay\\compass.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/sunstone_relay-compass.png",
+      "sha256": "ee48a1757ad4ae8447c27fd39bb6a8bb3b2c04529418457fc687b0877986fc3f"
+    },
+    {
+      "source": "design\\premium-hud-packs\\sunstone_relay\\dock.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/sunstone_relay-dock.png",
+      "sha256": "de9ed5a58a214d32a4856aa9e6f766cd44bb3949a360a3c2ddc6ec1a69eec5a6"
+    },
+    {
+      "source": "design\\premium-hud-packs\\sunstone_relay\\status.png",
+      "target": "indra/newview/skins/default/textures/aurexa/native-premium-v1/originals/sunstone_relay-status.png",
+      "sha256": "b4bbfbaec9c619c2bbcab207b63132ede92398fbc8684cf8113816fe66d62c6a"
+    }
+  ]
+}

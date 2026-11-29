@@ -426,6 +426,7 @@ public:
 }
 
 bool RPCreatorMode::active(){return running;}
+bool RPCreatorMode::transitionPending(){return changing||restorePending||pendingClassic>=0;}
 bool RPCreatorMode::available()
 {
     return LLStartUp::getStartupState()>=STATE_STARTED && gAgent.getID().notNull() && gAgent.getRegion()

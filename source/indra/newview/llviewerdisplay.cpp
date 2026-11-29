@@ -25,10 +25,16 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaurexatextfx.h"
 #include "llaelorealism.h"
+#include "llaeloholo.h"
+#include "llaurexatools.h"
+#include "rpspaces/llrpspaces.h"
+#include "rpflow/llrpflow.h"
 #include "llaeloappearance.h"
 #include "llaelophotostudio.h"
 #include "llaeloreplay.h"
+#include "rpphotostudio/rpphotocapture.h"
 #include "llaurexavisibility.h"
 #include "llrptopbar.h"
 
@@ -665,7 +671,8 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     if (LLViewerCamera::instanceExists())
     {
         LLViewerCamera::getInstance()->setZoomParameters(zoom_factor, subfield);
-        LLViewerCamera::getInstance()->setNear(MIN_NEAR_PLANE);
+        // Build mode and the decoration grid slice the roof off from above.
+        LLViewerCamera::getInstance()->setNear(AurexaTools::cutawayNear(MIN_NEAR_PLANE));
     }
 
     //////////////////////////
@@ -1523,7 +1530,7 @@ void updateAppearanceBlur()
     const bool requested = appearanceRequested;
     appearanceRequested = false;
     const auto& tokens = AeloAppearance::tokens;
-    if (!tokens.glassBackdrop || tokens.reduceTransparency ||
+    if ((!tokens.glassBackdrop && !RPSpaces::overviewActive()) || tokens.reduceTransparency ||
         gSnapshot || gDisconnected || AurexaVisibility::active() || !gFocusMgr.getAppHasFocus() ||
         !gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI) || !gGlowProgram.isComplete() ||
         !gPipeline.mScreenTriangleVB || LLRenderTarget::getCurrentBoundTarget())
@@ -1646,6 +1653,8 @@ void render_ui(F32 zoom_factor, int subfield)
     {
         AeloReplay::beginFrame();
         AeloReplay::capture(AeloReplay::Stage::World);
+        // Photo Studio instant shutter: copy the finished world frame before HUD/UI.
+        RPPhotoCapture::frame();
     }
 
     {
@@ -1842,6 +1851,7 @@ void render_ui_3d()
 
 void render_ui_2d()
 {
+    RPFlow::Scope flowUI(RPFlow::Task::UI, false);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
     LLGLSUIDefault gls_ui;
 
@@ -1890,9 +1900,11 @@ void render_ui_2d()
 
 
     // Orbit has live motion and needs the full-resolution UI pass.
+    const bool animatedText=AurexaTextFX::consumeUIAnimation();
+    if(animatedText)LLView::sDirtyRect=gViewerWindow->getWindowRectScaled();
     if (LLPipeline::RenderUIBuffer && !RPTopBar::presented() && !AeloAppearance::tokens.glassBackdrop)
     {
-        if (LLView::sIsRectDirty)
+        if (LLView::sIsRectDirty || animatedText)
         {
             LLView::sIsRectDirty = false;
             LLRect t_rect;
@@ -1950,7 +1962,7 @@ void render_ui_2d()
         gGL.end();
         gUIProgram.unbind();
     }
-    else
+    else if (!AeloHolo::drawInterface(!gSnapshot && zoom_factor <= 1.f))
     {
         gViewerWindow->draw();
     }

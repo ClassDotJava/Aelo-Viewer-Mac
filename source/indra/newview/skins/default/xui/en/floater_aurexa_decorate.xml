@@ -34,6 +34,7 @@
       <check_box name="grid_enabled" label="Enable decorator snapping" left="18" top="94" width="610" height="24" control_name="AurexaDecoratorSnap" />
       <button name="draw_grid" label="Draw grid box" left="18" top="132" width="180" height="28" />
       <button name="clear_grid" label="Remove box" left="218" top="132" width="180" height="28" />
+      <button name="look_above" label="Look from above" left="418" top="132" width="200" height="28" tool_tip="Look straight down at the grid box with the roof cut away" />
       <spinner name="spacing" label="Grid spacing (m)" left="18" top="180" width="190" label_width="105" height="24" initial_value="0.25" min_val="0.01" max_val="10" increment="0.01" decimal_digits="2" control_name="AurexaDecoratorSpacing" />
       <spinner name="height" label="Box height (m)" left="230" top="180" width="190" label_width="105" height="24" initial_value="3" min_val="0.1" max_val="64" increment="0.1" decimal_digits="2" />
       <button name="grid_height" label="Apply height" left="444" top="178" width="160" height="28" />

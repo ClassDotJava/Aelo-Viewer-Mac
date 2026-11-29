@@ -1,6 +1,31 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd>
   <map>
+    <key>AeloTourProgress</key>
+    <map>
+      <key>Comment</key>
+      <string>Beginner tour: the lesson reached and whether it was finished or skipped.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloHideOnlineStatus</key>
+    <map>
+      <key>Comment</key>
+      <string>Only friends and groups can see when you are online (set from Settings).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloFavoriteOutfits</key><map><key>Comment</key><string>Outfits marked as favourites in Outfits &amp; Appearance (folder ids).</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array /></map>
+    <key>AeloPinnedChats</key><map><key>Comment</key><string>Chats pinned to the top of the conversation list (session ids).</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array /></map>
+    <key>AeloInventorySortRules</key><map><key>Comment</key><string>Sort inventory: your rules, an array of {match, folder}. Names containing a match go to that folder.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array /></map>
     <key>AeloStoreOverrides</key><map><key>Comment</key><string>Per-store custom/plain presentation overrides for this resident.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
 
     <key>AeloNativeThemeMigrated</key>
@@ -51,6 +76,17 @@
     <map>
       <key>Comment</key>
       <string>Local undo record for the last confirmed Product Packaging move batch.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>AeloRigPreviewRecent</key>
+    <map>
+      <key>Comment</key>
+      <string>Files recently opened in Rig Preview, newest first (local paths).</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

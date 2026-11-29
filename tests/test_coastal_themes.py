@@ -6,6 +6,7 @@ from generate_premium_073 import STUB
 R=Path(__file__).resolve().parents[1];UI=R/'source/indra/llui';T=R/'source/indra/newview/skins/default/textures'
 KEYS=('cozy_breeze','dreem')
 def build(folder):
+ if os.name != 'nt':raise unittest.SkipTest('This standalone drawing fixture requires Windows MSVC tools.')
  p=Path(folder);(p/'stub.h').write_text(STUB)
  for name in ('llui.h','lluiimage.h','llrender2dutils.h'):(p/name).write_text('#include "stub.h"\n')
  for name in ('llaelocoastal.h','llaelomoonveil.h','llaurexarpstyle.h','llaurexamacos.h','llaurexapremium.h','llaurexaatelier.h'):shutil.copyfile(UI/name,p/name)

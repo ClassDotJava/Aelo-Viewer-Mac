@@ -1,6 +1,7 @@
 /** Isolated RP manager. No simulator writes, teleports, or shared needs. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarp.h"
+#include "llnotificationsutil.h"
 #include "rpcreatormode/llrpcreatormode.h"
 #include "llviewercontrol.h"
 #include "llsdutil.h"
@@ -335,7 +336,14 @@ void AurexaRP::setInteractionSpeed(InteractionKind kind,std::string_view type,do
 std::string AurexaRP::status(){return message;}
 void AurexaRP::setStatus(const std::string& value){message=value.substr(0,300);}
 void AurexaRP::notice(const std::string& text){
- setStatus(text);LLChat chat;chat.mText="Roleplay: "+text;chat.mSourceType=CHAT_SOURCE_SYSTEM;if(auto* floater=LLFloaterReg::getTypedInstance<LLFloaterIMNearbyChat>("nearby_chat"))floater->addMessage(chat,false,LLSD());
+ setStatus(text);
+ // A notification toast, as the redesign shows them, not a chat line.
+ // Repeats of the same message within a few seconds are dropped.
+ static std::string last;static F64 lastAt=-100.;
+ const F64 now=LLFrameTimer::getElapsedSeconds();
+ if(text==last&&now-lastAt<4.)return;
+ last=text;lastAt=now;
+ LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("AeloRoleplayNotice",args);
 }
 void AurexaRP::setStats(const AurexaRPStats::Values& next){if(!active())return;values=next;for(auto& n:values)n=AurexaRPStats::finite(n);dirty=true;}
 bool AurexaRP::paused(){return savedData()["options"]["paused"].asBoolean()||awayPause||creatorPause;}
@@ -674,6 +682,7 @@ void AurexaRP::update()
 }
 void AurexaRP::drawOverlay(S32 width,S32 height){
  if(!active()||creatorPause||width<1||height<1)return;
+ AurexaRPObjects::drawTags();
  const auto threshold=configuration["critical"].asReal();
  const bool health=gSavedPerAccountSettings.getBOOL("AurexaRPConsequences")&&(collapsed()||values[Health]<=threshold);
  const bool sanity=savedData()["options"]["sanity_vignette"].asBoolean()&&values[Sanity]<=threshold;

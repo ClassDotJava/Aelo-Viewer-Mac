@@ -113,16 +113,33 @@ int main(){
 #include <vector>
 #include <utility>
 using namespace RPPhotoStudio;
+bool overlap(Rect a,Rect b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
 void inside(Rect a,int w,int h){assert(a.x>=0&&a.y>=0&&a.w>0&&a.h>0&&a.x+a.w<=w&&a.y+a.h<=h);}
-void distinct(const std::vector<Rect>& a){for(size_t i=0;i<a.size();++i)for(size_t j=i+1;j<a.size();++j)assert(!(a[i].x<a[j].x+a[j].w&&a[i].x+a[i].w>a[j].x&&a[i].y<a[j].y+a[j].h&&a[i].y+a[i].h>a[j].y));}
-void check(int w,int h){auto p=layout(w,h);for(auto r:{p.header,p.quick,p.bottom,p.drawer,p.review})inside(r,w,h);for(auto r:{p.brand,p.classic,p.exit,p.keep})inside(r,p.header.w,p.header.h);distinct({p.brand,p.classic,p.exit,p.keep});
- std::vector<Rect> buttons;for(auto r:p.actions){inside(r,p.quick.w,p.quick.h);buttons.push_back(r);}distinct(buttons);buttons.clear();
- for(auto r:p.lenses)buttons.push_back(r);for(auto r:p.modes)buttons.push_back(r);for(auto r:{p.shutter,p.gallery,p.pro,p.timer,p.guides,p.status})buttons.push_back(r);for(auto r:buttons)inside(r,p.bottom.w,p.bottom.h);distinct(buttons);
+void distinct(const std::vector<Rect>& a){for(size_t i=0;i<a.size();++i)for(size_t j=i+1;j<a.size();++j)assert(!overlap(a[i],a[j]));}
+void check(int w,int h){auto p=layout(w,h);
+ for(auto r:{p.header,p.quick,p.bottom,p.drawer,p.review,p.status})inside(r,w,h);
+ for(auto r:{p.brand,p.classic,p.exit,p.keep})inside(r,p.header.w,p.header.h);
+ distinct({p.brand,p.classic,p.exit,p.keep});
+ std::vector<Rect> v;
+ for(auto r:p.actions){inside(r,p.quick.w,p.quick.h);v.push_back(r);}
+ distinct(v);v.clear();
+ for(auto r:p.lenses)v.push_back(r);
+ for(auto r:p.modes)v.push_back(r);
+ for(auto r:{p.shutter,p.gallery,p.timer,p.guides,p.aspect,p.quality})v.push_back(r);
+ for(auto r:v)inside(r,p.bottom.w,p.bottom.h);
+ distinct(v);
  inside(p.drawerTitle,p.drawer.w,p.drawer.h);inside(p.drawerClose,p.drawer.w,p.drawer.h);inside(p.tabs,p.drawer.w,p.drawer.h);
- buttons={p.reviewTitle,p.reviewSurface};for(auto r:p.reviewActions)buttons.push_back(r);for(auto r:buttons)inside(r,p.review.w,p.review.h);distinct(buttons);
- assert(p.quick.y>=p.bottom.h);assert(p.drawer.y>=p.bottom.h&&p.drawer.y+p.drawer.h<=p.quick.y);
+ v={p.reviewTitle,p.reviewSurface,p.filmstrip,p.folder};
+ for(auto r:p.reviewActions)v.push_back(r);
+ for(auto r:p.reviewOptions)v.push_back(r);
+ for(auto r:v)inside(r,p.review.w,p.review.h);
+ distinct(v);
+ // The tool rail, deck, status pill and drawer never cover one another.
+ distinct({p.header,p.quick,p.bottom,p.status,p.drawer});
+ assert(p.rail==!p.compact&&p.shutter.w>=72&&p.gallery.w>=56);
 }
-int main(){for(auto size:{std::pair{1920,1080},std::pair{2560,1440},std::pair{3840,2160}})for(double scale:{.6,.8,1.,1.25,1.5})check(int(size.first/scale),int(size.second/scale));for(auto size:{std::pair{320,720},std::pair{390,844},std::pair{736,960},std::pair{900,720},std::pair{1024,768}})check(size.first,size.second);}
+int main(){for(auto size:{std::pair{1920,1080},std::pair{2560,1440},std::pair{3840,2160}})for(double scale:{.6,.8,1.,1.25,1.5})check(int(size.first/scale),int(size.second/scale));
+ for(auto size:{std::pair{320,720},std::pair{390,844},std::pair{736,960},std::pair{900,720},std::pair{1024,768},std::pair{1280,720},std::pair{1366,768},std::pair{649,700}})check(size.first,size.second);}
 ''')
 
  def test_resource_names_settings_and_module_registration(self):
@@ -131,7 +148,8 @@ int main(){for(auto size:{std::pair{1920,1080},std::pair{2560,1440},std::pair{38
   names=[n.get('name') for root in roots for n in root.iter() if n.get('name')]
   self.assertEqual(len(names),len(set(names)))
   refs=set(re.findall(r'(?:getChild|findChild)<[^>]+>\("([^"]+)"\)',source))
-  self.assertFalse(refs-set(names)-{'rp_shutter'})
+  # The shutter and gallery thumbnail are native buttons created in code.
+  self.assertFalse(refs-set(names)-{'rp_shutter','rp_gallery'})
   cmake=(NV/'CMakeLists.txt').read_text(encoding='utf-8')
   for p in MODULE.iterdir():
    if p.suffix in ('.h','.cpp'): self.assertIn('rpphotostudio/'+p.name,cmake)

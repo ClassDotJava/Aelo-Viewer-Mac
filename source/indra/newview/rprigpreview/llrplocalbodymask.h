@@ -77,6 +77,7 @@ inline void update()
         if(!model.error.empty()) { state.hidden={}; return; }
         if(custom.surfaces.size()+model.surfaces.size()>96) { state.hidden={}; return; }
         custom.surfaces.insert(custom.surfaces.end(),std::make_move_iterator(model.surfaces.begin()),std::make_move_iterator(model.surfaces.end()));
+        custom.hidden.insert(custom.hidden.end(),std::make_move_iterator(model.hidden.begin()),std::make_move_iterator(model.hidden.end()));
         captured.insert(item);
     }
     const auto main=LL::WorkQueue::getInstance("mainloop"), worker=LL::WorkQueue::getInstance("General");
@@ -91,7 +92,7 @@ inline void update()
         for(std::size_t i=0;i<fields.size();++i)forced[i]=choices[fields[i]].asBoolean();
         if(choices["standard_feet"].asBoolean())forced[4]=forced[5]=true;
         if(choices["standard_extremities"].asBoolean())forced[2]=forced[3]=forced[4]=forced[5]=true;
-        result.hidden=BodyPolicy::replacements(coverage(body,standard),coverage(custom,rig),forced);
+        result.hidden=BodyPolicy::declaredReplacements(coverage(body,standard),coverage(custom,rig),forced);
         for(std::size_t i=0;i<body.surfaces.size()&&i<3;++i)
         {
             const auto& surface=body.surfaces[i]; auto& regions=result.regions[i];

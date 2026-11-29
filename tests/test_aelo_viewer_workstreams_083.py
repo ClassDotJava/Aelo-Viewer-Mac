@@ -17,8 +17,10 @@ class ViewerWorkstreams(unittest.TestCase):
     def test_preferences_keep_native_panels_and_inventory_bindings(self):
         classic = xui("floater_preferences.xml").find("tab_container")
         current = xui("floater_aelo_preferences.xml").find("tab_container")
-        self.assertEqual([p.attrib["name"] for p in classic] + ["aelo_rlv"],
-                         [p.attrib["name"] for p in current])
+        # Every classic tab stays, in order; Aelo adds its own tabs between them.
+        aelo_only = {"aelo_avatar_loading", "aelo_poses", "aelo_chat_media", "aelo_rlv"}
+        self.assertEqual([p.attrib["name"] for p in classic],
+                         [p.attrib["name"] for p in current if p.attrib["name"] not in aelo_only])
         original = xui("panel_preferences_aurexa_inventory.xml")
         current = xui("panel_aelo_preferences_inventory.xml")
         bindings = lambda panel: {

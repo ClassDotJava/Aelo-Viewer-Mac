@@ -6,7 +6,7 @@
 #include <string_view>
 
 // No viewer/UI dependencies. Font-atlas alpha is the mask; this only changes
-// foreground RGB, never the glyph coverage, layout, hit testing or message data.
+// foreground ink and subtle accents, never glyph positions, layout or data.
 namespace AurexaTextFX {
 enum class Kind { None, Crimson, Eclipse, Lofi, Sakura, Velvet, Static, Water, Mecha, Moonveil, ContactSheet,
     Bioluminescent, Footlights, Arcade, Paper, Stitch, NightService, KittyHotline };
@@ -17,6 +17,12 @@ struct Settings {
     float phase=0.f;
     float unitsPerPixel=1.f;
 };
+// Share the effect, clock and pattern across chat surfaces. Adapt only ink
+// contrast to the actual backdrop, without adding an embossed outline.
+inline Settings chatSettings(Settings value, bool surfaceDark){
+    value.dark=surfaceDark;
+    return value;
+}
 // A character owns its pattern. Font size, DPI, line wrapping, alignment and
 // window/world position must not select a different part of the animation.
 inline Settings glyphSettings(Settings value, int codepoint, float lineHeight){
@@ -42,6 +48,11 @@ struct GlyphScope {
     GlyphScope(const GlyphScope&)=delete;GlyphScope& operator=(const GlyphScope&)=delete;
 };
 inline bool active(){return glyphs() && settings().kind!=Kind::None;}
+// The native retained UI buffer must repaint while a visible UI text segment
+// animates. Only UI segments mark this; world name tags do not dirty the UI.
+inline bool uiAnimation=false;
+inline void markUIAnimation(){if(active() && settings().motion && settings().strength>0.f)uiAnimation=true;}
+inline bool consumeUIAnimation(){const bool value=uiAnimation;uiAnimation=false;return value;}
 inline float clamp(float v){return std::max(0.f,std::min(1.f,v));}
 inline Kind kind(std::string_view style){
     if(style=="crimson_court")return Kind::Crimson;
@@ -166,7 +177,18 @@ inline RGB ink(const Settings& s,float x,float y){
     return base;
 }
 inline RGB glyphInk(const Settings& s,float x,float y){
-    return ink(s,s.phase+x*s.unitsPerPixel,y*s.unitsPerPixel);
+    const float nx=x*s.unitsPerPixel,ny=y*s.unitsPerPixel;
+    auto rgb=ink(s,s.phase+nx,ny);
+    if(s.motion && s.kind!=Kind::None && s.strength>0.f){
+        // A visible travelling sheen, including on silver/monochrome recipes.
+        // Keep the equipped hue; a tiny near-white interpolation looked static
+        // on small chat glyphs, on a light paper surface.
+        const bool scan=s.kind==Kind::Static || s.kind==Kind::Mecha || s.kind==Kind::Arcade;
+        const float pass=silk((scan?ny*.65f:nx*.31f+ny*.19f)-s.time*(scan?2.8f:1.9f)+s.phase*.13f);
+        const float shade=1.f-(s.dark?.18f:.12f)*clamp(s.strength)*(1.f-pass);
+        for(auto& channel:rgb)channel*=shade;
+    }
+    return rgb;
 }
 // Accents are separate from the font atlas and stay within six screen pixels.
 struct AuraVertex { float x,y; RGB rgb; float alpha; };
@@ -174,6 +196,7 @@ constexpr int MaxAuraParticles=24,MaxAuraVertices=MaxAuraParticles*72;
 struct AuraMesh { std::array<AuraVertex,MaxAuraVertices> vertices; int count=0,particles=0; };
 inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,float right,float bottom,float opacity,int index){
  if(s.kind==Kind::None || !s.motion || s.strength<=0.f || opacity<=0.f || right<=left || top<=bottom || mesh.particles>=MaxAuraParticles)return;
+ const float clipLeft=left-6.f,clipRight=right+6.f,clipBottom=bottom-6.f,clipTop=top+6.f;
  if(s.kind==Kind::ContactSheet){
   const float pass=std::fmod(s.time+float(index)*.035f,4.f);
   if(pass>.82f)return;
@@ -196,7 +219,7 @@ inline void appendAura(AuraMesh& mesh,const Settings& s,float left,float top,flo
  const float cx=left+(right-left)*(.25f+.5f*wave(seed));
  const float cy=(index%2==0?top:bottom)+(index%2==0?1.f:-1.f)*(1.f+1.5f*wave(s.time+seed));
  const RGB rgb=glyphInk(s,0.f,top-bottom);
- const auto put=[&](float x,float y,float a){mesh.vertices[mesh.count++]={x,y,rgb,a};};
+ const auto put=[&](float x,float y,float a){mesh.vertices[mesh.count++]={std::max(clipLeft,std::min(clipRight,x)),std::max(clipBottom,std::min(clipTop,y)),rgb,a};};
  const auto triangle=[&](float x0,float y0,float x1,float y1,float x2,float y2,float a){put(x0,y0,a);put(x1,y1,a*.65f);put(x2,y2,a*.65f);};
  if(s.kind==Kind::Moonveil){
   for(int n=0;n<12;++n){const float a=.5f+float(n)*.43f,b=a+.43f;

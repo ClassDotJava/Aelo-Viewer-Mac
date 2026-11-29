@@ -54,6 +54,8 @@ int main(){using AeloFlycamPolicy::inputSources;
 
  def test_every_changed_payload_is_in_guarded_overlay(self):
   manifest=json.loads((ROOT/'source-lock.json').read_text(encoding='utf-8'))
+  import sys
+  if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
   from aelo_theme_update import digest
   payload=manifest['prepared_083_themes_sha256']
   self.assertTrue(manifest['viewer_upstream_sha256'].keys() <= payload.keys())
@@ -234,8 +236,9 @@ int main(){
   for name,path in entries.items():
    if 'moonveil' in name.lower():self.assertTrue((textures/path).is_file(),name)
   gallery=E.parse(NV/'skins/default/xui/en/floater_aurexa_theme.xml').getroot()
-  self.assertIsNotNone(gallery.find(".//scroll_container[@name='premium_gallery_scroll']"))
-  self.assertIsNotNone(gallery.find(".//button[@name='premium_moonveil']"))
+  # The unified gallery lists Moonveil from the collection themes.
+  self.assertIsNotNone(gallery.find(".//scroll_container[@name='theme_grid_scroll']"))
+  self.assertIn('Theme{"moonveil", "Moonveil"',(ROOT/'source/indra/llui/llaeloappearance.h').read_text(encoding='utf-8'))
 
  @unittest.skipUnless(os.name=='nt','MSVC portable glyph harness')
  def test_moonveil_glyph_ink_is_distinct_bounded_and_still_when_reduced(self):

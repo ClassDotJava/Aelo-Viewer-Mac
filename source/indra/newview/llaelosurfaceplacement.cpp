@@ -2,6 +2,9 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelosurfaceplacement.h"
 #include "llaurexarlv.h"
+#include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
+#include "llaurexaprofiledraw.h"
+#include "llrender2dutils.h"
 #include "llagent.h"
 #include "llbutton.h"
 #include "llcombobox.h"
@@ -138,6 +141,31 @@ void solve()
     {state.preview=false;state.message="Keep the placement inside the current region.";}
 }
 
+std::string selectedName()
+{
+    auto selection=LLSelectMgr::instance().getSelection();
+    if(selection->isEmpty())return {};
+    auto* node=selection->getFirstRootNode(nullptr,true);
+    return node&&!node->mName.empty()?node->mName:std::string("Selected object");
+}
+// Empty when the selection can be placed.
+std::string selectionProblem()
+{
+    auto& manager=LLSelectMgr::instance();
+    auto selection=manager.getSelection();
+    if(AurexaRLV::blocked("edit"))return "Editing is blocked by RLV right now.";
+    if(selection->isEmpty())return "Select an object in Edit, then come back here.";
+    if(gSavedSettings.getBOOL("EditLinkedParts"))return "Edit linked is on, so only one part would move.";
+    if(manager.getTEMode())return "Select face is on, so only a face is selected.";
+    if(selection->getRootObjectCount()>1)return "Select just one object or linkset.";
+    auto* first=selection->getFirstRootObject();
+    if(!first)return "Select an object in Edit, then come back here.";
+    if(first->isAttachment()||first->isAvatar())return "Worn attachments can't be placed on surfaces.";
+    if(!first->permModify()||!first->permMove())return "You don't have permission to move this object.";
+    if(first->getRegion()!=gAgent.getRegion())return "Stand in the same region as the object.";
+    return {};
+}
+
 class SurfaceTool final:public LLTool
 {
 public:
@@ -197,6 +225,32 @@ void cancel()
 
 bool Floater::postBuild()
 {
+    setBackgroundVisible(false);
+    getChild<LLButton>("fix_linked")->setClickedCallback([](LLUICtrl*,const LLSD&)
+    {
+        gSavedSettings.setBOOL("EditLinkedParts",false);
+        LLSelectMgr::getInstance()->promoteSelectionToRoot();
+        state.message="Edit linked is off. The whole object will move.";
+    });
+    getChild<LLButton>("fix_face")->setClickedCallback([](LLUICtrl*,const LLSD&)
+    {
+        LLSelectMgr::getInstance()->setTEMode(false);
+        state.message="Select face is off. The whole object is selected.";
+    });
+    const std::array<const char*,3> faces{"bottom","back","side"};
+    for(S32 i=0;i<3;++i)
+        getChild<LLButton>("face_"+std::to_string(i))->setClickedCallback([this,face=faces[i]](LLUICtrl*,const LLSD&)
+        { getChild<LLComboBox>("contact_face")->setValue(LLSD(face)); solve(); });
+    for(const auto& [name,step]:std::array<std::pair<const char*,F32>,4>{{{"turn_m90",-90.f},{"turn_m15",-15.f},{"turn_p15",15.f},{"turn_p90",90.f}}})
+        getChild<LLButton>(name)->setClickedCallback([this,step=step](LLUICtrl*,const LLSD&)
+        {
+            auto* turn=getChild<LLSpinCtrl>("turn");
+            F32 value=F32(turn->getValue().asReal())+step;
+            while(value>180.f)value-=360.f;
+            while(value<-180.f)value+=360.f;
+            turn->setValue(value);
+            solve();
+        });
     getChild<LLButton>("preview")->setClickedCallback([](LLUICtrl*,const LLSD&)
     {
         if(!capture()){state.message="Select exactly one modifiable, movable world object or linkset first.";return;}
@@ -205,15 +259,104 @@ bool Floater::postBuild()
         LLToolMgr::instance().setTransientTool(tool.get());gFocusMgr.setKeyboardFocus(nullptr);
     });
     getChild<LLButton>("apply")->setClickedCallback([](LLUICtrl*,const LLSD&){apply();});
-    getChild<LLButton>("cancel")->setClickedCallback([](LLUICtrl*,const LLSD&){cancel();});
+    getChild<LLButton>("cancel")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(state.armed||state.preview)cancel();else closeFloater();});
     for(const auto* name:{"gap","turn","grid","contact_face"})getChild<LLUICtrl>(name)->setCommitCallback([](LLUICtrl*,const LLSD&){solve();});
     return true;
 }
 void Floater::draw()
 {
     if((state.armed||state.preview)&&!object()){cancel();state.message="Selection or region changed. Choose the object and preview again.";}
+    const auto c=AeloRPDraw::colors();
+    const S32 W=getRect().getWidth(),H=getRect().getHeight();
+    const auto problem=selectionProblem();
+    const bool linked=gSavedSettings.getBOOL("EditLinkedParts"),faceMode=LLSelectMgr::instance().getTEMode();
+    getChild<LLView>("fix_linked")->setVisible(linked);
+    getChild<LLView>("fix_face")->setVisible(faceMode);
+    getChild<LLButton>("preview")->setEnabled(problem.empty()||state.armed);
     getChild<LLButton>("apply")->setEnabled(state.preview&&!state.armed);
-    getChild<LLTextBox>("status")->setText(state.message);LLFloater::draw();
+    for(const auto* name:{"face_0","face_1","face_2","turn_m90","turn_m15","turn_p15","turn_p90","turn","gap","grid"})
+        getChildView(name)->setEnabled(state.preview);
+    getChild<LLTextBox>("status")->setText(state.message);
+    if(auto* close=findChild<LLButton>("llfloater_close_btn")){const LLRect box(W-40,H-12,W-12,H-40);if(close->getRect()!=box)close->setShape(box);}
+    // Card and chrome under the controls.
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    {
+        LLColor4 face=c.surface,rim=c.rim;face.mV[VALPHA]=.98f;rim.mV[VALPHA]=1.f;
+        AurexaProfileDraw::rounded(getLocalRect(),14.f,rim,rim);
+        LLRect inner=getLocalRect();inner.stretch(-1);
+        AurexaProfileDraw::rounded(inner,13.f,face,face);
+    }
+    gl_rect_2d(1,H-52,W-1,H-53,c.text%.08f);
+    const LLRect objectCard(12,H-64,W-12,H-(linked||faceMode?146:120));
+    AeloRPDraw::card(objectCard,problem.empty(),12.f);
+    LLFloater::draw();
+
+    // Header
+    AeloRPDraw::icon("path:3,20 21,20|7,20 7,9 17,9 17,20|9,9 9,6 15,6 15,9",LLRect(16,H-16,36,H-36),c.text);
+    AeloRPDraw::text("Place on a surface",44,H-26,c.text,true,240,0,false);
+    if(auto* close=findChild<LLButton>("llfloater_close_btn");close&&close->getVisible())
+    {
+        const auto& b=close->getRect();
+        if(AeloRPDraw::hovered(this,close))AurexaProfileDraw::rounded(b,8.f,c.text%.1f,c.text%.1f);
+        AeloRPDraw::icon("close",LLRect(b.getCenterX()-8,b.getCenterY()+8,b.getCenterX()+8,b.getCenterY()-8),c.text,2.f);
+    }
+    // 1 · Your object
+    {
+        const S32 x=objectCard.mLeft+12;
+        AeloRPDraw::text("1 \xC2\xB7 YOUR OBJECT",x,objectCard.mTop-16,c.muted,true,300);
+        const auto name=selectedName();
+        AeloRPDraw::text(name.empty()?std::string("Nothing selected"):name,x,objectCard.mTop-36,c.text,true,objectCard.getWidth()-24,0,false);
+        const bool ok=problem.empty();
+        const LLColor4 dot=ok?c.bar:c.warn;
+        AurexaProfileDraw::ellipse(LLRect(x,objectCard.mTop-48,x+8,objectCard.mTop-56),dot);
+        AeloRPDraw::text(ok?std::string("Ready to place"):problem,x+14,objectCard.mTop-52,ok?c.muted:c.warn,false,objectCard.getWidth()-38);
+        if(linked)AeloRPDraw::outlined(this,getChild<LLButton>("fix_linked"),"Turn off Edit linked");
+        if(faceMode)AeloRPDraw::outlined(this,getChild<LLButton>("fix_face"),"Turn off Select face");
+    }
+    // 2 · Pick a surface
+    {
+        auto* preview=getChild<LLButton>("preview");
+        AeloRPDraw::text("2 \xC2\xB7 PICK A SURFACE",12,preview->getRect().mTop+10,c.muted,true,300);
+        const std::string label=state.armed?"Click a floor or wall\xE2\x80\xA6  (Esc cancels)":state.preview?"Pick a different surface":"Pick a surface";
+        if(preview->getEnabled()&&!state.preview)AeloRPDraw::primary(this,preview,label);
+        else AeloRPDraw::outlined(this,preview,label);
+    }
+    // 3 · Adjust
+    {
+        const auto& first=getChild<LLButton>("face_0")->getRect();
+        AeloRPDraw::text("3 \xC2\xB7 ADJUST",12,first.mTop+14,c.muted,true,300);
+        const auto face=getChild<LLComboBox>("contact_face")->getValue().asString();
+        const std::array<std::pair<const char*,const char*>,3> faces{{{"face_0","Bottom"},{"face_1","Back"},{"face_2","Side"}}};
+        const std::array<const char*,3> keys{"bottom","back","side"};
+        for(std::size_t i=0;i<faces.size();++i)
+        {
+            auto* chip=getChild<LLButton>(faces[i].first);
+            const auto& b=chip->getRect();
+            const bool on=face==keys[i];
+            const F32 alpha=state.preview?1.f:.45f;
+            if(on)AurexaProfileDraw::rounded(b,15.f,c.text%alpha,c.text%alpha);
+            else{const LLColor4 line=c.text%(.16f*alpha);AurexaProfileDraw::rounded(b,15.f,line,line);LLRect hole(b);hole.stretch(-1);AurexaProfileDraw::rounded(hole,14.f,c.surface,c.surface);}
+            AeloRPDraw::text(faces[i].second,b.getCenterX(),b.getCenterY(),on?c.surface:c.muted%alpha,on,b.getWidth(),1);
+        }
+        const auto row=[&](const char* label,const char* control,const char* hint)
+        {
+            const auto& b=getChildView(control)->getRect();
+            AeloRPDraw::text(label,12,b.getCenterY()+(hint?7:0),state.preview?c.text:c.muted,false,60);
+            if(hint)AeloRPDraw::text(hint,12,b.getCenterY()-9,c.muted,false,140);
+        };
+        row("Turn","turn",nullptr);
+        row("Gap","gap","metres off the surface");
+        row("Grid","grid","0 is off");
+        for(const auto& [name,label]:std::array<std::pair<const char*,const char*>,4>{{{"turn_m90","-90"},{"turn_m15","-15"},{"turn_p15","+15"},{"turn_p90","+90"}}})
+        {
+            auto* button=getChild<LLButton>(name);
+            AeloRPDraw::outlined(this,button,label);
+        }
+    }
+    AeloRPDraw::outlined(this,getChild<LLButton>("cancel"),state.armed||state.preview?"Cancel":"Close");
+    auto* apply=getChild<LLButton>("apply");
+    if(apply->getEnabled())AeloRPDraw::primary(this,apply,"Apply placement");
+    else AeloRPDraw::outlined(this,apply,"Apply placement");
 }
 void Floater::onClose(bool quitting){cancel();LLFloater::onClose(quitting);}
 

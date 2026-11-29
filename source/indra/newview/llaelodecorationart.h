@@ -6,8 +6,11 @@
 #include <array>
 #include <string_view>
 class LLVector3;
+class LLTexture;
 namespace AeloDecorationArt {
 bool known(std::string_view id);
+bool portrait(std::string_view id,const LLRect& box,LLTexture* image,F32 alpha);
+LLRect portraitRect(std::string_view id,const LLRect& outer);
 bool interior(std::string_view id,const LLRect& box,F32 alpha,const LLColor4& wash,bool topCap=true,bool bottomCap=true);
 bool worldInterior(std::string_view id,const LLRect& box,const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,F32 alpha);
 bool draw(std::string_view id,const LLRect& box,F32 alpha,bool topCap=true,bool bottomCap=true);

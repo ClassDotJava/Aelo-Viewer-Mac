@@ -261,6 +261,21 @@ set(viewer_SOURCE_FILES
     llaeloweather.cpp
     llaelophotosession.cpp
     llaelosurfaceplacement.cpp
+    llaelolookat.cpp
+    llaelologinhome.cpp
+    llaelolook.cpp
+    llaeloholo.cpp
+    llaeloloading.cpp
+    llaelotour.cpp
+    llaeloinventorysort.cpp
+    llaelochatheads.cpp
+    llaelochatswitcher.cpp
+    llaelooutfits.cpp
+    llfloateraelogroup.cpp
+    llfloateraelosettings.cpp
+    llfloateraeloareasearch.cpp
+    llaelologinportrait.cpp
+    llaeloposepreferences.cpp
     llaelowatchtogether.cpp
     rpwatchtogether.cpp
     rpwatchnames.cpp
@@ -274,6 +289,15 @@ set(viewer_SOURCE_FILES
     llaurexarp.cpp
     rpmodemanager/llrpmodemanager.cpp
     rpcreatormode/llrpcreatormode.cpp
+    rpspaces/llrpspaces.cpp
+    rpspaces/llrpspacesstate.cpp
+    rpspaces/llrpspacesproviders.cpp
+    rpspaces/llrpspacesstore.cpp
+    rpspaces/llrpspacesoverview.cpp
+    rpspaces/llrpspacesui.cpp
+    rpflow/llrpflow.cpp
+    rpflow/llrpflowui.cpp
+    rpflow/llrpflowbenchmark.cpp
     llaurexathemepalette.cpp
     llaurexaonboarding.cpp
     llaurexaloginanimation.cpp
@@ -290,6 +314,16 @@ set(viewer_SOURCE_FILES
     llfloateraurexarpinventory.cpp
     llaurexarpwardrobe.cpp
     llfloateraurexarp.cpp
+    llfloateraelorplabel.cpp
+    llfloateraelorpdashboard.cpp
+    llfloateraelopeople.cpp
+    llaeloavatarportrait.cpp
+    llfloateraeloprofile.cpp
+    llfloateraeloprofileedit.cpp
+    llfloateraelodecorgrid.cpp
+    llaelorpbuild.cpp
+    llfloateraelorpadvanced.cpp
+    llfloateraelographics.cpp
     llaurexarlv.cpp
     llaurexapacker.cpp
     llaurexalivepreview.cpp
@@ -308,6 +342,7 @@ set(viewer_SOURCE_FILES
     rpoutfitcatalog/llrpoutfitcatalog.cpp
     rpoutfitcards/llrpoutfitcapture.cpp
     rprigpreview/llrprigavatarsnapshot.cpp
+    rprigpreview/llrprigformats.cpp
     rprigpreview/llrprigimport.cpp
     rprigpreview/llrprigmodel.cpp
     rprigpreview/llrprigrenderer.cpp
@@ -319,7 +354,10 @@ set(viewer_SOURCE_FILES
     llaelobulkmeshcards.cpp
     llaelophotostudio.cpp
     rpphotostudio/rpphotostudio.cpp
+    rpphotostudio/rpphotochrome.cpp
+    rpphotostudio/rpphotosheet.cpp
     rpphotostudio/rpphotorestore.cpp
+    rpphotostudio/rpphotocapture.cpp
     llaelomaterialize.cpp
     llaeloflycam.cpp
     llrptopbar.cpp
@@ -854,6 +892,24 @@ set(viewer_HEADER_FILES
     llaelonametagscenes.h
     llaelophotosession.h
     llaelosurfaceplacement.h
+    llaelolookat.h
+    llaelologinhome.h
+    llaelolook.h
+    llaeloholo.h
+    llaeloloading.h
+    llaelotour.h
+    llaeloinventorysort.h
+    llaeloinventorysortpolicy.h
+    llaelochatheads.h
+    llaelochatswitcher.h
+    llaelooutfits.h
+    llaelowhatsnew.h
+    llaelochatheadspolicy.h
+    llaelotourscript.h
+    llfloateraelogroup.h
+    llfloateraelosettings.h
+    llfloateraeloareasearch.h
+    llaelologinportrait.h
     llaelowatchtogether.h
     rpwatchtogether.h
     rpwatchnames.h
@@ -889,6 +945,15 @@ set(viewer_HEADER_FILES
     llaurexarpfoodpolicy.h
     llaurexarpwardrobe.h
     llfloateraurexarp.h
+    llfloateraelopeople.h
+    llaeloavatarportrait.h
+    llfloateraeloprofile.h
+    llfloateraeloprofileedit.h
+    llfloateraelodecorgrid.h
+    llaelorpbuild.h
+    llfloateraelorpadvanced.h
+    llfloateraelographics.h
+    llaelorplabels.h
     CMakeLists.txt
     ViewerInstall.cmake
     gltfscenemanager.h
@@ -1079,10 +1144,24 @@ set(viewer_HEADER_FILES
     rpphotostudio/rpphotostudio.h
     rpphotostudio/rpphotostudiostate.h
     rpphotostudio/rpphotolayout.h
+    rpphotostudio/rpphotosheet.h
     rpphotostudio/rpphotorestore.h
+    rpphotostudio/rpphotocapture.h
+    rpphotostudio/rpphotocapturepolicy.h
     llaurexaalpha.h
     llfloateraurexapose.h
     rpsocial.h
+    rpspaces/llrpspaces.h
+    rpspaces/llrpspacesstate.h
+    rpspaces/llrpspacesproviders.h
+    rpspaces/llrpspacesstore.h
+    rpspaces/llrpspacesoverview.h
+    rpspaces/llrpspacesxml.h
+    rpspaces/llrpspacespolicy.h
+    rpflow/llrpflow.h
+    rpflow/llrpflowpolicy.h
+    rpflow/llrpflowbenchmark.h
+    rpflow/llrpflowpath.h
     llaurexaexperiencepolicy.h
     llaurexatools.h
     llaurexatoolspolicy.h
@@ -1102,6 +1181,7 @@ set(viewer_HEADER_FILES
     rpoutfitcards/llrpoutfitcapture.h
     rprigpreview/llrprigbodypolicy.h
     rprigpreview/llrprigavatarsnapshot.h
+    rprigpreview/llrprigformats.h
     rprigpreview/llrprigimport.h
     rprigpreview/llrprigmodel.h
     rprigpreview/llrprigrenderer.h
@@ -1116,6 +1196,7 @@ set(viewer_HEADER_FILES
     llaurexafolders.h
     llaurexaao.h
     llaurexaaopolicy.h
+    llaeloinventorysearch.h
     llaurexainventoryfetch.h
     llaurexacategories.h
     llaurexaobjectpreview.h

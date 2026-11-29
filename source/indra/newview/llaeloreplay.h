@@ -9,6 +9,7 @@ namespace AeloReplay
 {
 enum class Stage { World, Attachments, Labels, Viewer };
 void beginFrame();
+bool recording();
 void capture(Stage stage);
 void drawIndicator();
 bool shortcut(KEY key, MASK mask);

@@ -1,0 +1,63 @@
+{
+  "schema": "aelo-inventory-search-text-1",
+  "date": "2026-11-23",
+  "viewer_built": false,
+  "viewer_prepared": false,
+  "viewer_launched": false,
+  "git_staged": false,
+  "git_pushed": false,
+  "deployed": false,
+  "payloads": {
+    "indra/newview/llaeloinventorysearch.h": "ed96bf6abd662c44bd1f89ee99a766853a41638f9162c983d92810c43edb28ef",
+    "indra/newview/CMakeLists.txt": "c7d39d46ec6b4f4691a1d1cf45140dfeb8874d80ff4366155a22282bdfe73f28",
+    "indra/newview/llinventoryfilter.cpp": "00e8f8e9c7a7ef0ec31edf5b97a904ccffdc639027efa5033a7bfde34f4fc0ef",
+    "indra/newview/llpanelmaininventory.cpp": "1147ff3b63575a9a1a5e15e3c543eba627eeab6f209edacb4e5b1137410ee626",
+    "indra/newview/llpanelmaininventory.h": "16219a3ded32a69a6d5fa76ed2eb7de91b6d174636ff6bbf14544e128cd59193",
+    "indra/llui/llaelobackgroundbudget.h": "7c88d0840e5dc9b0a6a8725dcc5989addabc82cd98162ecc60d56e11542e85c1",
+    "indra/llui/llfolderview.cpp": "fd10cf2aaf99b7e7eb5034371b2ee5ac62d566e5741614d3611523700846652f",
+    "indra/newview/rpflow/llrpflow.cpp": "47beb36499632da6c975a6ce99c8db9e19803b88be6dc33d04f84da89163a57f",
+    "indra/llrender/llaurexatextfx.h": "2df42b02d876235d69df0963515ce993d0f65e4c1d68759b51c3c248d0614b49",
+    "indra/llrender/llfontgl.cpp": "7b2f808c8d72000d57a922b2a2b305034052527bb9c965b882755649971c4fff"
+  },
+  "checks": {
+    "tests": 23,
+    "passed": true,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "native_syntax_units": 5,
+    "syntax_mode": "MSVC /Zs /Y-; no viewer objects or linking",
+    "own_source_warnings": 0,
+    "kit_validated": [
+      "main",
+      "mac"
+    ],
+    "source_files_per_kit": 6090,
+    "historical_patches_per_kit": 104,
+    "task_whitespace_check": true,
+    "search_fixture_rows": 120000,
+    "search_fixture_paths": [
+      "tree",
+      "thumbnail"
+    ],
+    "name_search_creator_requests": 0,
+    "text_styles_checked": 17,
+    "steady_glyph_geometry": true,
+    "light_and_dark_contrast_minimum": 4.5
+  },
+  "preservation": {
+    "prepared_unchanged": true,
+    "unrelated_manifest_entries_preserved": true,
+    "mac_source_synced": true
+  },
+  "limits": [
+    "Native account download/search latency was not measured.",
+    "Native visual review requires the user build; video supplied showed chat rather than the inventory search interaction."
+  ],
+  "manual_checks": [
+    "In All folders, search a known name with mixed case and trailing spaces, then spaced + terms and an exact quoted phrase; compare list and thumbnail views.",
+    "Check Recent, Wearing, Favorites and a single-folder search show the correct scope. While inventory loads, results must say incomplete.",
+    "With Flow enabled and assets loading, keep a visible name search open and verify it progresses without losing selection or changing filters.",
+    "Send several messages with each equipped effect: letters stay stationary while fill/accents animate in composer, history and speech. Pause via reduced motion or Animate text effects."
+  ]
+}

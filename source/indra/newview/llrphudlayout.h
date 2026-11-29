@@ -51,6 +51,17 @@ inline constexpr ActionRow fitActions(int width, const ButtonSizes& sizes, int c
     return row;
 }
 
+// When a dock holds more tools than fit, its buttons shrink (not below
+// `minimum`) until they all fit or the minimum is reached. Returns the scale
+// applied, 1 when everything already fits.
+inline float shrinkToFit(int available, int total, int count, int gap, float minimumScale)
+{
+    if (count <= 0 || available <= 0 || total <= available) return 1.f;
+    const int gaps = gap * std::max(0, count - 1);
+    const float scale = float(available - gaps) / float(std::max(1, total - gaps));
+    return std::max(minimumScale, std::min(1.f, scale));
+}
+
 struct Bounds
 {
     int left, bottom, right, top;

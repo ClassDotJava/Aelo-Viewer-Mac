@@ -29,12 +29,14 @@
 #include "llaelophotostudio.h"
 #include "llaelomaterialize.h"
 #include "llaurexashop.h"
+#include "llaurexachatfont.h"
 #include "llaurexatools.h"
 #include "llaurexasocial.h"
 #include "llaurexaconversation.h"
 #include "llaurexashoes.h"
 
 #include "llvoavatar.h"
+#include "rpflow/llrpflow.h"
 #include "llaurexapose.h"
 
 #include <stdio.h>
@@ -3707,7 +3709,7 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
 
     if (mVisibleChat)
     {
-        mNameText->setFont(LLFontGL::getFontSansSerif());
+        mNameText->setFont(AurexaChat::font());
         mNameText->setTextAlignment(LLHUDNameTag::ALIGN_TEXT_LEFT);
         mNameText->setFadeDistance(CHAT_NORMAL_RADIUS * 2.f, 5.f);
 
@@ -4849,6 +4851,7 @@ bool LLVOAvatar::computeNeedsUpdate()
 //------------------------------------------------------------------------
 bool LLVOAvatar::updateCharacter(LLAgent &agent)
 {
+    RPFlow::Scope avatarWork(RPFlow::Task::Avatar, false);
     AurexaTools::beforeAvatar(*this);
     AurexaPose::beforeUpdate(*this);
     updateDebugText();
@@ -11084,7 +11087,8 @@ bool LLVOAvatar::shouldImpostor(const F32 rank_factor)
     {
         return true;
     }
-    return sLimitNonImpostors && (mVisibilityRank > sMaxNonImpostors * rank_factor);
+    return sLimitNonImpostors && (mVisibilityRank > sMaxNonImpostors *
+        RPFlow::impostorFactor(*this, rank_factor, sLimitNonImpostors));
 }
 
 bool LLVOAvatar::needsImpostorUpdate() const

@@ -1,0 +1,120 @@
+{
+  "method": "deterministic browser composition/material fixture at 1s and 4s; native runtime untested",
+  "themes": [
+    {
+      "id": "mecha_pulse",
+      "compass_changed_pixels": 3961,
+      "dock_changed_pixels": 2577
+    },
+    {
+      "id": "crimson_court",
+      "compass_changed_pixels": 3409,
+      "dock_changed_pixels": 4323
+    },
+    {
+      "id": "deep_current",
+      "compass_changed_pixels": 11046,
+      "dock_changed_pixels": 11395
+    },
+    {
+      "id": "velvet_hour",
+      "compass_changed_pixels": 7512,
+      "dock_changed_pixels": 7710
+    },
+    {
+      "id": "glasshouse",
+      "compass_changed_pixels": 7274,
+      "dock_changed_pixels": 8469
+    },
+    {
+      "id": "gothic_eclipse",
+      "compass_changed_pixels": 5330,
+      "dock_changed_pixels": 5317
+    },
+    {
+      "id": "lofi_afterhours",
+      "compass_changed_pixels": 7452,
+      "dock_changed_pixels": 9570
+    },
+    {
+      "id": "sakura_daydream",
+      "compass_changed_pixels": 8650,
+      "dock_changed_pixels": 9380
+    },
+    {
+      "id": "velvet_senpai",
+      "compass_changed_pixels": 11916,
+      "dock_changed_pixels": 9416
+    },
+    {
+      "id": "static_hearts",
+      "compass_changed_pixels": 4651,
+      "dock_changed_pixels": 7183
+    },
+    {
+      "id": "seaside_reverie",
+      "compass_changed_pixels": 11547,
+      "dock_changed_pixels": 10943
+    },
+    {
+      "id": "cozy_breeze",
+      "compass_changed_pixels": 7031,
+      "dock_changed_pixels": 8961
+    },
+    {
+      "id": "dreem",
+      "compass_changed_pixels": 9925,
+      "dock_changed_pixels": 9697
+    },
+    {
+      "id": "moonveil",
+      "compass_changed_pixels": 7669,
+      "dock_changed_pixels": 6471
+    },
+    {
+      "id": "contact_sheet",
+      "compass_changed_pixels": 12761,
+      "dock_changed_pixels": 12357
+    },
+    {
+      "id": "arcade_cabinet",
+      "compass_changed_pixels": 10297,
+      "dock_changed_pixels": 7418
+    },
+    {
+      "id": "paper_district",
+      "compass_changed_pixels": 8626,
+      "dock_changed_pixels": 11580
+    },
+    {
+      "id": "sample_room",
+      "compass_changed_pixels": 8903,
+      "dock_changed_pixels": 8922
+    },
+    {
+      "id": "night_service",
+      "compass_changed_pixels": 5635,
+      "dock_changed_pixels": 5433
+    },
+    {
+      "id": "kitty_hotline",
+      "compass_changed_pixels": 9387,
+      "dock_changed_pixels": 10433
+    },
+    {
+      "id": "chromaforge",
+      "compass_changed_pixels": 3852,
+      "dock_changed_pixels": 6037
+    },
+    {
+      "id": "lumen_grove",
+      "compass_changed_pixels": 6315,
+      "dock_changed_pixels": 8849
+    },
+    {
+      "id": "sunstone_relay",
+      "compass_changed_pixels": 3907,
+      "dock_changed_pixels": 5506
+    }
+  ]
+}

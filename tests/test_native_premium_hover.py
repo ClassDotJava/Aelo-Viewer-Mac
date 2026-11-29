@@ -29,8 +29,8 @@ struct LLRect{int mLeft=0,mTop=0,mRight=0,mBottom=0;
  void translate(int x,int y){mLeft+=x;mRight+=x;mTop+=y;mBottom+=y;}
  void stretch(int x){mLeft-=x;mRight+=x;mTop+=x;mBottom-=x;}
 };
-struct LLColor4{float r,g,b,a;LLColor4(float x=1,float y=1,float z=1,float w=1):r(x),g(y),b(z),a(w){}
- LLColor4 operator%(float alpha)const{return{r,g,b,a*alpha};}static const LLColor4 white,black;};
+struct LLColor4{float mV[4];LLColor4(float x=1,float y=1,float z=1,float w=1):mV{x,y,z,w}{}
+ LLColor4 operator%(float alpha)const{return{mV[0],mV[1],mV[2],mV[3]*alpha};}static const LLColor4 white,black;};
 const LLColor4 LLColor4::white{1,1,1,1},LLColor4::black{0,0,0,1};
 namespace LLRender{enum{BF_ONE,BF_ONE_MINUS_SOURCE_ALPHA,BT_ALPHA};}
 namespace LLTexUnit{enum{TT_TEXTURE};}
@@ -43,9 +43,10 @@ struct LLFrameTimer{static double getElapsedSeconds(){return 2.;}};
 namespace AurexaProfileDraw{void rounded(const LLRect&,float,const LLColor4&,const LLColor4&){} }
 namespace AeloNativeOriginals{struct Art{bool integratedDock=true,dockIllustrated=true;};Art art;
  const Art* find(std::string_view){return &art;}}
-enum class Surface{Button,Hover,Pressed,Selected,Dock,VerticalDock,Compass,Window,Panel,Chat,Close,Minimize};
+enum class Surface{Button,Hover,Pressed,Selected,Dock,VerticalDock,Compass,Window,Panel,Chat,Close,Minimize,
+ Utility,UtilityHover,UtilityPressed,UtilitySelected,Field,FieldFocused,TopBar};
 struct Picture{bool texture=true;};
-struct Artwork{std::string id="test";bool texture=true,motion=false;double readyAt=0.;std::array<Picture,3> originals;}artwork;
+struct Artwork{std::string id="test";bool texture=true,motion=false,guiV2=false;double readyAt=0.;std::array<Picture,3> originals;}artwork;
 bool artworkLoadFailed=false;
 bool find(std::string_view){return true;}
 struct MotionScope{MotionScope(std::string_view,const LLRect&,double,bool,bool,float){}};
@@ -54,11 +55,15 @@ Layout compassLayout(std::string_view,const LLRect& box){return{box,box,box,box}
 const AeloNativeOriginals::Art* compassWarp=nullptr;LLRect compassWarpBox;
 struct Paint{int state,width,height;float alpha,light;};
 std::vector<Paint> bezels,wells;
-void controlBacking(int state,const LLRect& r,const LLColor4& c,float){wells.push_back({state,r.getWidth(),r.getHeight(),c.a,c.r});}
-void border(int state,const LLRect& r,int,float a,const LLColor4& c=LLColor4::white){bezels.push_back({state,r.getWidth(),r.getHeight(),a,c.r});}
+void controlBacking(int state,const LLRect& r,const LLColor4& c,float){wells.push_back({state,r.getWidth(),r.getHeight(),c.mV[3],c.mV[0]});}
+void border(int state,const LLRect& r,int,float a,const LLColor4& c=LLColor4::white){bezels.push_back({state,r.getWidth(),r.getHeight(),a,c.mV[0]});}
 void fitted(int,const LLRect&,float){}void picture(const Picture&,const LLRect&,float){}
 void integratedDockPicture(const Picture&,const LLRect&,float){}void widePicture(const Picture&,const LLRect&,float){}
 void motif(int,const LLRect&,float,float,std::string_view){}void dockEnds(std::string_view,const LLRect&,float,float,bool){}
+void quietControl(Surface,const LLRect&,float,const LLColor4&,const LLColor4&,float,float,bool){}
+bool guiSurface(Surface,const LLRect&,float,const LLColor4&,const LLColor4&,float,bool){return true;}
+constexpr int windowRimOutset=9;
+void border(int state,const LLRect& r,int cap,float a,const LLColor4& c,bool,bool){border(state,r,cap,a,c);}
 '''
 
 MAIN=r'''

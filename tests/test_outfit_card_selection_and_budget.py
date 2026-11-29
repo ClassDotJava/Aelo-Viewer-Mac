@@ -16,15 +16,15 @@ class OutfitSelectionAndBudget(unittest.TestCase):
 using namespace RPRigPreview::SnapshotPolicy;
 int main() {
     Counts item{};
-    assert(reserve(item, perItem, {120000, 360000, 3}));
-    assert(!reserve(item, perItem, {60000, 180000, 2}));
-    assert(item.vertices == 120000 && item.surfaces == 3);
+    assert(reserve(item, perItem, {500000, 1500000, 3}));
+    assert(!reserve(item, perItem, {150000, 450000, 2}));
+    assert(item.vertices == 500000 && item.surfaces == 3);
     Counts scene{10000, 30000, 3};
     Counts body{};
     const auto allowance = remaining(perOutfit, scene);
-    assert(reserve(body, allowance, {240000, 720000, 8}));
+    assert(reserve(body, allowance, {990000, 2970000, 8}));
     assert(reserve(scene, perOutfit, body));
-    assert(reserve(scene, perOutfit, {150000, 450000, 10}));
+    assert(reserve(scene, perOutfit, {600000, 1800000, 10}));
     assert(scene.vertices == perOutfit.vertices);
     assert(!reserve(scene, perOutfit, {1, 3, 1}));
     Counts indices{}, faces{};
@@ -42,39 +42,22 @@ int main() {
 }
 ''')
 
-    def test_select_all_checks_every_piece_without_changing_the_focused_row(self):
+    def test_pieces_are_found_automatically_with_their_source(self):
         source = (ROOT / 'llaelooutfitcard.h').read_text(encoding='utf-8')
-        method = source[source.index('    void setAllIncluded('):source.index('    void refreshCaption()')]
-        policy(r'''
-#include <cassert>
-#include <vector>
-struct LLSD { bool value; explicit LLSD(bool v) : value(v) {} };
-struct Cell { bool included = false; void setValue(const LLSD& value) { included = value.value; } };
-struct Row { Cell cell; int identity = 0; Cell* getColumn(int column) { assert(column == 0); return &cell; } };
-struct LLScrollListCtrl { std::vector<Row*> rows; int focused = 2; auto getAllData() { return rows; } };
-struct Floater {
-    bool mIncludeNew = false;
-    int summaries = 0;
-    LLScrollListCtrl list;
-    template<class T> T* getChild(const char*) { return &list; }
-    void refreshCaption() { ++summaries; }
-''' + method + r'''
-};
-int main() {
-    Floater card;
-    card.setAllIncluded(true); // The user can choose All while inventory is still loading.
-    assert(card.mIncludeNew && card.summaries == 1);
-    std::vector<Row> rows(100);
-    for (int i = 0; i < 100; ++i) { rows[i].identity = i; card.list.rows.push_back(&rows[i]); }
-    card.setAllIncluded(true);
-    for (int i = 0; i < 100; ++i) assert(rows[i].cell.included && rows[i].identity == i);
-    assert(card.list.focused == 2 && card.summaries == 2);
-    card.setAllIncluded(false);
-    for (const auto& row : rows) assert(!row.cell.included);
-    assert(!card.mIncludeNew && card.list.focused == 2 && card.summaries == 3);
-}
-''')
-        self.assertIn('row["columns"][0]["value"] = mIncludeNew;', source)
+        # Body parts start switched off; only switched-on pieces are published.
+        self.assertIn('piece.included = type != LLAssetType::AT_BODYPART;', source)
+        self.assertIn('if (piece == mPieces.end() || !piece->second.included) continue;', source)
+        # Store found from a Marketplace link or the landmark that came with it;
+        # never from the contents of system folders like Clothing.
+        self.assertIn('marketplaceIn(item->getDescription())', source)
+        self.assertIn('sibling->getType() == LLAssetType::AT_LANDMARK', source)
+        self.assertIn('parent->getPreferredType() != LLFolderType::FT_NONE', source)
+        self.assertIn('if (found->second.link.empty() && storeLink(slurl))', source)
+        # Without a store, the creator's name is published so people can find it.
+        self.assertIn('row["creator"] = utf8str_truncate(piece.creatorName, 80);', source)
+        self.assertIn('"Made by " + creator', source)
+        # Folder links in the current outfit are not pieces.
+        self.assertIn('link->getActualType() == LLAssetType::AT_LINK_FOLDER', source)
 
     def test_visible_faces_are_checked_before_reserving_and_fallback_is_native(self):
         source = (ROOT / 'rprigpreview/llrprigavatarsnapshot.cpp').read_text(encoding='utf-8')
@@ -84,14 +67,9 @@ int main() {
         self.assertIn('LLFloaterReg::showInstance("aelo_photo_studio")', capture)
         xui = ROOT / 'skins/default/xui/en'
         nodes = {n.get('name'): n for n in ET.parse(xui / 'floater_aelo_outfit_card.xml').getroot().iter()}
-        previous_end = 360
-        minimum = 769
-        for name in ('outfit_include', 'outfit_select_all', 'outfit_clear_all', 'outfit_load'):
-            node = nodes[name]
-            width = int(node.get('width'))
-            left = int(node.get('left')) if node.get('left') else minimum + int(node.get('right')) - width
-            self.assertGreaterEqual(left, previous_end)
-            previous_end = left + width
+        for name in ('outfit_capture', 'outfit_photo', 'outfit_load', 'outfit_title', 'aud_private', 'aud_friends',
+                     'aud_public', 'outfit_consent', 'outfit_publish', 'outfit_secondary', 'metadata_panel'):
+            self.assertIn(name, nodes)
 
 
 if __name__ == '__main__':

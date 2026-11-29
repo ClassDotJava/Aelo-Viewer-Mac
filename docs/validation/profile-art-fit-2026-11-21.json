@@ -1,0 +1,276 @@
+{
+  "date": "2026-11-21",
+  "portrait_artworks": 33,
+  "changes": {
+    "indra/newview/llpanelprofile.cpp": {
+      "before": "c9cff43627f11e88531747e3671d68a36bd9aa003966c441f444d1395f10d526",
+      "after": "2e8b8cd4d0c7ca172c3ec9c43e7c299dc85222a75cd3e5f0f092cc31e10bf3c2"
+    },
+    "indra/newview/llaurexashop.cpp": {
+      "before": "6112b1843e572e959d43ce07071519ec312a731b6fab9e47710670b828fab8e4",
+      "after": "6fc9d849fc9094c387cba77087b4158dbb425864a5907334884f19a546ddbb06"
+    },
+    "indra/newview/llaurexashop.h": {
+      "before": "8ae95aede3d54af7ff890809de45ef6877db0dcb3333927a7ef4ea6a73217f5c",
+      "after": "b9e97959e5df9c211f5eb374f3ca2f2ae8beafb2abe7327c6a2ab260fdc01947"
+    },
+    "indra/newview/llaelodecorationart.cpp": {
+      "before": "09f318fe30c721257b582ec5814eb974e5fc123c5757366c8ccd4de452451952",
+      "after": "b9623ad604f445e743cb77b468f19368a177255efa5dcc290f3cbfe92f77ff98"
+    },
+    "indra/newview/llaelodecorationart.h": {
+      "before": "241ec83028ba3ecdbce632aae4eccf800e0f359d326b0c47ce2a40cfa7c6e1a9",
+      "after": "11015f96f91314c49d104808de61fcff33a426bff60b19ecf4b645c07e73ef60"
+    },
+    "indra/newview/llaelodecorationgeometry.h": {
+      "before": "bf74dc2cfdfdbacc83c694225b2b5d1a5ff0acd39d53ddc6838f23a1b9657765",
+      "after": "da1f2ee8ad11953b936532b204991d22b0e70baa11ed9758ca8acb915ec390a3"
+    },
+    "indra/newview/llaeloportraitapertures.h": {
+      "before": null,
+      "after": "a707d7a20eafd9b9f2d81159710b54c8415cfae704ab2de7df5e55e73724e07f"
+    },
+    "indra/llui/llaelonativepremium.h": {
+      "before": "54615375f050c99c077641efed308466ed5bdcb866147e6588289e22e62c0ebe",
+      "after": "2d2fafc6f91e12d885a5c97151e65d52631880c89d3d9dc07eb4ffb358889038"
+    }
+  },
+  "checks": {
+    "profile_art_fit": {
+      "passed": 3,
+      "source_pixels": "All enclosed central openings covered; no outer corner fill"
+    },
+    "profile_border_083": {
+      "passed": 3
+    },
+    "native_premium_resizer": {
+      "passed": 3
+    },
+    "native_premium_contract": {
+      "passed": 24
+    },
+    "decoration_composition": {
+      "passed": 1
+    },
+    "browser_fixture": {
+      "portraits": 33,
+      "themeExamples": 6,
+      "checks": [
+        {
+          "id": "puppy_cloud_border",
+          "aperture": 97
+        },
+        {
+          "id": "ribbon_daydream_border",
+          "aperture": 97
+        },
+        {
+          "id": "love_letter_border",
+          "aperture": 103
+        },
+        {
+          "id": "peach_paws_border",
+          "aperture": 98
+        },
+        {
+          "id": "lilac_wishes_border",
+          "aperture": 117
+        },
+        {
+          "id": "sugar_bows_border",
+          "aperture": 89
+        },
+        {
+          "id": "gothic_eclipse_border",
+          "aperture": 108
+        },
+        {
+          "id": "sakura_starlight_border",
+          "aperture": 116
+        },
+        {
+          "id": "lofi_afterhours_border",
+          "aperture": 97
+        },
+        {
+          "id": "velvet_cathedral_border",
+          "aperture": 102
+        },
+        {
+          "id": "lunar_moth_border",
+          "aperture": 103
+        },
+        {
+          "id": "crimson_reverie_border",
+          "aperture": 106
+        },
+        {
+          "id": "sakura_shrine_border",
+          "aperture": 94
+        },
+        {
+          "id": "kitsune_twilight_border",
+          "aperture": 100
+        },
+        {
+          "id": "wisteria_dream_border",
+          "aperture": 104
+        },
+        {
+          "id": "rainy_day_records_border",
+          "aperture": 104
+        },
+        {
+          "id": "midnight_matcha_border",
+          "aperture": 107
+        },
+        {
+          "id": "crimson_court_border",
+          "aperture": 91
+        },
+        {
+          "id": "sakura_daydream_border",
+          "aperture": 103
+        },
+        {
+          "id": "velvet_senpai_border",
+          "aperture": 104
+        },
+        {
+          "id": "static_hearts_border",
+          "aperture": 99
+        },
+        {
+          "id": "seaside_reverie_border",
+          "aperture": 100
+        },
+        {
+          "id": "mecha_pulse_border",
+          "aperture": 110
+        },
+        {
+          "id": "moonveil_border",
+          "aperture": 103
+        },
+        {
+          "id": "contact_sheet_border",
+          "aperture": 102
+        },
+        {
+          "id": "glasshouse_border",
+          "aperture": 89
+        },
+        {
+          "id": "deep_current_border",
+          "aperture": 98
+        },
+        {
+          "id": "velvet_hour_border",
+          "aperture": 101
+        },
+        {
+          "id": "arcade_cabinet_border",
+          "aperture": 96
+        },
+        {
+          "id": "paper_district_border",
+          "aperture": 113
+        },
+        {
+          "id": "sample_room_border",
+          "aperture": 102
+        },
+        {
+          "id": "night_service_border",
+          "aperture": 106
+        },
+        {
+          "id": "kitty_hotline_border",
+          "aperture": 98
+        },
+        {
+          "id": "chromaforge",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "chromaforge",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "gothic_eclipse",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "gothic_eclipse",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "crimson_court",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "crimson_court",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "deep_current",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "deep_current",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "kitty_hotline",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "kitty_hotline",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "moonveil",
+          "width": 214,
+          "contentHeight": 32
+        },
+        {
+          "id": "moonveil",
+          "width": 214,
+          "contentHeight": 32
+        }
+      ]
+    }
+  },
+  "viewer_build": "Not run; user builds",
+  "native_runtime": "Pending user build",
+  "prepared_checkout_unchanged": true,
+  "legacy_custom_border": "No authored aperture metadata; conservative photo inset retained",
+  "mac_repository": {
+    "path": "C:\\Users\\ethan\\Desktop\\Aurexa-Mac-083-GitHub-20261106",
+    "updated_files": [
+      "source/indra/newview/llpanelprofile.cpp",
+      "source/indra/newview/llaurexashop.cpp",
+      "source/indra/newview/llaurexashop.h",
+      "source/indra/newview/llaelodecorationart.cpp",
+      "source/indra/newview/llaelodecorationart.h",
+      "source/indra/newview/llaelodecorationgeometry.h",
+      "source/indra/newview/llaeloportraitapertures.h",
+      "source/indra/llui/llaelonativepremium.h",
+      "source-lock.json",
+      "tests/test_profile_art_fit.py",
+      "CHANGELOG.md"
+    ],
+    "commit": "Left for the user",
+    "push": "Left for the user"
+  }
+}

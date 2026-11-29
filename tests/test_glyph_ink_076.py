@@ -45,11 +45,11 @@ assert(moving);cfg.motion=false;auto static_a=ink(cfg,3.f,8.f);cfg.time+=9.f;ass
 for(bool motion:{false,true})for(int bold:{0,1})for(int shadow:{0,1,2}){cfg.motion=motion;Scope scope(cfg);GlyphScope glyph(true);assert(active());int count=0;
 font.drawGlyph(count,v,uv,c,LLRectf(0,16,12,0),LLRectf(.2f,.4f,.3f,.2f),LLColor4U(LLColor4(.9f,.9f,.9f,.5f)),U8(bold),LLFontGL::ShadowType(shadow),1.f);
 assert(count<=MaxQuadsPerGlyph+5);for(int j=0;j<count*6;++j){assert(uv[j].x>=.1999f&&uv[j].x<=.3001f);assert(uv[j].y>=.1999f&&uv[j].y<=.4001f);assert(c[j].mV[3]<=128);}
-if(shadow&& !bold){assert(c[0].mV[0]==0&&c[0].mV[1]==0&&c[0].mV[2]==0);}assert(c[(count-1)*6].mV[3]==128);
+assert(count==(motion?Columns*Rows:1)*(bold?2:1));assert(c[(count-1)*6].mV[3]==128);
 {GlyphScope selection(false);assert(!active());}assert(active());
 }
 assert(!active());}
-std::cout<<"PASS eight styles: animation, static reduced motion, >=4.5:1 palette contrast, nested scopes, glyph UV bounds, foreground alpha and untouched shadows\n";
+std::cout<<"PASS eight styles: animation, static reduced motion, >=4.5:1 palette contrast, nested scopes, glyph UV bounds, foreground alpha and clean animated edges\n";
 }
 '''
 with tempfile.TemporaryDirectory() as td:

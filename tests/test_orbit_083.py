@@ -11,8 +11,9 @@ class OrbitTests(unittest.TestCase):
     def test_tool_catalog_routes_and_preserves_existing_commands(self):
         catalog = (N / "llrptoolcatalog.h").read_text(encoding="utf-8")
         commands = {entry.get("name"): entry for entry in ET.parse(N / "app_settings/commands.xml").iter("command")}
+        # Spaces and Flow register their windows from their own modules.
         registrations = "\n".join((N / file).read_text(encoding="utf-8") for file in (
-            "llviewerfloaterreg.cpp", "llaeloaccountswitch.cpp"))
+            "llviewerfloaterreg.cpp", "llaeloaccountswitch.cpp", "rpspaces/llrpspacesui.cpp", "rpflow/llrpflowui.cpp"))
         registered = set(re.findall(r'LLFloaterReg::add\("([^"]+)"', registrations))
         shortcuts = re.findall(
             r'Tool\{"([^"]+)", "[^"]+", Group::\w+, "[^"]+"'
@@ -279,8 +280,13 @@ int main()
                     rgba = manifest[theme]["palette"][token]
                     self.assertEqual(len(rgba), 4)
                     self.assertTrue(all(0 <= channel <= 1 for channel in rgba))
+        # Themes with authored button artwork (native premium originals and
+        # included-art themes) never draw from button_style; the rest must
+        # each have their own.
+        authored = set(re.findall(r'\{"([a-z_]+)"', (N.parent / "llui" / "llaelonativeoriginals.h").read_text(encoding="utf-8")))
+        authored |= {"night_drive", "porcelain"}
         styles = [tuple(entry["button_style"][key] for key in ("family", "shape", "detail"))
-                  for entry in manifest.values()]
+                  for theme, entry in manifest.items() if theme not in authored]
         self.assertEqual(len(styles), len(set(styles)))
         self.assertEqual({style[0] for style in styles}, {"arcane", "holo", "soft_orb", "carbon", "paper_ink"})
         self.assertEqual(manifest["contact_sheet"]["button_style"]["shape"], "ticket")
@@ -320,12 +326,15 @@ int main()
 {
     using namespace RPCompassStyle;
     constexpr std::string_view themes[] = {''' + theme_names + r'''};
-    assert(std::size(themes) == designs.size());
+    // Aelo Studio presets also carry outlines, so every theme needs one,
+    // not every outline a theme.
+    assert(std::size(themes) <= designs.size());
     for (const auto theme : themes)
     {
         const auto& design = forTheme(theme);
         assert(design.theme == theme);
-        assert(design.widthPercent >= 75 && design.widthPercent <= 100);
+        // Illustrated premium compasses run wider than the dome.
+        assert(design.widthPercent >= 75 && design.widthPercent <= 130);
         for (std::size_t i = 0; i < stations.size(); ++i)
         {
             assert(design.roof[i] >= 0 && design.floor[i] <= 100);

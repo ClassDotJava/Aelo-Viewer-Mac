@@ -1,0 +1,71 @@
+Built-in premium theme migration — 2026-11-19
+
+Implemented in source
+- One native theme catalog for the 15 previous built-ins and eight former
+  uploaded themes. Original purchase IDs remain unchanged. Purchase checks are
+  retained; artwork is bundled in viewer builds.
+- No ZIP downloading, restoration, imports, or online pack updater in the
+  released viewer workflow. Old local pack files are left in place. The last
+  selected pack ID is archived and mapped back only after ownership is verified.
+- A unified Themes gallery, with the Downloaded filter/import control removed.
+- Original generated artwork atlases for all 23 premiums. Native drawing covers
+  buttons, hover/press/selected states, docks, compass, window surfaces, close
+  and minimize controls. Separate motif animation keeps frames and live text
+  stationary. Reduced motion and application focus are respected.
+- Asynchronous PNG reads/decoding, stale-result cancellation, one active theme's
+  artwork set, original texel padding rather than upscaling, trilinear
+  minification. Each of the 16 cells has an isolated alpha-correct mip chain;
+  no more than four cells upload in a frame.
+- Login and Home use bundled posters. Three additional generated posters cover
+  Chromaforge, Lumen Grove and Sunstone Relay. Custom wallpaper has precedence.
+- Distinct native cursor sets include all eight migrated themes, on Windows and
+  macOS, at 32/64/128 pixel sizes.
+- Owner Studio shows the archive rather than the ZIP form. Backend delivery and
+  upload routes return a clear archived response. Stored products, ownership,
+  files, prices, and checkout remain intact. Known native products are no longer
+  gated by validation of the old archived ZIP artwork.
+- Nightly native resource checks replace online-pack fixtures. Hosted profile
+  frame checks remain live; archived ZIP reports no longer fail that job.
+
+Validation completed
+- 9 native theme resource contracts.
+- 7 Creator Mode resource contracts.
+- 10 source overlay fixture tests in temporary directories only.
+- 26 shop delivery, legacy maintenance, and artwork-quality tests.
+- JavaScript syntax checks for Owner Studio and the marketplace.
+- 23-resource audit: bundled PNGs, exact generated-master hashes, poster aliases,
+  dimensions and default text contrast pass. See audit/matrix.json.
+
+Artwork
+Generated with the built-in image_gen tool, not an API/CLI fallback.
+Final assets: source/indra/newview/skins/default/textures/aurexa/native-premium-v1
+Prompts, original paths and hashes: artwork-provenance.json and
+backdrop-generation.json. The original parallel append log is retained for
+traceability. Some missing prompt records were explicitly reconstructed from
+the saved batch specification. Atlases are 1254x1254 original RGBA masters;
+their cells are isolated and padded to at most 512 pixels for the GPU, never
+upscaled to claim extra detail.
+
+Still requires the user's build and visual verification
+- No viewer compilation, checkout staging, installation, or launch was performed.
+- Website changes are local only. They have not been deployed to Railway.
+- Test Windows and macOS builds with the new C++ loader and shared rendering.
+- At 1080p and 4K, test each theme at UI scales .8, 1, 1.25 and 2: readable
+  labels, unclipped compass, click targets, popup bounds, close/minimize controls,
+  smooth dock hover and window transitions, and original cursor hotspots.
+- Verify existing purchases restore, revoked purchases do not apply, account
+  switching clears the former user's active artwork, and switching to a free
+  theme does not restore an old pack unexpectedly.
+- Relog, open Themes, apply each of the eight migrated themes, then switch among
+  old built-ins and free themes. Confirm one card per native theme and no ZIP
+  download requests. Use Refresh purchases to retry artwork loading if needed.
+- Observe animation for over two minutes and toggle Reduce motion and premium
+  animation. Check foreground/background focus, low-end frame timing, VRAM,
+  and texture loading during rapid switching. Performance is not benchmarked.
+- Profile decorations remain their separately owned products; this change does
+  not silently replace, resize, unequip or republish them.
+
+Maintenance-only vault access
+SHOP_LEGACY_THEME_PACKS=1 re-enables the retained old service protocol for
+explicit maintenance/tests. Leave it unset for normal deployment. Creator ZIP
+uploads remain unavailable. The normal viewer has no toggle to enable packs.

@@ -10,7 +10,7 @@ class Workspace(unittest.TestCase):
    for name in ['opens','ends','booths','setup']:self.assertIn('date_'+name,names)
  def test_navigation(self):
   bindings=[e.get('parameter') for e in E.parse(X/'menu_viewer.xml').iter('menu_item_call.on_click')]
-  for name in ['aurexa_tools','aurexa_avatar_tools','aurexa_decorate']:self.assertIn(name,bindings)
+  for name in ['aurexa_tools','aurexa_avatar_tools','aelo_decor_grid']:self.assertIn(name,bindings)
   for filename in ['panel_preferences_aurexa_region.xml','panel_preferences_alerts.xml']:self.assertTrue(any(e.get('control_name')=='AurexaRegionArrivals' for e in E.parse(X/filename).iter()))
  def test_motion_contact_and_reminders(self):
   code=r'''

@@ -1,0 +1,47 @@
+{
+  "schema": "aelo-spaces-chat-parity-1",
+  "date": "2026-11-23",
+  "viewer_built": false,
+  "viewer_prepared": false,
+  "viewer_launched": false,
+  "git_staged": false,
+  "git_pushed": false,
+  "deployed": false,
+  "changed_payloads": {
+    "indra/newview/rpspaces/llrpspacesoverview.cpp": "106ba52f6ca652b9b743aab78f708d39ee436047fca4494d8e92674854de1245",
+    "indra/newview/rpspaces/llrpspacesoverview.h": "3c03b631ccf29c46ccba38e4dc8fb6f9bd9e0ffc0e5236b955b40757933eeb0f",
+    "indra/newview/rpspaces/llrpspacesproviders.cpp": "c3a67430448509407af6da6178dc0ce5723b29338043f5e244d80b3b0fb880ce",
+    "indra/newview/rpspaces/llrpspacespolicy.h": "ec77c779045d758ae7452f18277456c5f4bf94a2988d848c0962d131fff1ea05",
+    "indra/newview/rpspaces/llrpspaces.cpp": "aa424aba752030de4d9864680172d04eae831fc27ab905986a3819391e2a1824",
+    "indra/newview/rpflow/llrpflowui.cpp": "84e9228da7a7e10682b4480ead6ae01dc841bb884d1b27730db2d695c3874485",
+    "indra/llui/llaelooriginmotion.h": "19af96f69693affb1a15d8b3f1b9c4f326e4c516ba452ca81fac4d98aced87a3",
+    "indra/llui/llaelomotionrender.h": "6ec2f8e3db7be7184d315d3015f56e69111ff8b21aee79cd40b808aee997c376",
+    "indra/llui/llfloater.cpp": "1ca67d83d408c7731586cafc63fe0f30391150c41ed4b79cd4ffcea3024667be",
+    "indra/llrender/llaurexatextfx.h": "de8f10443cfcc60be95dc0c87e23cc53d84e31a70c7bce6e3455a10721bcdca3",
+    "indra/llrender/llfontgl.cpp": "c42e0a7991f98c3e8f591b31d7b547af9ef7e57850f41d50783b1f089adbed94",
+    "indra/newview/llaurexashop.cpp": "2576907fcc05d7235ec1edfbac028709ad7099f040a4ce5f3f6df07c9f0c3026",
+    "indra/newview/llvoavatar.cpp": "e30834871693b85d39d5b84ab402c1b86175cf76dea47d85002815a13d02ef69",
+    "indra/newview/llfloaterimnearbychat.cpp": "c3f340aaeb908f09732dd99eb467010da6ec4a741368a7a8f90dee721da653a5"
+  },
+  "tests_passed": 24,
+  "sdk_units_passed": 9,
+  "sdk_mode": "MSVC /Zs /Y-; no objects or linking",
+  "kit_validations": {
+    "windows": true,
+    "mac": true,
+    "payloads": 6089,
+    "historical_patches": 104
+  },
+  "prepared_unchanged": true,
+  "unrelated_manifest_entries_preserved": true,
+  "mac_source_synced": true,
+  "checks": [
+    "Actual Spaces layer executor under repeated search-focus ordering",
+    "No repeat ordering when cards are already above backdrop",
+    "Internal-overlay eligibility policy",
+    "Actual glyph emitter for all 17 effect kinds, bold/static/motion/alpha and vertex bounds",
+    "Composer/history/speech shared recipe and font routing",
+    "Existing Spaces/privacy/layout, decoration consistency/animation and Origin regression cases"
+  ],
+  "native_visual_acceptance": "Pending user build; no viewer launched"
+}

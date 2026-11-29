@@ -27,10 +27,44 @@
 #include <cmath>
 #include <algorithm>
 #include <set>
+#include <functional>
+#include <string>
+#include "llinventorymodel.h"
 namespace {
 std::string message="Automatic shoe height is off.";
 bool once=false;F64 onceUntil=0.;
 LLUUID owner;bool running=false;F32 original=0.f,last=0.f;F64 next=0.,last_send=0.;
+// The settled shoe height (without the clearance slider) and the outfit it was
+// measured for. It holds until the outfit changes or you press Snap once.
+F32 lockedBase=std::numeric_limits<F32>::quiet_NaN();
+size_t lockedSignature=0,pendingSignature=0;
+std::vector<F32> pending;
+
+// What you are wearing: attachments and the outfit folder's version.
+size_t outfitSignature(LLVOAvatar& avatar)
+{
+    std::vector<std::string> ids;
+    for(const auto& attachment:avatar.mAttachmentPoints)
+        if(attachment.second && !attachment.second->getIsHUDAttachment())
+            for(const auto& object:attachment.second->mAttachedObjects)
+                if(object)ids.push_back(object->getID().asString());
+    std::sort(ids.begin(),ids.end());
+    std::string key;
+    for(const auto& id:ids)key+=id;
+    if(const auto* cof=gInventory.getCategory(LLAppearanceMgr::instance().getCOF()))key+="#"+std::to_string(cof->getVersion());
+    return std::hash<std::string>()(key)|1u; // never 0, which means "none yet"
+}
+
+// Glide toward the held height, telling the simulator now and then and once settled.
+void glideHeight(LLVOAvatar& avatar,F32 current,F32 target,F64 now)
+{
+    last=AurexaShoeContact::glideTo(current,target);
+    const bool settled=last==target;
+    const bool send=settled?std::abs(current-target)>0.f||now-last_send>5.:now-last_send>1.;
+    avatar.setHoverOffset(LLVector3(0.f,0.f,last),send);
+    if(send)last_send=now;
+    if(!settled)next=now+.05; // a smooth glide, then quiet
+}
 
 struct FootFrame
 {
@@ -301,7 +335,7 @@ std::string AurexaShoes::hoveredFootwear(LLVOAvatar& avatar)
     return hoverProbe.avatar == avatar.getID() ? hoverProbe.summary : std::string{};
 }
 
-void AurexaShoes::snapOnce(){once=true;onceUntil=LLFrameTimer::getTotalSeconds()+10.;next=0.;message="Waiting for stable loaded shoe contact...";}
+void AurexaShoes::snapOnce(){once=true;onceUntil=LLFrameTimer::getTotalSeconds()+10.;next=0.;lockedSignature=0;pending.clear();message="Waiting for stable loaded shoe contact...";}
 void AurexaShoes::update()
 {
     if(!isAgentAvatarValid())return;
@@ -322,8 +356,28 @@ void AurexaShoes::update()
         message="Paused: you changed hover height manually. Enable again to resume.";return;
     }
     if(now<next)return;next=now+.35;
-    if(!av->getRegion() || av->isSitting() || gAgent.getFlying() || AurexaPose::isTarget(*av) || av->getVelocity().length()>.4f){
-        message="Holding height while moving, sitting, flying or posing.";return;
+    // Posing: the pose itself is lowered or raised onto the floor (Pose Studio,
+    // "Keep the pose on the ground"), so kneeling, sitting on the floor and
+    // one-leg poses stay in contact; the shoe height holds meanwhile.
+    AurexaPose::session().grounded=gSavedSettings.getBOOL("AeloPoseKeepGrounded");
+    if(AurexaPose::isTarget(*av)){
+        if(AurexaPose::session().grounded){
+            message=AurexaPose::groundPose()?"Keeping your pose on the ground.":"Holding: no floor found under your pose.";
+            next=now+.12;
+        }
+        else message="Holding height while posing. Turn on \"Keep the pose on the ground\" in Pose Studio to ground the pose.";
+        return;
+    }
+    if(!av->getRegion() || av->isSitting() || gAgent.getFlying() || av->getVelocity().length()>.4f){
+        message="Holding height while moving, sitting or flying.";return;
+    }
+    // Already measured for this outfit: hold that height, no more scanning.
+    const size_t signature=outfitSignature(*av);
+    if(!once&&signature==lockedSignature&&std::isfinite(lockedBase)){
+        const F32 target=llclamp(lockedBase+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
+        glideHeight(*av,current,target,now);
+        message=llformat("Holding your shoe height: %.3f m. It changes only when your outfit does.",target);
+        return;
     }
     LLJoint* left=av->getJoint("mFootLeft");LLJoint* right=av->getJoint("mFootRight");
     if(!left || !right){message="Waiting for the avatar skeleton.";return;}
@@ -359,10 +413,18 @@ void AurexaShoes::update()
             if(mesh->getControlAvatar())continue;
             joints=LLSkinningUtil::getMeshJointCount(skin);
             if(joints==0||joints>LL_MAX_JOINTS_PER_MESH_OBJECT||skin->mInvBindMatrix.size()<joints)continue;
-            for(U32 joint=0;joint<joints;++joint)
+            bool moves=false;
+            for(U32 joint=0;joint<joints;++joint){
                 jointFeet[joint]=AurexaShoeContact::jointFoot(skin->mJointNames[joint]);
+                moves|=jointFeet[joint]>=0;
+            }
+            // Rigged hair, tops and the like never touch the floor.
+            if(!moves)continue;
             LLSkinningUtil::initSkinningMatrixPalette(palette,S32(joints),skin,av);
         }
+        // Meshes that move with the feet (shoes, and the feet of a mesh body)
+        // are read more closely than loose objects near them.
+        const S32 meshBudget=rigged?6000:2048;
         F32 low=noSole,high=-noSole;
         for(auto& footSamples:samples)footSamples.clear();
         for(S32 face=0;face<volume->getNumVolumeFaces();++face){
@@ -372,7 +434,7 @@ void AurexaShoes::update()
             if(!AurexaShoeContact::visibleFace(te->getColor().mV[3],material!=nullptr,
                 material&&material->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_OPAQUE,material?material->mBaseColor.mV[3]:1.f))continue;
             const auto& geometry=volume->getVolumeFace(face);if(!geometry.mPositions)continue;
-            const S32 faceSamples=llmin(geometry.mNumVertices,llmax(3,S32(2048.0*F64(geometry.mNumVertices)/F64(vertices))));
+            const S32 faceSamples=AurexaShoeContact::faceSamples(geometry.mNumVertices,S32(llmin<std::size_t>(vertices,std::size_t(S32_MAX))),meshBudget);
             for(S32 sample=0;sample<faceSamples && budget>0;++sample){
                 const S32 i=AurexaShoeContact::sampleVertex(geometry.mNumVertices,sample,faceSamples);
                 if(i<0)continue;
@@ -384,6 +446,9 @@ void AurexaShoes::update()
                     auto* weights=geometry.mWeights[i].getF32ptr();
                     if(!AurexaShoeContact::validSkinWeights(weights,S32(joints)))continue;
                     riggedFoot=AurexaShoeContact::weightedFoot(weights,jointFeet);
+                    // Only what is skinned to a foot or lower leg: this is how the
+                    // bare feet of a full mesh body are measured without the rest of it.
+                    if(riggedFoot<0)continue;
                     LLMatrix4a transform;LLVector4a bound,posed;
                     LLSkinningUtil::getPerVertexSkinMatrix(weights,palette,false,transform,joints);
                     skin->mBindShapeMatrix.affineTransform(geometry.mPositions[i],bound);
@@ -398,40 +463,63 @@ void AurexaShoes::update()
                 if(foot>=0)samples[foot].push_back(p.mV[VZ]);
             }
         }
-        // Reject full bodies, skirts and tall objects rather than mistaking them for shoes.
-        if(high-low>1.25f || high<llmin(feet[0].mV[VZ],feet[1].mV[VZ])-1.f)continue;
+        // Loose objects taller than a boot (skirts, gowns, props) are not shoes.
+        // Rigged meshes only counted foot vertices above, so a body is fine here.
+        if(low>high||(!rigged&&high-low>1.25f)||high<llmin(feet[0].mV[VZ],feet[1].mV[VZ])-1.f)continue;
         ++nearby;
         for(S32 f=0;f<2;++f){
             counts[f]+=S32(samples[f].size());
             if(AurexaShoeContact::lowerSole(samples[f],soles[f]))riggedSoles[f]=rigged;
         }
     }
-    if(!std::isfinite(soles[0]) || !std::isfinite(soles[1])){message=llformat("Shoe scan: %d loaded objects, %d candidates, %d/%d foot samples. Stand still while shoes load.",inspected,nearby,counts[0],counts[1]);return;}
+    // Ground on whichever feet were measured and stand over a readable floor.
+    // The foot that needs the most lift is the planted one: a raised foot
+    // (an idle that lifts a heel) never pulls you down into the floor.
+    if(!std::isfinite(soles[0]) && !std::isfinite(soles[1])){message=llformat("Shoe scan: %d loaded objects, %d candidates, %d/%d foot samples. Stand still while shoes and feet load.",inspected,nearby,counts[0],counts[1]);return;}
     F32 correction=-noSole;
-    F64 floorHeight[2];
+    F64 floorHeight[2]={0.,0.};
+    bool grounded[2]={false,false};
     auto& world=LLWorld::instance();
     for(S32 f=0;f<2;++f){
+        if(!std::isfinite(soles[f]))continue;
         const LLVector3d foot=gAgent.getPosGlobalFromAgent(feet[f]);
         const LLVector3d start=foot+LLVector3d(0.,0.,.7),end=foot-LLVector3d(0.,0.,.65);
         LLVector3d ground;
         LLVector3 normal;
         const F32 hit=world.resolveStepHeightGlobal(av,start,end,ground,normal,nullptr);
         if(!world.getRegionFromPosGlobal(start)||!std::isfinite(hit)||hit<=0.f||hit>=1.f||
-            !ground.isFinite()||!normal.isFinite()||normal.mV[VZ]<.7f){
-            message="Holding height: uncertain or steep contact surface.";return;
-        }
-        floorHeight[f]=ground.mdV[VZ];
+            !ground.isFinite()||!normal.isFinite()||normal.mV[VZ]<.7f)continue;
+        floorHeight[f]=ground.mdV[VZ];grounded[f]=true;
         correction=llmax(correction,gAgent.getPosAgentFromGlobal(ground).mV[VZ]-soles[f]);
     }
-    if(std::abs(floorHeight[0]-floorHeight[1])>.16){message="Holding height: feet are on different surfaces.";return;}
+    if(!grounded[0]&&!grounded[1]){message="Holding height: uncertain or steep contact surface.";return;}
+    // A foot on a step is fine: the higher floor decides (correction is the larger of the two).
+    if(grounded[0]&&grounded[1]&&std::abs(floorHeight[0]-floorHeight[1])>.45){message="Holding height: feet are on very different surfaces.";return;}
     if(once){
+        // Snap once also becomes the held height for this outfit.
+        lockedBase=current+correction;
+        lockedSignature=signature;
+        pending.clear();
         last=llclamp(current+correction+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
         av->setHoverOffset(LLVector3(0.f,0.f,last),true);once=false;
         if(!automatic)running=false;
         message=llformat("Snapped loaded shoe geometry to ground: %.3f m",last);return;
     }
-    last=AurexaShoeContact::advance(current,correction,gSavedSettings.getF32("AurexaShoeBias"),gSavedSettings.getF32("AurexaShoeMaxOffset"),gSavedSettings.getF32("AurexaShoeSmoothing"));
-    const bool send=now-last_send>1.;av->setHoverOffset(LLVector3(0.f,0.f,last),send);if(send)last_send=now;
-    message=llformat("%s contact detected • height %.3f m • %d/%d samples",
-        riggedSoles[0]||riggedSoles[1]?"Rigged shoe":"Mesh",last,counts[0],counts[1]);
+    // Measure a few times while you stand, then settle on the middle value and
+    // hold it. The base does not depend on the current height (the soles move
+    // with it), so measurements agree however high you stand right now.
+    if(signature!=pendingSignature){pending.clear();pendingSignature=signature;}
+    pending.push_back(current+correction);
+    if(pending.size()<AurexaShoeContact::settleSamples){
+        message=llformat("Measuring your %s... %d/%d. Stand still.",riggedSoles[0]||riggedSoles[1]?"shoes":"footwear",
+            S32(pending.size()),S32(AurexaShoeContact::settleSamples));
+        next=now+.25;
+        return;
+    }
+    lockedBase=AurexaShoeContact::settledHeight(pending);
+    lockedSignature=signature;
+    pending.clear();
+    const F32 target=llclamp(lockedBase+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
+    glideHeight(*av,current,target,now);
+    message=llformat("%s measured • holding %.3f m",riggedSoles[0]||riggedSoles[1]?"Rigged shoe or foot":"Unrigged shoe",target);
 }

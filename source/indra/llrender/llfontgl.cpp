@@ -1380,6 +1380,9 @@ void LLFontGL::drawGlyph(S32& glyph_count, LLVector4a* vertex_out, LLVector2* uv
         }
     };
 
+    // The paired ink palettes supply contrast. Keep animated letters crisp and
+    // stationary instead of adding the native shadow or four outline copies.
+    if (AurexaTextFX::active()) shadow=NO_SHADOW;
     //FIXME: bold and drop shadow are mutually exclusive only for convenience
     //Allow both when we need them.
     if (style & BOLD)

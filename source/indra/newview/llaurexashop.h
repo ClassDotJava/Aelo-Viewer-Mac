@@ -12,6 +12,7 @@
 #include <functional>
 class LLIconCtrl;class LLTextBox;class LLButton;
 class LLVector3;
+class LLTexture;
 namespace AurexaShop {
 void registerStoreItems(const LLSD&);
 LLUIImagePtr storeItemPreview(const std::string&,bool animate=false);
@@ -59,6 +60,18 @@ std::array<S32,4> profileFrameInsets(const LLUUID& avatar);
 void drawActivityBackground(const LLUUID& avatar, const LLRect& rect, const std::string& style);
 void drawCardFrame(const LLUUID& avatar, LLView* panel);
 void drawProfile(const LLUUID& avatar, LLView* panel, LLView* banner, LLView* picture);
+bool profileBorderEquipped(const LLUUID& avatar);
+LLRect profilePortraitRect(const LLUUID& avatar,const LLRect& outer);
+bool drawProfilePortrait(const LLUUID& avatar,const LLRect& box,LLTexture* image,F32 alpha);
+// The equipped avatar border's ring art over a picture drawn at rect.
+void drawPortraitBorder(const LLUUID& avatar,const LLRect& rect,F32 alpha=1.f);
+// Edit profile: what you own ({"items":[{id,kind,name}],"equipped":{}} or
+// {"error"}), wearing one item, and trying items on before keeping them.
+void loadWardrobe(std::function<void(LLSD)> done);
+void equipItem(const std::string& kind,const std::string& item,std::function<void(LLSD)> done);
+void setTryOn(const std::string& kind,const std::string& item);
+void clearTryOn();
+LLSD equipped(const LLUUID& avatar);
 }
 class LLFloaterAurexaShop final : public LLFloater {
 public:

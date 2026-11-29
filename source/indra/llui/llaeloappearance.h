@@ -44,6 +44,9 @@ inline constexpr std::array themes{
 };
 
 inline constexpr std::array originalThemes{
+    // The redesign mockup as free themes: midnight glass and its white version.
+    Theme{"aelo_midnight", "Aelo Midnight", 0xF6F7F9, 0x1F2430, 0x2F6BC4, 0x10141C, 0xE9EEF5, 0x4C8DFF, 14.f, Finish::Satin, Shape::Squircle, Motif::Modern, "dashboard"},
+    Theme{"aelo_daylight", "Aelo Daylight", 0xF6F7F9, 0x1F2430, 0x2F6BC4, 0x10141C, 0xE9EEF5, 0x4C8DFF, 14.f, Finish::Satin, Shape::Squircle, Motif::Modern, "white_matte"},
     Theme{"night_drive", "Night Drive", 0xEEE6DB, 0x25202C, 0x85481D, 0x191A20, 0xF5EADB, 0xECAE63, 9.f, Finish::Satin, Shape::Bevel, Motif::Signal, "night_drive"},
     Theme{"porcelain", "Porcelain", 0xF4EEE3, 0x1D3254, 0x2457A7, 0x202F4B, 0xF9F0DA, 0xABC6FC, 14.f, Finish::Solid, Shape::Rounded, Motif::Prism, "porcelain"},
     Theme{"dashboard", "Dark Matte", 0xDCE0E5, 0x16191E, 0x414A57, 0x17191C, 0xF3F5F6, 0xC6CDD5, 7.f, Finish::Solid, Shape::Compact, Motif::Matte, "dashboard"},

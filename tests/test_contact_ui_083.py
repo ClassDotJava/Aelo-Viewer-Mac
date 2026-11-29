@@ -19,6 +19,8 @@ def visual_studio():
 
 
 def compile_run(code, standard='c++17'):
+    if os.name != 'nt':
+        raise unittest.SkipTest('This standalone fixture requires Windows MSVC tools.')
     with tempfile.TemporaryDirectory() as folder:
         p=Path(folder);(p/'test.cpp').write_text(code,encoding='utf-8')
         command=f'cl /nologo /std:{standard} /EHsc /W4 /WX /utf-8 /I"{NV}" /I"{UI}" "{p/"test.cpp"}" /Fe:"{p/"test.exe"}" /Fo:"{p/"test.obj"}"'
@@ -163,7 +165,9 @@ int main(){using namespace AurexaShoeContact;
         module=ast.parse((ROOT/'tests/test_resources_080.py').read_text())
         pre=next(ast.literal_eval(n.value) for n in module.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='pre' for t in n.targets))
         header=(UI/'llaurexaglass.h').read_text()
-        logic=header[header.index('inline std::string premiumStyle()'):header.index('inline bool enabled(')]
+        # premiumStyle() and the native surface helpers need the whole renderer;
+        # this test only covers theme selection, so it supplies its own.
+        logic=header[header.index('inline AeloPremiumScenes::Style premiumScene()'):header.index('inline bool enabled(')]
         compile_run(pre+r'''
 #include <string_view>
 namespace AeloAppearance { struct Tokens { bool dark=true; } tokens; bool enabled(){return false;} }
@@ -176,6 +180,15 @@ enum class Style { None, DeepCurrent, VelvetHour };
 Style style(std::string_view id){return id=="deep_current"?Style::DeepCurrent:id=="velvet_hour"?Style::VelvetHour:Style::None;}
 }
 namespace AurexaPremium { bool light(const std::string&){return true;} }
+namespace AeloNativePremium { inline bool migrated(const std::string&){return false;} }
+inline std::string previewTheme;
+inline std::string premiumStyle(){
+ static LLUICachedControl<std::string> value("AurexaActivePremiumTheme", "");
+ const std::string key=previewTheme.empty() ? std::string(value) : previewTheme;
+ if(AeloPremiumScenes::style(key)!=AeloPremiumScenes::Style::None)return key;
+ for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil","contact_sheet","glasshouse"}) { if(key==name)return key; }
+ return "";
+}
 '''+logic+r'''
 int main(){
  booleans["AurexaDashboardTheme"]=true;assert(outlineDock());

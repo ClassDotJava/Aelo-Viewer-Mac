@@ -63,7 +63,7 @@ function gpuTest(shaderBody){
    for(let i=0;i<base.length;i+=4)if(Math.max(flakes[i]-base[i],flakes[i+1]-base[i+1],flakes[i+2]-base[i+2])>12)++visible;
    if(depthValue===1)visibleSnowPixels+=visible;else closeSnowPixels+=visible;
   }
-  nearRainChange+=difference(off,render(p,[1,0,0,0],.2,1.2));wetChange+=difference(off,render(p,[0,0,0,1],.995));
+  nearRainChange+=difference(render(p,[1,0,0,0],.2,0),render(p,[1,0,0,0],.2,1.2));wetChange+=difference(off,render(p,[0,0,0,1],.995));
   gl.deleteProgram(p);++variants;
  }
  return {variants,offMatches,fogNearChange,fogFarChange,rainMotion,snowMotion,nearRainChange,wetChange,visibleSnowPixels,closeSnowPixels};

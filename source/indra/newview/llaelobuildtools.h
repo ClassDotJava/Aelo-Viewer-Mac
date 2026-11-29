@@ -1,12 +1,18 @@
 #ifndef LL_AELO_BUILD_TOOLS_H
 #define LL_AELO_BUILD_TOOLS_H
 
+#include "pipeline.h"
+#include "lldrawpoolalpha.h"
 #include "llaeloformlayout.h"
 #include "llaelooriginmotion.h"
 #include "rpcreatormode/llrpcreatormode.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
 #include "llcombobox.h"
+#include "lldraghandle.h"
+#include "llresizebar.h"
+#include "llresizehandle.h"
+#include "llviewermenu.h"
 #include "llfloatertools.h"
 #include "llkeyboard.h"
 #include "llradiogroup.h"
@@ -31,6 +37,7 @@
 #include "llaurexathemepalette.h"
 #include <array>
 #include <algorithm>
+#include <functional>
 #include <initializer_list>
 #include <vector>
 #include <string_view>
@@ -102,11 +109,31 @@ public:
         }
         if (!gSavedSettings.getBOOL("AeloScrollableBuildTools") || !mTab)
         {
+            // Classic Edit: one click back to Edit Studio, keeping the selection.
+            if (mTab)
+            {
+                const S32 width = getRect().getWidth(), height = getRect().getHeight();
+                auto* back = button(*this, "classic_to_studio", "Edit Studio", LLRect(width - 150, height - 3, width - 58, height - 21),
+                    "Go back to Edit Studio; your object selection is kept.", [] { RPCreatorMode::classic(false); });
+                back->setFollows(FOLLOWS_RIGHT | FOLLOWS_TOP);
+            }
             return true;
         }
 
         setTitle("Edit Studio");
         setShortTitle("EDIT STUDIO");
+        {
+            // Native controls Edit Studio keeps for their state and callbacks
+            // but does not show live here: never drawn, never hit, still
+            // "visible" to the tool code. (They used to sit off to the left of
+            // the window, where they floated over the world.)
+            LLView::Params params;
+            params.name("edit_studio_parking");
+            params.mouse_opaque(false);
+            params.rect(LLRect());
+            mParking = new Parking(params);
+            addChild(mParking);
+        }
         addStudioHeader();
         mTextStatus->setColor(LLUIColorTable::instance().getColor("AurexaText"));
         mTextSelectionCount->setColor(LLUIColorTable::instance().getColor("AurexaMuted"));
@@ -235,11 +262,18 @@ public:
             auto& selection = LLSelectMgr::instance();
             mUndo->setEnabled(selection.canUndo());
             mRedo->setEnabled(selection.canRedo());
-            updateNavigation();
-            if (mTexture && mTexture->isInVisibleChain())
+            // Dragging an object refreshes the native panels every frame. The
+            // studio's own buttons, labels and face strip follow at 10 Hz; the
+            // native option controls the tool code re-shows each frame are
+            // still hidden every frame so nothing flickers.
+            const F64 now = LLFrameTimer::getElapsedSeconds();
+            if (now >= mNextRefresh)
             {
-                updateFaceButtons();
+                mNextRefresh = now + .1;
+                updateNavigation();
+                if (mTexture && mTexture->isInVisibleChain()) updateFaceButtons();
             }
+            else applyOptionVisibility(mRadioGroupEdit->getVisible());
             for (auto& page : mPages)
                 if (page.panel->isInVisibleChain()) layoutPage(page);
         }
@@ -247,7 +281,7 @@ public:
     }
 
 private:
-    static constexpr S32 minimumWidth = 430;
+    static constexpr S32 minimumWidth = 520; // room for search beside the header switches
     static constexpr S32 minimumHeight = 470;
     struct Section
     {
@@ -263,8 +297,13 @@ private:
         std::vector<LLView*> controls;
         std::vector<bool> visibility;
         S32 width = 0;
+        F64 nextReflow = 0.;
     };
     bool mStudio = false;
+    LLView* mParking = nullptr;
+    std::vector<LLView*> mPlaced; // what the last layout pass put on the window
+    LLButton* mMore = nullptr;
+    std::array<LLButton*, 5> mQuick{};
     bool mCreatorInspector = false, mPreviousDrag = true, mPreviousBackground = true;
     LLView* mCreatorSurface = nullptr;
     S32 mDragTab = -1;
@@ -273,11 +312,17 @@ private:
     LLView* mToolSurface = nullptr;
     LLView* mSelectionSurface = nullptr;
     LLButton* mClassic = nullptr;
+    LLButton* mHighlightSwitch = nullptr; // one click: all edit highlights on or off
     LLComboBox* mToolRailLayout = nullptr;
     LLTextBox* mScopeCaption = nullptr;
     LLTextBox* mHint = nullptr;
     std::array<LLButton*, 4> mTransformButtons{};
-    std::array<LLButton*, 3> mEditOptions{};
+    std::array<LLButton*, 4> mEditOptions{};
+    LLButton* mEditLinked = nullptr;
+    // Highlights: selection outlines, the selection beam and transparent prims.
+    LLCheckBoxCtrl* mCheckOutlines = nullptr;
+    LLCheckBoxCtrl* mCheckBeam = nullptr;
+    LLCheckBoxCtrl* mCheckTransparent = nullptr;
     LLComboBox* mSelectionScope = nullptr;
     S32 mOpenEditOption = -1;
     bool mInspectInput = false;
@@ -290,6 +335,10 @@ private:
     LLButton* mRedo = nullptr;
     LLHandle<LLContextMenu> mCommandMenu;
     LLPanel* mTexture = nullptr;
+    LLSpinCtrl* mOffsetU = nullptr;
+    LLSpinCtrl* mOffsetV = nullptr;
+    std::array<LLTextureCtrl*, 4> mSwatches{};
+    F64 mNextRefresh = 0.;
     LLButton* mTexturePicker = nullptr;
     LLTextBox* mFaceStatus = nullptr;
     std::array<LLButton*, 8> mFaces{};
@@ -470,6 +519,47 @@ private:
         bool mAccent;
     };
 
+    class Parking final : public LLView
+    {
+    public:
+        explicit Parking(const LLView::Params& params) : LLView(params) {}
+        void draw() override {}
+        bool handleToolTip(S32, S32, MASK) override { return false; }
+    };
+
+    // Keeps a native control working without showing it.
+    void park(LLView* view)
+    {
+        if (view && mParking && view != mParking && view->getParent() != mParking) mParking->addChild(view);
+    }
+
+    // Before a layout pass: everything parked comes back, except the native
+    // edit radio group, whose visible buttons are drawn by Edit Studio.
+    void unparkAll()
+    {
+        if (!mParking) return;
+        const std::vector<LLView*> parked(mParking->getChildList()->begin(), mParking->getChildList()->end());
+        for (auto* view : parked)
+            if (view != mRadioGroupEdit) addChild(view);
+    }
+
+    // After a layout pass: a native control the layout did not place still sits
+    // where the stock 295-pixel window had it, over or outside this window.
+    void parkStrays()
+    {
+        if (!mParking) return;
+        std::vector<LLView*> strays;
+        for (auto* child : *getChildList())
+        {
+            if (child == mParking || !dynamic_cast<LLUICtrl*>(child)) continue;
+            if (dynamic_cast<LLDragHandle*>(child) || dynamic_cast<LLResizeBar*>(child) || dynamic_cast<LLResizeHandle*>(child)) continue;
+            if (child->getName().rfind("llfloater_", 0) == 0) continue;
+            if (std::find(mPlaced.begin(), mPlaced.end(), child) != mPlaced.end()) continue;
+            strays.push_back(child);
+        }
+        for (auto* view : strays) park(view);
+    }
+
     static LLView* addSurface(LLView& parent, bool accent = false)
     {
         LLView::Params params;
@@ -494,10 +584,11 @@ private:
         return label;
     }
 
-    static void place(LLView* view, S32 x, S32 top, S32 width, S32 height)
+    void place(LLView* view, S32 x, S32 top, S32 width, S32 height)
     {
         if (view)
         {
+            if (view->getParent() == this) mPlaced.push_back(view);
             view->setFollowsNone();
             if (auto* spin = dynamic_cast<LLSpinCtrl*>(view))
             {
@@ -577,6 +668,21 @@ private:
                 auto& manager = LLSelectMgr::instance();
                 if (manager.canRedo()) manager.redo();
             });
+        mHighlightSwitch = button(*this, "edit_studio_highlights", "Highlights on", LLRect(308, y, 398, y - 25),
+            "Turn selection outlines, the selection beam and the transparent tint on or off together.", [this] {
+                const bool any = gSavedSettings.getBOOL("RenderHighlightSelections") || gSavedSettings.getBOOL("ShowSelectionBeam") ||
+                    LLDrawPoolAlpha::sShowDebugAlpha;
+                const bool on = !any;
+                gSavedSettings.setBOOL("AeloEditOutlines", on);
+                gSavedSettings.setBOOL("RenderHighlightSelections", on);
+                gSavedSettings.setBOOL("ShowSelectionBeam", on);
+                if (!on && LLDrawPoolAlpha::sShowDebugAlpha)
+                {
+                    LLDrawPoolAlpha::sShowDebugAlpha = false;
+                    gPipeline.rebuildDrawInfo();
+                }
+                updateNavigation();
+            });
         mClassic = button(*this, "edit_studio_classic", "Classic", LLRect(240, y, 303, y - 25),
             "Switch to Classic Edit now; your object selection is preserved.", [] {
                 RPCreatorMode::classic();
@@ -594,9 +700,11 @@ private:
             layoutWorkspace(getRect().getWidth(), getRect().getHeight());
         });
         addChild(mToolRailLayout);
+        mMore = button(*this, "edit_studio_more", "More \xE2\x96\xBE", LLRect(), "Classic Edit, highlights, tool layout and every command.",
+            [this] { showCommands(mMore); });
     }
 
-    bool showCommands()
+    bool showCommands(LLView* anchor = nullptr)
     {
         if (!LLMenuGL::sMenuContainer) return false;
         auto* menu = mCommandMenu.get();
@@ -648,7 +756,30 @@ private:
             }
         });
         menu->addChild(command);
-        LLMenuGL::showPopup(mFind, menu, 0, 0);
+        const auto item = [&](const std::string& label, std::function<void()> fn)
+        {
+            LLMenuItemCallGL::Params params;
+            params.name(label);
+            params.label(label);
+            auto* entry = LLUICtrlFactory::create<LLMenuItemCallGL>(params);
+            entry->setClickCallback([fn](LLUICtrl*, const LLSD&) { fn(); });
+            menu->addChild(entry);
+        };
+        menu->addSeparator();
+        const bool highlights = gSavedSettings.getBOOL("RenderHighlightSelections") || gSavedSettings.getBOOL("ShowSelectionBeam") ||
+            LLDrawPoolAlpha::sShowDebugAlpha;
+        item(highlights ? "Turn highlights off" : "Turn highlights on", [this] { mHighlightSwitch->onCommit(); });
+        constexpr std::array layouts{"Tools on the left", "Tools in a top row", "Tools as icons only"};
+        const S32 current = llclamp(gSavedSettings.getS32("AeloBuildToolRailLayout"), 0, 2);
+        for (S32 index = 0; index < 3; ++index)
+            item(std::string(index == current ? "\xE2\x9C\x93 " : "     ") + layouts[index], [this, index] {
+                gSavedSettings.setS32("AeloBuildToolRailLayout", index);
+                mToolRailLayout->setCurrentByIndex(index);
+                layoutWorkspace(getRect().getWidth(), getRect().getHeight());
+            });
+        menu->addSeparator();
+        item("Switch to Classic Edit", [] { RPCreatorMode::classic(); });
+        LLMenuGL::showPopup(anchor ? anchor : mFind, menu, 0, 0);
         return true;
     }
 
@@ -683,16 +814,25 @@ private:
         }
         // Keep the original radio state and callback for shortcuts and native tool changes.
         mRadioGroupEdit->setTabStop(false);
-        constexpr std::array optionLabels{"Snap", "Stretch options", "Selection scope"};
+        constexpr std::array optionLabels{"Snap", "Stretch", "Scope", "Highlights"};
         for (S32 index = 0; index < S32(optionLabels.size()); ++index)
         {
             const auto name = "studio_edit_options_" + std::to_string(index);
             mEditOptions[index] = button(*this, name.c_str(), optionLabels[index], LLRect(),
                 "Show or hide these options.", [this, index] {
                     mOpenEditOption = mOpenEditOption == index ? -1 : index;
+                    mNextRefresh = 0.;
                     updateNavigation();
                 });
         }
+        // Edit linked: one click to pick single parts of a linkset, always in view.
+        mEditLinked = button(*this, "studio_edit_linked", "Edit linked", LLRect(),
+            "Select and edit single parts of a linkset instead of the whole object.", [this] {
+                mCheckSelectIndividual->set(!mCheckSelectIndividual->get());
+                mCheckSelectIndividual->onCommit();
+                mNextRefresh = 0.;
+                updateNavigation();
+            });
         LLComboBox::Params scope;
         scope.name("studio_selection_scope");
         scope.tool_tip("Select whole objects, linked parts, or individual faces.");
@@ -716,6 +856,50 @@ private:
             }
         });
         addChild(mSelectionScope);
+        // Highlights. Outlines are remembered across logins (the stock
+        // setting resets every session); the beam setting already persists.
+        const auto highlight = [this](const char* name, const char* label, const char* tip, auto onCommit)
+        {
+            LLCheckBoxCtrl::Params params;
+            params.name(name);
+            params.label(label);
+            params.tool_tip(tip);
+            auto* box = LLUICtrlFactory::create<LLCheckBoxCtrl>(params);
+            box->setCommitCallback([onCommit](LLUICtrl* control, const LLSD&) { onCommit(control->getValue().asBoolean()); });
+            addChild(box);
+            return box;
+        };
+        gSavedSettings.setBOOL("RenderHighlightSelections", gSavedSettings.getBOOL("AeloEditOutlines"));
+        mCheckOutlines = highlight("studio_highlight_outlines", "Outlines", "Outline selected and hovered objects",
+            [](bool on) { gSavedSettings.setBOOL("AeloEditOutlines", on); gSavedSettings.setBOOL("RenderHighlightSelections", on); });
+        mCheckBeam = highlight("studio_highlight_beam", "Beam", "Show the particle beam from your hand to what you edit",
+            [](bool on) { gSavedSettings.setBOOL("ShowSelectionBeam", on); });
+        mCheckTransparent = highlight("studio_highlight_transparent", "Transparent", "Tint invisible and transparent prims so you can find them",
+            [](bool on)
+            {
+                if (LLDrawPoolAlpha::sShowDebugAlpha == on) return;
+                LLDrawPoolAlpha::sShowDebugAlpha = on;
+                // Invisible prims only build their batches while this is on.
+                gPipeline.rebuildDrawInfo();
+            });
+        // Quick actions for the selection.
+        {
+            constexpr std::array labels{"Duplicate", "Delete", "Take copy", "Look at", "Deselect"};
+            constexpr std::array hints{"Make a copy beside it (Ctrl+D)", "Delete the selection (Delete)",
+                "Take a copy into your inventory", "Point the camera at the selection", "Clear the selection"};
+            const std::array<std::function<void()>, 5> actions{
+                [] { if (LLSelectMgr::instance().canDuplicate()) LLSelectMgr::instance().duplicate(); },
+                [] { if (enable_object_delete()) handle_object_delete(); },
+                [] { if (enable_object_take_copy()) handle_take_copy(); },
+                [] { handle_look_at_selection(LLSD("zoom")); },
+                [] { LLSelectMgr::instance().deselectAll(); }};
+            for (S32 index = 0; index < 5; ++index)
+            {
+                const auto name = "studio_quick_" + std::to_string(index);
+                auto action = actions[index];
+                mQuick[index] = button(*this, name.c_str(), labels[index], LLRect(), hints[index], [action] { action(); });
+            }
+        }
         constexpr std::array tabLabels{"General", "Object", "Features", "Texture", "Content"};
         for (S32 index = 0; index < PANEL_COUNT; ++index)
         {
@@ -723,6 +907,24 @@ private:
             mStudioTabs[index] = button(*this, name.c_str(), tabLabels[index], LLRect(),
                 "Show this group of object properties.", [this, index] { mTab->selectTab(index); });
         }
+    }
+
+    // Only the open option group shows; the native tool code turns these on
+    // again whenever the tool updates.
+    void applyOptionVisibility(bool edit)
+    {
+        const bool showSnap = edit && mOpenEditOption == 0;
+        const bool showStretch = edit && mOpenEditOption == 1;
+        mCheckSnapToGrid->setVisible(showSnap);
+        mComboGridMode->setVisible(showSnap);
+        mBtnGridOptions->setVisible(showSnap);
+        mCheckStretchUniform->setVisible(showStretch);
+        if (mCheckStretchUniformLabel) mCheckStretchUniformLabel->setVisible(showStretch);
+        mCheckStretchTexture->setVisible(showStretch);
+        mCheckSelectIndividual->setVisible(false);
+        mSelectionScope->setVisible(edit && mOpenEditOption == 2);
+        const bool showHighlights = edit && mOpenEditOption == 3;
+        for (auto* box : {mCheckOutlines, mCheckBeam, mCheckTransparent}) box->setVisible(showHighlights);
     }
 
     void updateNavigation()
@@ -752,19 +954,33 @@ private:
             mEditOptions[index]->setVisible(edit);
             mEditOptions[index]->setToggleState(index == mOpenEditOption);
         }
-        const bool showSnap = edit && mOpenEditOption == 0;
-        const bool showStretch = edit && mOpenEditOption == 1;
-        mCheckSnapToGrid->setVisible(showSnap);
-        mComboGridMode->setVisible(showSnap);
-        mBtnGridOptions->setVisible(showSnap);
-        mCheckStretchUniform->setVisible(showStretch);
-        if (mCheckStretchUniformLabel) mCheckStretchUniformLabel->setVisible(showStretch);
-        mCheckStretchTexture->setVisible(showStretch);
-        mCheckSelectIndividual->setVisible(false);
-        mSelectionScope->setVisible(edit && mOpenEditOption == 2);
+        mEditLinked->setVisible(edit);
+        mEditLinked->setEnabled(mCheckSelectIndividual->getEnabled());
+        mEditLinked->setToggleState(mCheckSelectIndividual->get());
+        applyOptionVisibility(edit);
+        if (mCheckOutlines->get() != gSavedSettings.getBOOL("RenderHighlightSelections")) mCheckOutlines->set(gSavedSettings.getBOOL("RenderHighlightSelections"));
+        if (mCheckBeam->get() != gSavedSettings.getBOOL("ShowSelectionBeam")) mCheckBeam->set(gSavedSettings.getBOOL("ShowSelectionBeam"));
+        if (mCheckTransparent->get() != LLDrawPoolAlpha::sShowDebugAlpha) mCheckTransparent->set(LLDrawPoolAlpha::sShowDebugAlpha);
+        {
+            const bool any = gSavedSettings.getBOOL("RenderHighlightSelections") || gSavedSettings.getBOOL("ShowSelectionBeam") ||
+                LLDrawPoolAlpha::sShowDebugAlpha;
+            const std::string label = any ? "Highlights on" : "Highlights off";
+            if (mHighlightSwitch->getLabelUnselected() != label) { mHighlightSwitch->setLabel(label); mHighlightSwitch->setLabelSelected(label); }
+            mHighlightSwitch->setToggleState(any);
+        }
         const S32 scopeIndex = transform == 3 ? 2 : mCheckSelectIndividual->get() ? 1 : 0;
         if (mSelectionScope->getCurrentIndex() != scopeIndex) mSelectionScope->setCurrentByIndex(scopeIndex);
         const bool properties = mTab->getVisible();
+        {
+            auto& manager = LLSelectMgr::instance();
+            const bool any = !manager.getSelection()->isEmpty();
+            const std::array<bool, 5> enabled{manager.canDuplicate(), enable_object_delete(), enable_object_take_copy(), any, any};
+            for (S32 index = 0; index < 5; ++index)
+            {
+                mQuick[index]->setVisible(properties && !mCreatorInspector);
+                mQuick[index]->setEnabled(enabled[index]);
+            }
+        }
         mSelectionSurface->setVisible(properties);
         mScopeCaption->setVisible(properties);
         const std::string scope = edit ? (transform == 3 ? "Face selection" :
@@ -783,7 +999,9 @@ private:
 
     void layoutWorkspace(S32 width, S32 height)
     {
-        if (mCreatorInspector) { layoutCreatorInspector(width, height); return; }
+        mPlaced.clear();
+        unparkAll();
+        if (mCreatorInspector) { layoutCreatorInspector(width, height); parkStrays(); return; }
         constexpr S32 margin = 16, gap = 8;
         const S32 usable = width - 2 * margin;
         const S32 top = height - llmax(28, getHeaderHeight() + 5);
@@ -796,11 +1014,12 @@ private:
                 place(buttons[index], first, rowTop, last - first, rowHeight);
             }
         };
-        place(mFind, margin, top, usable - 294, 30);
-        place(mToolRailLayout, width - margin - 286, top, 98, 30);
-        place(mUndo, width - margin - 180, top, 52, 30);
-        place(mRedo, width - margin - 122, top, 52, 30);
-        place(mClassic, width - margin - 64, top, 64, 30);
+        // Header: find, undo, redo and More (classic edit, highlights, layout).
+        place(mFind, margin, top, usable - 196, 30);
+        place(mUndo, width - margin - 188, top, 56, 30);
+        place(mRedo, width - margin - 126, top, 56, 30);
+        place(mMore, width - margin - 64, top, 64, 30);
+        for (auto* view : std::array<LLView*, 3>{mHighlightSwitch, mToolRailLayout, mClassic}) park(view);
         const auto tools = std::array{mBtnFocus, mBtnMove, mBtnEdit, mBtnCreate, mBtnLand};
         const S32 layout = mToolRailLayout->getValue().asInteger();
         const bool topRow = layout == 1;
@@ -830,17 +1049,25 @@ private:
         row(mTransformButtons, left, body - 34, inner, 25);
         // Native radio selection stays available to the tool controller. The
         // visible transform buttons dispatch through its original callbacks.
-        place(mRadioGroupEdit, -300, body, 145, 70);
+        park(mRadioGroupEdit);
         place(mRadioGroupFocus, left, body - 34, half, 76);
         place(mSliderZoom, left + half, body - 44, half, 21);
         place(mRadioGroupMove, left, body - 34, inner, 78);
-        row(mEditOptions, left, body - 64, inner, 26);
+        row(std::array<LLButton*, 5>{mEditOptions[0], mEditOptions[1], mEditOptions[2], mEditOptions[3], mEditLinked},
+            left, body - 64, inner, 26);
         place(mCheckSnapToGrid, left, body - 100, 62, 23);
         place(mComboGridMode, left + 65, body - 100, llmin(116, inner - 158), 23);
         place(mBtnGridOptions, left + llmin(187, inner - 86), body - 100, 78, 23);
         place(mCheckStretchUniform, left, body - 101, half, 21);
+        if (mCheckStretchUniformLabel) place(mCheckStretchUniformLabel, left + 22, body - 103, half - 22, 18);
         place(mCheckStretchTexture, left + half, body - 101, half, 21);
         place(mSelectionScope, left, body - 101, inner, 26);
+        {
+            const S32 third = inner / 3;
+            place(mCheckOutlines, left, body - 101, third, 21);
+            place(mCheckBeam, left + third, body - 101, third, 21);
+            place(mCheckTransparent, left + 2 * third, body - 101, inner - 2 * third, 21);
+        }
 
         const S32 createSpan = inner - 139;
         for (S32 index = 0; index < S32(mButtons.size()); ++index)
@@ -864,7 +1091,8 @@ private:
         const S32 selection = body - 151;
         const S32 selectionLeft = left;
         const S32 selectionWidth = inner;
-        place(mSelectionSurface, margin + inset, selection, usable - inset, 47);
+        place(mSelectionSurface, margin + inset, selection, usable - inset, 80);
+        row(mQuick, selectionLeft, selection - 48, selectionWidth, 26);
         place(mTextSelectionEmpty, selectionLeft, selection - 23, selectionWidth - 152, 20);
         const S32 faceWidth = 105;
         place(mTextSelectionCount, selectionLeft, selection - 21, selectionWidth - 152, 14);
@@ -873,7 +1101,7 @@ private:
         place(mBtnLink, selectionLeft + selectionWidth - 144, selection - 9, 68, 24);
         place(mBtnUnlink, selectionLeft + selectionWidth - 70, selection - 9, 70, 24);
         place(mScopeCaption, selectionLeft, selection - 5, selectionWidth - 152, 18);
-        const S32 propertyTabs = topRow ? selection - 53 : body - 219;
+        const S32 propertyTabs = topRow ? selection - 86 : body - 252;
         row(mStudioTabs, margin, propertyTabs, usable, 32);
 
         const S32 viewportTop = propertyTabs - 39;
@@ -887,6 +1115,8 @@ private:
             page.panel->setShape(LLRect(4, tabs.mTop, tabs.mRight - 4, 1));
             layoutPage(page, true);
         }
+        for (auto* view : std::array<LLView*, 4>{mToolSurface, mSelectionSurface, mTab, mLandPanel}) mPlaced.push_back(view);
+        parkStrays();
     }
 
     void layoutCreatorInspector(S32 width, S32 height)
@@ -895,18 +1125,21 @@ private:
         constexpr S32 margin = 16, gap = 8;
         const S32 usable = width - 2 * margin;
         const S32 top = height - llmax(28, getHeaderHeight() + 5);
-        place(mFind, margin, top, usable - 80, 30);
+        place(mFind, margin, top, usable - 84, 30);
         place(mClassic, width - margin - 72, top, 72, 30);
         // The mode dock owns these tools; retain the native controls and state
         // off-canvas so native shortcuts and callbacks continue to work.
-        for (auto* view : std::array<LLView*, 12>{mToolRailLayout, mUndo, mRedo, mBtnFocus,
-            mBtnMove, mBtnEdit, mBtnCreate, mBtnLand, mToolSurface, mHint, mTextStatus, mRadioGroupEdit})
-            place(view, -1000, -1000, 1, 1);
-        for (auto* view : mTransformButtons) place(view, -1000, -1000, 1, 1);
-        for (auto* view : mEditOptions) place(view, -1000, -1000, 1, 1);
+        for (auto* view : std::array<LLView*, 14>{mToolRailLayout, mUndo, mRedo, mMore, mBtnFocus,
+            mBtnMove, mBtnEdit, mBtnCreate, mBtnLand, mToolSurface, mHint, mTextStatus, mRadioGroupEdit, mHighlightSwitch})
+            park(view);
+        for (auto* view : mTransformButtons) park(view);
+        for (auto* view : mEditOptions) park(view);
+        park(mEditLinked);
+        for (auto* view : mQuick) park(view);
+        for (auto* view : std::array<LLView*, 3>{mCheckOutlines, mCheckBeam, mCheckTransparent}) park(view);
         for (auto* view : std::array<LLView*, 8>{mCheckSnapToGrid, mComboGridMode, mBtnGridOptions,
             mCheckStretchUniform, mCheckStretchTexture, mSelectionScope, mRadioGroupFocus, mRadioGroupMove})
-            place(view, -1000, -1000, 1, 1);
+            park(view);
         place(mSelectionSurface, margin, top - 40, usable, 64);
         place(mScopeCaption, margin + 10, top - 44, usable - 20, 20);
         place(mTextSelectionCount, margin + 10, top - 68, usable - 170, 18);
@@ -933,6 +1166,7 @@ private:
             page.panel->setShape(LLRect(4, tabs.mTop, tabs.mRight - 4, 1));
             layoutPage(page, true);
         }
+        for (auto* view : std::array<LLView*, 4>{mCreatorSurface, mSelectionSurface, mTab, mLandPanel}) if (view) mPlaced.push_back(view);
     }
 
     void preparePage(Page& page)
@@ -991,6 +1225,11 @@ private:
                     break;
                 }
             if (!changed) return;
+            // Native panels can flip a control on and off while an object is
+            // dragged; reflowing the whole sheet every frame was the lag.
+            const F64 now = LLFrameTimer::getElapsedSeconds();
+            if (now < page.nextReflow) return;
+            page.nextReflow = now + .12;
         }
         page.width = width;
         page.visibility.clear();
@@ -1328,6 +1567,12 @@ private:
             if (key == 'Z' && selection.canUndo()) { selection.undo(); return true; }
             if (key == 'Y' && selection.canRedo()) { selection.redo(); return true; }
         }
+        if (mStudio && !dynamic_cast<LLLineEditor*>(gFocusMgr.getKeyboardFocus()) && !dynamic_cast<LLTextEditor*>(gFocusMgr.getKeyboardFocus()))
+        {
+            auto& selection = LLSelectMgr::instance();
+            if (mask == MASK_CONTROL && key == 'D' && selection.canDuplicate()) { selection.duplicate(); return true; }
+            if (mask == MASK_NONE && key == KEY_DELETE && enable_object_delete()) { handle_object_delete(); return true; }
+        }
         if (mFind && mFind->isInVisibleChain() && key == 'F' && mask == (MASK_CONTROL | MASK_SHIFT))
         {
             mFind->setFocus(true);
@@ -1383,6 +1628,13 @@ private:
     void addTextureTools(LLPanel& panel)
     {
         mTexture = &panel;
+        mOffsetU = panel.findChild<LLSpinCtrl>("TexOffsetU");
+        mOffsetV = panel.findChild<LLSpinCtrl>("TexOffsetV");
+        {
+            size_t index = 0;
+            for (auto name : {"pbr_control", "texture control", "bumpytexture control", "shinytexture control"})
+                mSwatches[index++] = panel.findChild<LLTextureCtrl>(name);
+        }
         mMaterialRadio = panel.findChild<LLRadioGroup>("radio_material_type");
         const S32 y = panel.getRect().getHeight() - 5;
         if (mMaterialRadio)
@@ -1442,9 +1694,8 @@ private:
 
     LLTextureCtrl* activeSwatch() const
     {
-        for (auto name : {"pbr_control", "texture control", "bumpytexture control", "shinytexture control"})
-            if (auto* ctrl = mTexture->findChild<LLTextureCtrl>(name);
-                ctrl && ctrl->isInVisibleChain() && ctrl->isInEnabledChain()) return ctrl;
+        for (auto* ctrl : mSwatches)
+            if (ctrl && ctrl->isInVisibleChain() && ctrl->isInEnabledChain()) return ctrl;
         return nullptr;
     }
 
@@ -1477,7 +1728,7 @@ private:
     {
         const S32 face = previewFaceIndex();
         if (face < 0 || gSavedSettings.getBOOL("SyncMaterialSettings")) return nullptr;
-        const auto* offset = mTexture->findChild<LLSpinCtrl>("TexOffsetU");
+        const auto* offset = mOffsetU;
         if (!offset || !offset->isInVisibleChain() || !offset->isInEnabledChain()) return nullptr;
         const auto* entry = faceObject()->getTE(U8(face));
         return entry && !entry->getGLTFMaterial() && entry->getTexGen() == LLTextureEntry::TEX_GEN_DEFAULT ?
@@ -1486,8 +1737,8 @@ private:
 
     bool commitUVOffset(F32 u, F32 v)
     {
-        auto* horizontal = mTexture->findChild<LLSpinCtrl>("TexOffsetU");
-        auto* vertical = mTexture->findChild<LLSpinCtrl>("TexOffsetV");
+        auto* horizontal = mOffsetU;
+        auto* vertical = mOffsetV;
         if (!horizontal || !vertical || !horizontal->isInEnabledChain() || !vertical->isInEnabledChain())
             return false;
         horizontal->forceSetValue(LLSD(u));

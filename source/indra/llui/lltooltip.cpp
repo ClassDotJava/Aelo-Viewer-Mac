@@ -426,7 +426,7 @@ void LLToolTip::draw()
             // Keep world detail from washing out the text. The readable well
             // stays opaque beneath the native theme trim.
             AurexaProfileDraw::rounded(getLocalRect(),6.f,face%opacity,face%opacity);
-            AurexaGlass::nativeSurface(AeloNativePremium::Surface::Button,getLocalRect(),opacity);
+            AurexaGlass::nativeSurface(AeloNativePremium::Surface::Utility,getLocalRect(),opacity); // a plain well, no bezel
             const LLUIColor ink(tokens.ink);
             mTextBox->setColor(ink);mTextBox->setReadOnlyColor(ink);
             LLView::draw();

@@ -2734,6 +2734,150 @@
         "pause_unfocused": true,
         "static_fallback": true
       }
+    },
+    "aelo_midnight": {
+      "schema_version": 1,
+      "id": "aelo_midnight",
+      "button_style": {
+        "family": "carbon",
+        "shape": "round",
+        "detail": 2
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06275,
+          0.07843,
+          0.1098,
+          1
+        ],
+        "frame": [
+          0.16471,
+          0.19216,
+          0.24314,
+          1
+        ],
+        "text": [
+          0.91373,
+          0.93333,
+          0.96078,
+          1
+        ],
+        "accent": [
+          0.29804,
+          0.55294,
+          1.0,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ],
+        "muted": [
+          0.66275,
+          0.70588,
+          0.76863,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "aelo_daylight": {
+      "schema_version": 1,
+      "id": "aelo_daylight",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "round",
+        "detail": 2
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.96471,
+          0.96863,
+          0.97647,
+          1
+        ],
+        "frame": [
+          0.83529,
+          0.8549,
+          0.88235,
+          1
+        ],
+        "text": [
+          0.12157,
+          0.14118,
+          0.18824,
+          1
+        ],
+        "accent": [
+          0.18431,
+          0.41961,
+          0.76863,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ],
+        "muted": [
+          0.35686,
+          0.39216,
+          0.44706,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
     }
   }
 }

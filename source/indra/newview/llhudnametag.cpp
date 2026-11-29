@@ -449,8 +449,13 @@ void LLHUDNameTag::renderText()
         ink.mV[VALPHA]=label ? fade : ink.mV[VALPHA]*alpha_factor;
         if(speech)ink.mV[VALPHA]*=speech_alpha;
         const bool decorated_speech=speech && mSourceObject && mSourceObject->isAvatar();
-        const LLColor4 speechSurface=modern ? AeloAppearance::materialTint(AeloAppearance::Material::Toast) : tint;
-        AurexaTextFX::Scope speech_ink(AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,speechSurface));
+        // The bubble is the theme's speech artwork multiplied by a pale tint,
+        // so the tint alone is always light. Choose the effect's light or dark
+        // variant from the bubble that is actually drawn.
+        AurexaTextFX::Scope speech_ink(modern ?
+            AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,
+                AeloAppearance::materialTint(AeloAppearance::Material::Toast)) :
+            AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,!AurexaGlass::lightSurface()));
         AurexaTextFX::GlyphScope speech_glyphs(decorated_speech);
         LLFontGL::ShadowType textShadow=(!decorated_name && (AurexaGlass::lightSurface() || AurexaGlass::kitty()))?LLFontGL::NO_SHADOW:LLFontGL::DROP_SHADOW_SOFT;
         if(!speech && mSourceObject && mSourceObject->isAvatar()){

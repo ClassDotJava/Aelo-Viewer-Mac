@@ -421,6 +421,8 @@ void updateEncoder(Recorder& state)
 }
 }
 
+bool recording() { return recorder().armed; }
+
 void beginFrame()
 {
     auto& state = recorder();

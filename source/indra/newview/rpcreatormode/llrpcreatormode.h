@@ -9,6 +9,7 @@ class LLFloater;
 namespace RPCreatorMode
 {
 bool active();
+bool transitionPending();
 bool available();
 void toggle();
 void roleplay();

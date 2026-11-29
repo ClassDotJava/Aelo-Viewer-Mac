@@ -50,4 +50,22 @@ inline Mask replacements(const Coverage& reference, const Coverage& mesh, const 
     }
     return result;
 }
+// For meshes known to be your body (chosen by you or found automatically):
+// a region the mesh really covers, with plenty of its surface weighted
+// there, hides the system part even when your shape makes the outlines
+// differ from the system body's. A body without feet still keeps them.
+inline constexpr unsigned declaredSamples = 600;
+inline Mask declaredReplacements(const Coverage& reference, const Coverage& mesh, const Mask& standard)
+{
+    auto result = replacements(reference, mesh, standard);
+    for (unsigned part = 0; part < Count; ++part)
+        if (!standard[part] && mesh[part].samples >= declaredSamples) result[part] = true;
+    // A mesh body (it covers the torso) is worn with an alpha that hides the
+    // whole system body, hands and feet included. Only "always show" parts
+    // stay; the head stays unless a mesh head covers it.
+    if (result[Torso])
+        for (const unsigned part : {unsigned(LeftHand), unsigned(RightHand), unsigned(LeftFoot), unsigned(RightFoot)})
+            if (!standard[part]) result[part] = true;
+    return result;
+}
 }

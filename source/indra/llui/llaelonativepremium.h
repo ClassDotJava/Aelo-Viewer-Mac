@@ -3,6 +3,7 @@
 #include "llaurexacomponents.h"
 #include "llaeloappearance.h"
 #include "llaelonativeoriginals.h"
+#include "llaelopremiumlayout.h"
 #include "llaelonativemotion.h"
 #include "llframetimer.h"
 #include "llpointer.h"
@@ -15,7 +16,8 @@
 
 namespace AeloNativePremium
 {
-enum class Surface { Button, Hover, Pressed, Selected, Dock, VerticalDock, Compass, Window, Panel, Chat, Close, Minimize };
+enum class Surface { Button, Hover, Pressed, Selected, Dock, VerticalDock, Compass, Window, Panel, Chat, Close, Minimize,
+    Utility, UtilityHover, UtilityPressed, UtilitySelected, Field, FieldFocused, TopBar };
 struct Theme { const char* id; const char* name; const char* purchase; };
 inline constexpr std::array themes{
     Theme{"mecha_pulse","Mecha Pulse","mecha_pulse_theme"},
@@ -52,6 +54,11 @@ inline const Theme* purchasedAs(std::string_view id)
     for(const auto& theme:themes)if(id==theme.purchase)return &theme;
     return nullptr;
 }
+// Window rims sit on the outside of the window: the painted band lies over
+// the window's edge and beyond it, never over its contents. Callers that
+// capture a window (the open animation) widen their capture by this much.
+inline constexpr S32 windowRimOutset = 9;
+inline S32 windowOutset(std::string_view id) { return find(id) ? windowRimOutset : 0; }
 inline bool migrated(std::string_view id)
 {
     const auto* theme=find(id);return theme&&std::string_view(theme->purchase).starts_with("hudpack_");
@@ -61,8 +68,9 @@ inline constexpr std::array<S32,13> buttonSizes{24,32,40,48,56,64,80,96,112,128,
 // Space outside the live keys belongs to the sculpted dock end ornaments.
 inline S32 dockEndGutter(S32 height,std::string_view id={})
 {
-    const auto* original=AeloNativeOriginals::find(id);
-    return llclamp(llceil(F32(height)*(original?original->dockEndRatio:.8f))+4,18,80);
+    // Keys can use the quiet inner connector of each cap. Reserve only the
+    // outer subject, rather than adding a second empty spacer after the art.
+    return AeloPremiumLayout::dockPadding(height,id);
 }
 struct Sample
 {
@@ -72,6 +80,9 @@ struct Sample
 };
 struct Picture:Sample
 {
+    // Which parts of this artwork move, and how (design/native-premium-2026/
+    // motion-maps). Same layout as the picture; empty when the theme has none.
+    Sample motionMap;
     std::array<F32,4> content{0.f,0.f,1.f,1.f};
     F32 aspect=1.f;
     LLColor4 average=LLColor4::black;
@@ -92,6 +103,7 @@ struct Artwork
     LLPointer<LLTexture> texture;
     std::string id;
     bool motion=true;
+    bool guiV2=true;
     F64 readyAt=0.;
 };
 // Only the active artwork is held here. The viewer thread swaps complete loads.
@@ -214,23 +226,58 @@ inline void artVertex(F32 x,F32 y,const AeloNativeMotion::Point* supplied=nullpt
     gGL.vertex2f(x+(motionContext.stationary?0.f:motion.dx),y+(motionContext.stationary?0.f:motion.dy));
 }
 
+// Motion maps. The viewer's UI shader (uiF.glsl) reads the bound artwork's
+// map so only the parts that should move do: water flows, flames flicker,
+// shells shimmer, plants sway. Frames, rims and text wells stay still. The
+// viewer installs these hooks; llui never touches its shader directly.
+struct MotionMapHooks
+{
+    bool (*begin)(LLTexture* map,const std::array<F32,4>& scaleAndExtent,F32 strength)=nullptr;
+    void (*end)()=nullptr;
+};
+inline MotionMapHooks motionMapHooks;
+inline const Sample* activeMotion=nullptr;
+inline F32 activeUsedU=1.f,activeUsedV=1.f;
+inline void setActiveMotion(const Sample* map,F32 usedU,F32 usedV)
+{
+    activeMotion=map&&map->texture?map:nullptr;activeUsedU=usedU;activeUsedV=usedV;
+}
+struct MotionMapDraw
+{
+    bool on=false;
+    MotionMapDraw()
+    {
+        if(!activeMotion||!artwork.motion||!motionMapHooks.begin||activeUsedU<=0.f||activeUsedV<=0.f)return;
+        // Art UV -> map UV, and the art's own UV extent (the picture spans 0..used).
+        on=motionMapHooks.begin(activeMotion->texture.get(),{activeMotion->usedU/activeUsedU,activeMotion->usedV/activeUsedV,
+            activeUsedU,activeUsedV},motionContext.detailed?1.f:.6f);
+    }
+    ~MotionMapDraw(){if(on&&motionMapHooks.end)motionMapHooks.end();}
+    MotionMapDraw(const MotionMapDraw&)=delete;
+    MotionMapDraw& operator=(const MotionMapDraw&)=delete;
+};
+
 inline void quad(const LLRect& box,F32 u0,F32 v0,F32 u1,F32 v1,F32 alpha,const LLColor4& tint=LLColor4::white,bool flow=false)
 {
     if(box.isEmpty())return;
+    const MotionMapDraw motionMap;
     // The isolated textures contain premultiplied alpha, including their mips.
     gGL.begin(LLRender::TRIANGLES);
     // Subdivide only visible artwork, never the widgets or their text. The
     // reduced-effects path keeps material motion with a smaller fixed mesh.
-    const S32 columns=motionContext.profile?llclamp(box.getWidth()/(motionContext.detailed?24:48),1,12):1;
-    const S32 rows=motionContext.profile?llclamp(box.getHeight()/24,1,motionContext.detailed?4:2):1;
+    // A fixed small bezel still needs an interior vertex: a one-cell mesh has
+    // only pinned corners and would silently lose all material UV animation.
+    const S32 minimum=flow&&motionContext.stationary&&artwork.guiV2?2:1;
+    const S32 columns=motionContext.profile?llclamp(box.getWidth()/(motionContext.detailed?24:48),minimum,12):1;
+    const S32 rows=motionContext.profile?llclamp(box.getHeight()/24,minimum,motionContext.detailed?4:2):1;
     const auto vertex=[&](F32 u,F32 v){
         const F32 x=F32(box.mLeft)+u*F32(box.getWidth()),y=F32(box.mBottom)+v*F32(box.getHeight());
         const auto motion=motionAt(x,y);
         gGL.color4f(tint.mV[0]*alpha*motion.light,tint.mV[1]*alpha*motion.light,
             tint.mV[2]*alpha*motion.light,tint.mV[3]*alpha);
-        const F32 flowWeight=motionContext.stationary?1.f:std::sin(F_PI*u)*std::sin(F_PI*v);
-        const F32 du=flow?motion.du*flowWeight+(motionContext.stationary?motion.dx/F32(box.getWidth()):0.f):0.f;
-        const F32 dv=flow?motion.dv*flowWeight+(motionContext.stationary?motion.dy/F32(box.getHeight()):0.f):0.f;
+        const F32 flowWeight=motionContext.stationary&&!artwork.guiV2?1.f:std::sin(F_PI*u)*std::sin(F_PI*v);
+        const F32 du=flow?(motion.du+(motionContext.stationary?motion.dx/F32(box.getWidth()):0.f))*flowWeight:0.f;
+        const F32 dv=flow?(motion.dv+(motionContext.stationary?motion.dy/F32(box.getHeight()):0.f))*flowWeight:0.f;
         gGL.texCoord2f(u0+llclamp(u+du,0.f,1.f)*(u1-u0),v0+llclamp(v+dv,0.f,1.f)*(v1-v0));
         artVertex(x,y,&motion);
     };
@@ -260,6 +307,7 @@ inline const Sample& bindCell(S32 index,F32 logicalPixels=0.f)
         }
     }
     gGL.getTexUnit(0)->bind(selected->texture.get());
+    setActiveMotion(&tile.motionMap,selected->usedU,selected->usedV);
     return *selected;
 }
 inline LLRect fittedCell(S32 index,const LLRect& box)
@@ -301,10 +349,24 @@ inline FrameCaps frameCaps(const LLRect& box,S32 corner)
         icon?ll_round(F32(box.getHeight())*.28f):llmin(corner,ll_round(F32(shortest)*.30f)),
         icon?ll_round(F32(box.getHeight())*.32f):llmin(corner,ll_round(F32(shortest)*.34f)),icon};
 }
+// Composite controls must reserve the same sculpted caps as their renderer.
+inline LLRect controlContentRect(const LLRect& box)
+{
+    if(artwork.guiV2)
+    {
+        const auto c=AeloPremiumLayout::content(box.getWidth(),box.getHeight());
+        return LLRect(box.mLeft+c[0],box.mBottom+c[3],box.mLeft+c[2],box.mBottom+c[1]);
+    }
+    const auto caps=frameCaps(box,llmax(8,ll_round(F32(box.getHeight())*.34f)));
+    constexpr S32 guard=4; // Bounded material motion must not touch live content.
+    return LLRect(box.mLeft+caps.x+guard,box.mTop-caps.top-guard,
+        box.mRight-caps.x-guard,box.mBottom+caps.bottom+guard);
+}
 inline void picture(const Picture& art,const LLRect& box,F32 alpha)
 {
     if(!art.texture||box.isEmpty())return;
     gGL.getTexUnit(0)->bind(art.texture.get());
+    setActiveMotion(&art.motionMap,art.usedU,art.usedV);
     quad(box,0.f,0.f,art.usedU,art.usedV,alpha,LLColor4::white,true);
 }
 inline std::array<F32,4> coverUV(const Picture& art,const LLRect& box)
@@ -318,6 +380,7 @@ inline void widePicture(const Picture& art,const LLRect& box,F32 alpha)
 {
     if(!art.texture||box.isEmpty())return;
     gGL.getTexUnit(0)->bind(art.texture.get());
+    setActiveMotion(&art.motionMap,art.usedU,art.usedV);
     const F32 natural=F32(box.getHeight())*art.aspect;
     const S32 cap=llmin(box.getWidth()/4,ll_round(natural*.25f));
     const S32 center=llmin(box.getWidth()/4,ll_round(natural*.16f));
@@ -346,6 +409,8 @@ inline void integratedDockPicture(const Picture& art,const LLRect& box,F32 alpha
     // One authored object and a continuous UV field: no repeated middle strips,
     // extra rectangular backing, separate end sprites or seams between pieces.
     gGL.getTexUnit(0)->bind(art.texture.get());
+    setActiveMotion(&art.motionMap,art.usedU,art.usedV);
+    const MotionMapDraw motionMap;
     const F32 width=F32(box.getWidth()),height=F32(box.getHeight());
     const F32 cap=llmin(width/3.f,height*art.aspect*.12f),capFraction=cap/width;
     const S32 columns=llclamp(box.getWidth()/(motionContext.detailed?20:40),6,32);
@@ -385,6 +450,7 @@ inline bool backdrop(std::string_view id,LLTexture* texture,const LLRectf& clip,
     MotionScope motion(id,box,LLFrameTimer::getElapsedSeconds(),animate,true,2.f);
     motionContext.stationary=true; // Material flows inside a fixed wallpaper viewport.
     gGL.getTexUnit(0)->bind(texture);
+    setActiveMotion(nullptr,1.f,1.f);
     gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
     quad(box,u0,v0,u1,v1,alpha,LLColor4::white,true);
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
@@ -486,29 +552,46 @@ inline void rail(const Sample& tile,S32 left,S32 right,S32 center,S32 thickness,
 
 // Border-only nine-slice: generated centers never cover live text or controls.
 // Corners keep device-independent proportions instead of stretching a bitmap.
-inline void border(S32 index,const LLRect& box,S32 corner,F32 alpha,const LLColor4& tint=LLColor4::white)
+inline void border(S32 index,const LLRect& box,S32 corner,F32 alpha,const LLColor4& tint=LLColor4::white,bool quiet=false,
+                   bool toEdge=false)
 {
     if(box.getWidth()<8||box.getHeight()<8)return;
     constexpr F32 inset=.006f;
-    const auto caps=frameCaps(box,corner);
+    const auto caps=quiet?FrameCaps{corner,corner,corner,false}:frameCaps(box,corner);
     const bool icon=caps.icon;
     // Large square bezels retain their full sculpted proportions. Wide labels
     // use normal-sized end caps and an unstretched central crown/jewel.
     const S32 capX=caps.x,capTop=caps.top,capBottom=caps.bottom;
     const F32 sourcePixels=llmax(F32(capX)/.26f,llmax(F32(capTop)/.32f,F32(capBottom)/.28f));
     const auto& tile=bindCell(index,sourcePixels);
-    const std::array<F32,4> u{inset*tile.usedU,.26f*tile.usedU,.74f*tile.usedU,(1.f-inset)*tile.usedU};
-    const std::array<F32,4> v{inset*tile.usedV,.28f*tile.usedV,.68f*tile.usedV,(1.f-inset)*tile.usedV};
+    // Window rims sit on the window's outer edge. Generated bezels carry a
+    // transparent margin; slicing the full canvas drew the painted rim several
+    // pixels inside the window, over its own surface. Slice the measured opaque
+    // art instead, keeping the authored cap proportions within that region.
+    std::array<F32,4> c{inset,inset,1.f-inset,1.f-inset};
+    bool remap=false;
+    if(toEdge)
+    {
+        const auto& content=artwork.tiles[size_t(index)].content;
+        remap=content[2]-content[0]>.2f&&content[3]-content[1]>.2f;
+        if(remap)c=content;
+    }
+    // Buttons and docks keep their existing fixed slice fractions exactly.
+    const auto spanU=[&](F32 f){return (remap?c[0]+(c[2]-c[0])*f:f)*tile.usedU;};
+    const auto spanV=[&](F32 f){return (remap?c[1]+(c[3]-c[1])*f:f)*tile.usedV;};
+    const std::array<F32,4> u{c[0]*tile.usedU,spanU(.26f),spanU(.74f),c[2]*tile.usedU};
+    const std::array<F32,4> v{c[1]*tile.usedV,spanV(.28f),spanV(.68f),c[3]*tile.usedV};
     const std::array<S32,4> x{box.mLeft,box.mLeft+capX,box.mRight-capX,box.mRight};
     const std::array<S32,4> y{box.mBottom,box.mBottom+capBottom,box.mTop-capTop,box.mTop};
     if(!icon)
     {
-        rail(tile,x[1],x[2],box.mTop-capTop/2,llclamp(capTop/2,2,6),alpha,tint);
-        rail(tile,x[1],x[2],box.mBottom+capBottom/2,llclamp(capBottom/2,2,6),alpha,tint);
+        rail(tile,x[1],x[2],box.mTop-capTop/2,quiet?1:llclamp(capTop/2,2,6),alpha,tint);
+        rail(tile,x[1],x[2],box.mBottom+capBottom/2,quiet?1:llclamp(capBottom/2,2,6),alpha,tint);
     }
     for(S32 row=0;row<3;++row)for(S32 column=0;column<3;++column)
     {
         if(row==1&&column==1)continue;
+        if(quiet&&column==1)continue; // Utility labels have no crown crossing their text well.
         if(compassWarp&&row==2&&column==1)continue; // Live bearing labels own this gap; the crest has its own slot.
         LLRect target(x[column],y[row+1],x[column+1],y[row]);
         if(!icon&&column==1)
@@ -520,6 +603,49 @@ inline void border(S32 index,const LLRect& box,S32 corner,F32 alpha,const LLColo
         }
         quad(target,u[column],v[row],u[column+1],v[row+1],alpha,tint);
     }
+}
+
+struct ControlFinish { LLColor4 face,edge,top;F32 trim;S32 inset; };
+inline ControlFinish controlFinish(Surface role,const LLColor4& surface,const LLColor4& ink,
+                                  const LLColor4& accent,F32 hover)
+{
+    const bool field=role==Surface::Field||role==Surface::FieldFocused;
+    const bool focused=role==Surface::FieldFocused||role==Surface::UtilitySelected;
+    const bool pressed=role==Surface::UtilityPressed;
+    const F32 emphasis=llclamp(hover,0.f,1.f);
+    LLColor4 face=AurexaProfileDraw::mix(surface,field?ink:accent,
+        field?.018f:focused?.16f:pressed?.11f:.025f+.055f*emphasis);
+    // The same ink is used for utility labels in every state. Limit the tint
+    // against that ink, rather than letting an accent turn a light field dark.
+    for(S32 i=0;i<12&&AeloAppearance::contrast(ink,face)<4.5f;++i)
+        face=AurexaProfileDraw::mix(face,surface,.35f);
+    face.mV[3]=1.f;
+    auto edge=focused?AeloAppearance::readable(accent,face,3.f):
+        AurexaProfileDraw::mix(face,ink,pressed?.34f:.22f+.12f*emphasis);
+    edge.mV[3]=1.f;
+    auto top=AurexaProfileDraw::mix(face,ink,pressed?0.f:.018f+.012f*emphasis);
+    if(AeloAppearance::contrast(ink,top)<4.5f)top=face;
+    return {face,edge,top,field?0.f:.30f+.20f*emphasis,focused?2:1};
+}
+
+inline void quietControl(Surface role,const LLRect& box,F32 alpha,const LLColor4& surface,
+                         const LLColor4& accent,F32 hover,F32 radius,bool ready)
+{
+    const auto finish=controlFinish(role,surface,AeloAppearance::tokens.ink,accent,hover);
+    AurexaProfileDraw::rounded(box,radius,finish.edge%alpha,finish.edge%alpha);
+    LLRect inner(box);inner.stretch(-finish.inset);
+    if(!inner.isEmpty())AurexaProfileDraw::rounded(inner,llmax(0.f,radius-F32(finish.inset)),
+        finish.top%alpha,finish.face%alpha);
+    if(ready&&finish.trim>0.f&&box.getWidth()>=64&&box.getHeight()>=22)
+    {
+        // A fine slice of this theme's actual illustrated trim, with all live
+        // text in a quiet opaque well. Full sculpted keys remain on the HUD.
+        const S32 cap=llclamp(ll_round(F32(box.getHeight())*.14f),3,5);
+        gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+        border(0,box,cap,alpha*finish.trim,LLColor4::white,true);
+    }
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.color4f(1.f,1.f,1.f,1.f);
 }
 
 enum class Motion { Flap, Ripple, Rotate, Float, Steam, Pulse, Train, Paper, Cloth };
@@ -589,22 +715,250 @@ inline void dockEnds(std::string_view id,const LLRect& box,F32 alpha,F32 time,bo
     }
 }
 
+// Fresh GUI atlas: measured rounded frames, connected dock pieces and a
+// dedicated top-bar strip. Live widgets own the same rectangles as free themes.
+inline void guiEmblem(S32 index,const LLRect& box,F32 alpha,const LLColor4& tint=LLColor4::white)
+{
+    if(box.isEmpty())return;
+    const auto& art=artwork.tiles[size_t(index)];const auto& c=art.content;const auto& sample=bindCell(index);
+    const F32 aspect=art.aspect*(c[2]-c[0])/llmax(.001f,c[3]-c[1]);
+    const S32 width=llmin(box.getWidth(),llmax(1,ll_round(F32(box.getHeight())*aspect)));
+    const S32 height=llmin(box.getHeight(),llmax(1,ll_round(F32(width)/aspect)));
+    const S32 left=box.getCenterX()-width/2,bottom=box.getCenterY()-height/2;
+    quad(LLRect(left,bottom+height,left+width,bottom),c[0]*sample.usedU,c[1]*sample.usedV,
+         c[2]*sample.usedU,c[3]*sample.usedV,alpha,tint,true);
+}
+inline void guiFrame(S32 index,const LLRect& box,F32 alpha,const LLColor4& tint=LLColor4::white)
+{
+    if(box.getWidth()<4||box.getHeight()<4)return;
+    if(index>=1&&index<=3&&AeloPremiumLayout::icon(box.getWidth(),box.getHeight()))index=15;
+    const auto& art=artwork.tiles[size_t(index)];
+    if(index>=11)
+    {
+        // An icon/close bezel is a complete small object. Fit it uniformly;
+        // slicing its crown would leave cut ears and isolated ornament chips.
+        guiEmblem(index,box,alpha,tint);
+        return;
+    }
+    const auto layout=AeloPremiumLayout::frame(box.getWidth(),box.getHeight(),art.content,art.aspect,index==0);
+    const F32 sourceCap=llmax(.001f,layout.v[1]-layout.v[0]);
+    const auto& sample=bindCell(index,layout.y[1]/sourceCap);
+    for(S32 row=0;row<3;++row)for(S32 column=0;column<3;++column)
+    {
+        if(row==1&&column==1)continue;
+        const LLRect part(box.mLeft+ll_round(layout.x[size_t(column)]),box.mBottom+ll_round(layout.y[size_t(row+1)]),
+            box.mLeft+ll_round(layout.x[size_t(column+1)]),box.mBottom+ll_round(layout.y[size_t(row)]));
+        const F32 u0=layout.u[size_t(column)],u1=layout.u[size_t(column+1)];
+        const F32 v0=layout.v[size_t(row)],v1=layout.v[size_t(row+1)];
+        if(column==1)
+        {
+            // The crown/bow/reactor stays at its natural aspect in the middle.
+            // Repeat a quiet connecting section beside it instead of pulling
+            // a recognizable ornament across a 1000px window or long button.
+            const F32 span=u1-u0,mid=(u0+u1)*.5f;
+            const F32 crestU=index==0?0.f:span*.55f;
+            const S32 crestW=index==0?0:llmin(part.getWidth(),llmax(1,ll_round(F32(part.getHeight())*art.aspect*crestU/llmax(.001f,v1-v0))));
+            const S32 cl=part.getCenterX()-crestW/2,cr=cl+crestW;
+            const F32 ru0=mid-span*.08f,ru1=mid+span*.08f;
+            // The lower rail is the quiet connector for sculpted window/icon
+            // crowns. Never repeat a fragment of an ear, bow or side crest.
+            const bool lowerRail=index==0;
+            const F32 rv0=lowerRail?layout.v[0]:v0,rv1=lowerRail?layout.v[1]:v1;
+            const S32 natural=llmax(1,ll_round(F32(part.getHeight())*art.aspect*(ru1-ru0)/llmax(.001f,v1-v0)));
+            for(const auto& range:std::array<std::array<S32,2>,2>{{{part.mLeft,cl},{cr,part.mRight}}})
+            {
+                const S32 count=llclamp((range[1]-range[0]+natural-1)/natural,1,24);
+                for(S32 n=0;n<count;++n)
+                    quad(LLRect(range[0]+(range[1]-range[0])*n/count,part.mTop,range[0]+(range[1]-range[0])*(n+1)/count,part.mBottom),
+                        ru0*sample.usedU,(lowerRail&&row==2?rv1:rv0)*sample.usedV,
+                        ru1*sample.usedU,(lowerRail&&row==2?rv0:rv1)*sample.usedV,alpha,tint,true);
+            }
+            if(crestU>0.f)quad(LLRect(cl,part.mTop,cr,part.mBottom),(mid-crestU*.5f)*sample.usedU,v0*sample.usedV,
+                (mid+crestU*.5f)*sample.usedU,v1*sample.usedV,alpha,tint,true);
+        }
+        else if(row==1)
+        {
+            const F32 middle=(v0+v1)*.5f,quiet0=middle-(v1-v0)*.175f,quiet1=middle+(v1-v0)*.175f;
+            const S32 natural=llmax(1,ll_round(F32(part.getWidth())*(quiet1-quiet0)/llmax(.001f,art.aspect*(u1-u0))));
+            const S32 count=llclamp((part.getHeight()+natural-1)/natural,1,24);
+            for(S32 n=0;n<count;++n)
+                quad(LLRect(part.mLeft,part.mBottom+part.getHeight()*(n+1)/count,part.mRight,part.mBottom+part.getHeight()*n/count),
+                    u0*sample.usedU,quiet0*sample.usedV,u1*sample.usedU,quiet1*sample.usedV,alpha,tint,true);
+        }
+        else if(index==0&&row==2)
+            quad(part,u0*sample.usedU,layout.v[1]*sample.usedV,u1*sample.usedU,layout.v[0]*sample.usedV,alpha,tint,true);
+        else quad(part,u0*sample.usedU,v0*sample.usedV,u1*sample.usedU,v1*sample.usedV,alpha,tint,true);
+    }
+    if(index==0)
+    {
+        const auto& crest=artwork.tiles[10];const auto& c=crest.content;const auto& crestSample=bindCell(10);
+        const F32 aspect=crest.aspect*(c[2]-c[0])/llmax(.001f,c[3]-c[1]);
+        const S32 width=llmin(36,llmax(1,ll_round(22.f*aspect))),height=llmax(1,ll_round(F32(width)/aspect));
+        const S32 left=box.getCenterX()-width/2;
+        quad(LLRect(left,box.mTop+3,left+width,box.mTop+3-height),c[0]*crestSample.usedU,c[1]*crestSample.usedV,
+             c[2]*crestSample.usedU,c[3]*crestSample.usedV,alpha,tint,true);
+    }
+}
+inline void guiStrip(S32 index,const LLRect& box,F32 alpha)
+{
+    if(box.isEmpty())return;
+    const auto& art=artwork.tiles[size_t(index)];
+    const auto c=AeloPremiumLayout::topBarSpec(artwork.id).source;
+    const F32 aspect=art.aspect*(c[2]-c[0])/llmax(.001f,c[3]-c[1]);
+    const auto plan=AeloPremiumLayout::strip(box.getWidth(),box.getHeight(),aspect);
+    const S32 cap=ll_round(plan.cap);const auto& sample=bindCell(index);
+    const F32 u0=c[0]*sample.usedU,u1=(c[0]+(c[2]-c[0])*plan.sourceCap)*sample.usedU;
+    const F32 u2=(c[2]-(c[2]-c[0])*plan.sourceCap)*sample.usedU,u3=c[2]*sample.usedU;
+    const F32 v0=c[1]*sample.usedV,v1=c[3]*sample.usedV;
+    quad(LLRect(box.mLeft,box.mTop,box.mLeft+cap,box.mBottom),u0,v0,u1,v1,alpha,LLColor4::white,true);
+    quad(LLRect(box.mRight-cap,box.mTop,box.mRight,box.mBottom),u2,v0,u3,v1,alpha,LLColor4::white,true);
+    const S32 step=llmax(1,ll_round(plan.repeat));
+    for(S32 x=box.mLeft+cap;x<box.mRight-cap;x+=step)
+    {
+        const S32 right=llmin(x+step,box.mRight-cap);
+        const F32 end=u1+(u2-u1)*F32(right-x)/F32(step);
+        quad(LLRect(x,box.mTop,right,box.mBottom),u1,v0,end,v1,alpha,LLColor4::white,true);
+    }
+}
+inline void guiDock(const LLRect& box,F32 alpha)
+{
+    const auto& left=artwork.tiles[4];const auto& right=artwork.tiles[5];const auto& body=artwork.tiles[6];
+    // Use one scale for the three authored pieces. Only the plain connecting
+    // body repeats; shells, bows, lamps and fabric caps keep their proportions.
+    const auto extent=[](const Tile& tile){return 2.f*llmax(.5f-tile.content[1],tile.content[3]-.5f);};
+    const F32 unit=F32(box.getHeight())/llmax(.1f,llmax(extent(left),extent(right)));
+    const S32 lw=llmin(box.getWidth()/3,ll_round(unit*(left.content[2]-left.content[0])*left.aspect));
+    const S32 rw=llmin(box.getWidth()/3,ll_round(unit*(right.content[2]-right.content[0])*right.aspect));
+    const auto part=[&](S32 index,S32 x,S32 width){
+        const auto& art=artwork.tiles[size_t(index)];const auto& c=art.content;const auto& sample=bindCell(index);
+        const S32 bottom=box.getCenterY()+ll_round((c[1]-.5f)*unit),top=box.getCenterY()+ll_round((c[3]-.5f)*unit);
+        quad(LLRect(x,top,x+width,bottom),c[0]*sample.usedU,c[1]*sample.usedV,c[2]*sample.usedU,c[3]*sample.usedV,alpha,LLColor4::white,true);
+    };
+    const auto join=AeloPremiumLayout::dockJoin(artwork.id);
+    const S32 middleTop=box.getCenterY()+ll_round((join[1]-.5f)*unit);
+    const S32 middleBottom=box.getCenterY()+ll_round((join[0]-.5f)*unit);
+    const S32 step=llmax(1,ll_round(F32(middleTop-middleBottom)*body.aspect*
+        (body.content[2]-body.content[0])/llmax(.001f,body.content[3]-body.content[1])));
+    const auto& sample=bindCell(6);const auto& c=body.content;
+    for(S32 x=box.mLeft+lw;x<box.mRight-rw;x+=step)
+    {
+        const S32 end=llmin(x+step,box.mRight-rw);
+        quad(LLRect(x,middleTop,end,middleBottom),c[0]*sample.usedU,c[1]*sample.usedV,
+            (c[0]+(c[2]-c[0])*F32(end-x)/F32(step))*sample.usedU,c[3]*sample.usedV,alpha,LLColor4::white,true);
+    }
+    part(4,box.mLeft,lw);part(5,box.mRight-rw,rw);
+}
+inline bool guiSurface(Surface role,const LLRect& box,F32 alpha,const LLColor4& surface,
+                       const LLColor4& accent,F32 hover,bool ready)
+{
+    const bool dock=role==Surface::Dock||role==Surface::VerticalDock;
+    const bool window=role==Surface::Window||role==Surface::Chat;
+    const bool field=role==Surface::Field||role==Surface::FieldFocused;
+    const bool selected=role==Surface::Selected||role==Surface::UtilitySelected||role==Surface::FieldFocused;
+    const bool pressed=role==Surface::Pressed||role==Surface::UtilityPressed;
+    const F32 radius=window||role==Surface::Panel||role==Surface::TopBar?12.f:AeloPremiumLayout::radius(box.getWidth(),box.getHeight());
+    if(!dock&&!(role==Surface::TopBar&&ready))
+    {
+        const auto quiet=controlFinish(field?role:selected?Surface::UtilitySelected:pressed?Surface::UtilityPressed:Surface::Utility,
+                                      surface,AeloAppearance::tokens.ink,accent,hover);
+        const LLColor4 face=window||role==Surface::Panel||role==Surface::TopBar?surface:quiet.face;
+        AurexaProfileDraw::rounded(box,radius,(window?face:quiet.edge)%alpha,(window?face:quiet.edge)%alpha);
+        const S32 inset=window||role==Surface::Panel||role==Surface::TopBar?1:quiet.inset;
+        LLRect inner(box);inner.stretch(-inset);
+        if(!inner.isEmpty())AurexaProfileDraw::rounded(inner,llmax(0.f,radius-F32(inset)),face%alpha,face%alpha);
+    }
+    // Toolbar keys and main actions wear the theme's own sculpted bezel around
+    // the quiet well drawn above: one bezel per state (sheet pieces 1-3, or the
+    // square key bezel for icon keys), never stacked. The well, the label and
+    // the hit box are unchanged. Tabs, inputs, utility and window-control keys
+    // keep the clean native rounded controls.
+    const bool illustrated=role==Surface::Button||role==Surface::Hover||role==Surface::Pressed||role==Surface::Selected;
+    if(ready&&illustrated&&box.getWidth()>=16&&box.getHeight()>=16)
+    {
+        const bool wasStationary=motionContext.stationary;
+        motionContext.stationary=true; // material moves inside; the bezel never shifts
+        gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+        const S32 piece=role==Surface::Pressed||role==Surface::Selected?3:role==Surface::Hover||hover>.15f?2:1;
+        guiFrame(piece,box,alpha);
+        motionContext.stationary=wasStationary;
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
+    }
+    // Premium art belongs to the surrounding chrome. Buttons, tabs, inputs
+    // and window-control keys use the same clean native rounded controls.
+    if(ready&&(window||dock||role==Surface::TopBar))
+    {
+        const bool wasStationary=motionContext.stationary;
+        // Material/lighting moves inside fixed control geometry. Neighboring
+        // labels, border joins and hit targets never bob or shimmer apart.
+        motionContext.stationary=!dock;
+        gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+        if(role==Surface::TopBar)
+        {
+            // The illustrated rim surrounds the OUTSIDE of the bar. Its live
+            // rectangle stays fully clear; no artwork sits under its controls.
+            const auto geometry=AeloPremiumLayout::headerGeometry(artwork.id,box.getHeight());
+            const LLRect rim(box.mLeft-6,box.mBottom+geometry.top,box.mRight+6,box.mBottom+geometry.bottom);
+            guiStrip(7,rim,alpha);
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
+            const auto face=AeloPremiumLayout::topBarFace(box.getWidth(),box.getHeight(),artwork.id);
+            const LLRect well(box.mLeft+face[0],box.mBottom+face[3],box.mLeft+face[2],box.mBottom+face[1]);
+            AurexaProfileDraw::rounded(well,7.f,surface%alpha,surface%alpha);
+            gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+            guiEmblem(8,LLRect(box.mLeft-4,box.mBottom+9,box.mLeft+38,box.mBottom-15),alpha);
+            guiEmblem(9,LLRect(box.mRight-38,box.mBottom+9,box.mRight+4,box.mBottom-15),alpha);
+        }
+        else if(role==Surface::Dock)guiDock(box,alpha);
+        else if(role==Surface::VerticalDock)
+        {
+            gGL.pushMatrix();gGL.translatef(F32(box.getCenterX()),F32(box.getCenterY()),0.f);gGL.rotatef(90.f,0.f,0.f,1.f);
+            const LLRect horizontal(-box.getHeight()/2,(box.getWidth()+1)/2,(box.getHeight()+1)/2,-box.getWidth()/2);
+            MotionScope horizontalMotion(artwork.id,horizontal,LLFrameTimer::getElapsedSeconds(),artwork.motion,motionContext.detailed,1.f);
+            guiDock(horizontal,alpha);gGL.popMatrix();
+        }
+        else if(window)
+        {
+            LLRect rim(box);if(role==Surface::Window)rim.stretch(4);
+            guiFrame(0,rim,alpha);
+        }
+        motionContext.stationary=wasStationary;
+    }
+    else if(dock)AurexaProfileDraw::rounded(box,radius,surface%alpha,surface%alpha);
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
+    gGL.color4f(1.f,1.f,1.f,1.f);return true;
+}
+
 inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
-                 const LLColor4& surface,const LLColor4& /*accent*/,F32 hover=0.f,bool animate=true)
+                 const LLColor4& surface,const LLColor4& accent,F32 hover=0.f,bool animate=true)
 {
     if(!find(id)||box.isEmpty())return false;
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);
     const bool ready=id==artwork.id&&artwork.texture;
     const F64 now=LLFrameTimer::getElapsedSeconds();
     const F32 artworkAlpha=ready&&artwork.motion?alpha*llclamp(F32((now-artwork.readyAt)/.16),0.f,1.f):alpha;
     const F32 time=artwork.motion?F32(std::fmod(now,24.)):0.f;
     const F32 pulse=.5f+.5f*std::sin(time*F_TWO_PI/8.f);
     const bool dock=role==Surface::Dock||role==Surface::VerticalDock;
-    const bool window=role==Surface::Window||(role==Surface::Panel&&box.getHeight()>96)||role==Surface::Chat;
+    const bool window=role==Surface::Window||role==Surface::Chat;
     // Adaptive effects select mesh detail; the resident's animation preference
     // controls whether artwork moves. Poor FPS must not silently freeze a theme.
     MotionScope motion(id,box,now,ready&&artwork.motion,animate,dock||role==Surface::Compass?1.25f:window?1.f:.65f);
+    if(role!=Surface::Compass&&(artwork.guiV2||role==Surface::TopBar))
+        return guiSurface(role,box,ready&&(dock||window||role==Surface::TopBar)?artworkAlpha:alpha,surface,accent,hover,ready);
     const F32 radius=id=="paper_district"||id=="contact_sheet"||id=="sample_room"?2.f:
         id=="mecha_pulse"||id=="chromaforge"||id=="sunstone_relay"?4.f:10.f;
+    if(role==Surface::Panel)
+    {
+        // Nested reading areas are surfaces, not another decorated window.
+        LLColor4 face(surface);face.mV[3]=1.f;
+        AurexaProfileDraw::rounded(box,radius,face%alpha,face%alpha);
+        return true;
+    }
+    if(role==Surface::Utility||role==Surface::UtilityHover||role==Surface::UtilityPressed||
+       role==Surface::UtilitySelected||role==Surface::Field||role==Surface::FieldFocused)
+    {
+        quietControl(role,box,alpha,surface,accent,hover,llmin(radius,6.f),ready);
+        return true;
+    }
     LLRect artBox(box);
     // Keep neighboring dock keys separate. The illustration owns this box;
     // enlarging every key made frames overlap and read as a blurry stack.
@@ -617,7 +971,22 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
         // made the retired compass appear to flash before the actual artwork.
     }
     else if(window)
-        AurexaProfileDraw::rounded(box,radius,surface%alpha,surface%alpha);
+    {
+        if(role==Surface::Window)
+        {
+            // The rim goes on the outside edge, and a soft falloff beneath it
+            // makes the frame read as a raised, slightly puffed border.
+            artBox.stretch(windowRimOutset);
+            for(S32 ring=4;ring>=1;--ring)
+            {
+                LLRect halo(artBox);halo.stretch(ring);
+                const LLColor4 shade=LLColor4::black%(alpha*.035f*F32(5-ring));
+                AurexaProfileDraw::rounded(halo,radius+F32(windowRimOutset+ring),shade,shade);
+            }
+        }
+        LLColor4 face(surface);face.mV[3]=1.f;
+        AurexaProfileDraw::rounded(box,radius,face%alpha,face%alpha);
+    }
     else if(!dock&&ready&&role!=Surface::Compass&&role!=Surface::Close&&role!=Surface::Minimize)
     {
         LLRect well(box);well.stretch(-1);
@@ -664,11 +1033,11 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
             if(window)
             {
                 LLRect artShadow(artBox);artShadow.translate(0,-1);
-                border(0,artShadow,cap,alpha*.45f,LLColor4::black);
+                border(0,artShadow,cap,alpha*.45f,LLColor4::black,false,role==Surface::Window);
             }
             const F32 feedback=role==Surface::Pressed?-.06f:role==Surface::Selected?.12f:.14f*llclamp(hover,0.f,1.f);
             const F32 light=window?1.f:1.f+feedback;
-            border(window?0:state,artBox,cap,alpha,LLColor4(light,light,light,1.f));
+            border(window?0:state,artBox,cap,alpha,LLColor4(light,light,light,1.f),false,role==Surface::Window);
         }
         if(dock)
         {

@@ -38,6 +38,8 @@ struct Tool
 };
 
 inline constexpr std::array tools{
+    Tool{"aelo_spaces", "Spaces / Window Overview", Group::Everyday, "windows layout workspace overview arrange pin switch", "aelo_spaces", "Command_Inventory_Icon"},
+    Tool{"aelo_flow", "Flow / Smoothness", Group::Camera, "frame budget streaming crowd performance smooth loading", "aelo_flow", "Command_Preferences_Icon"},
     Tool{"aurexa_home", "Aelo Home", Group::Everyday, "dashboard shortcuts"},
     Tool{"aurexa_theme", "Themes & Appearance", Group::Everyday, "aelo studio skins dark light premium"},
     Tool{"aurexa_ao_settings", "Animation Overrider (AO)", Group::Everyday, "typing firestorm import movement"},
@@ -45,6 +47,7 @@ inline constexpr std::array tools{
     Tool{"aurexa_sounds", "Interface Sounds", Group::Everyday, "click audio feedback"},
     Tool{"aurexa_dock", "Dock & Layout", Group::Everyday, "orbit classic scale compass size"},
     Tool{"aurexa_help", "Viewer Help", Group::Everyday, "onboarding tour basics"},
+    Tool{"aelo_inventory_sort", "Sort inventory", Group::Everyday, "sort tidy organize organise auto file folders received items clean up", "aelo_inventory_sort", "Command_Inventory_Icon"},
     Tool{"aurexa_onboarding", "Welcome Tour", Group::Everyday, "onboarding setup tutorial", "aurexa_onboarding", "Command_Destinations_Icon"},
     Tool{"aelo_switch_accounts", "Switch Accounts", Group::Everyday, "saved logins switch avatar account", "aelo_switch_accounts", "Command_Profile_Icon"},
     Tool{"aelo_shoe_contact", "Shoe Contact", Group::Everyday, "shoe detection footwear rigged shoes hover height ground snap feet", "aelo_shoe_contact", "Command_Move_Icon"},
@@ -58,6 +61,7 @@ inline constexpr std::array tools{
     Tool{"minimap", "Mini-map", Group::Everyday, "nearby map navigation"},
     Tool{"profile", "My Profile", Group::Everyday, "account profile portrait"},
     Tool{"snapshot", "Snapshot Studio", Group::Camera, "photo mode transparent png export scenes grid"},
+    Tool{"aelo_lookat", "Look at", Group::Social, "privacy lookat look at who is looking at me head turn markers beacons", "aelo_lookat", "Command_People_Icon"},
     Tool{"aelo_photo_session", "Shared Photo Sessions", Group::Camera, "friends group photography camera follow countdown posing", "aelo_photo_session", "Command_Snapshot_Icon"},
     Tool{"aelo_weather", "Weather Studio", Group::Camera, "rain snow fog mist wet surfaces wind local photography", "aelo_weather", "Command_Environments_Icon"},
     Tool{"aurexa_pose", "Pose Studio", Group::Camera, "poser joints gizmo avatar", "aurexa_pose"},
@@ -81,7 +85,7 @@ inline constexpr std::array tools{
     Tool{"aurexa_live_preview", "Blender Live Preview", Group::Create, "stream mesh armature bones", "aurexa_live_preview", "Command_View_Icon"},
     Tool{"aurexa_shape_import", "Import Shape XML", Group::Create, "wearable shape import", "aurexa_shape_import", "Command_Appearance_Icon"},
     Tool{"aurexa_packer", "Product Packer", Group::Create, "box vendor inventory package"},
-    Tool{"aurexa_decorate", "Build & Decorate", Group::Create, "placement grid align snap", "aurexa_decorate", "Command_Build_Icon"},
+    Tool{"aurexa_decorate", "Build & Decorate", Group::Create, "placement grid align snap", "aelo_decor_grid", "Command_Build_Icon"},
     Tool{"build", "Build Tools", Group::Create, "edit studio objects attachments rez"},
     Tool{"aelo_surface_placement", "Smart Surface Placement", Group::Create, "align snap wall floor surface ghost preview furniture", "aelo_surface_placement", "Command_Build_Icon"},
     Tool{"aurexa_rp_inventory", "Wardrobe & Vault", Group::Roleplay, "smart tidy auto sort received items inbox tags", "aurexa_rp_inventory", "Command_Inventory_Icon"},
@@ -93,6 +97,7 @@ inline constexpr std::array tools{
     Tool{"aelo_outfit_catalog", "Outfit Catalog", Group::Roleplay, "outfits lookbook fashion spin favorites", "aelo_outfit_catalog", "Command_Appearance_Icon"},
     Tool{"chat", "Conversations", Group::Social, "friends groups chat messages"},
     Tool{"nearby_chat", "Nearby Chat", Group::Social, "local chat history transcript", "nearby_chat", "Command_Chat_Icon"},
+    Tool{"aelo_whos_nearby", "Who's Nearby", Group::Social, "nearby people around me who is here radar list volume mute", nullptr, "Command_People_Icon", nullptr, "AeloNearby.Show"},
     Tool{"people", "People & Groups", Group::Social, "friends groups notices block mute list"},
     Tool{"reporter", "Report Abuse", Group::Social, "report safety support"},
     Tool{"marketplace", "Second Life Marketplace", Group::Social, "shop buy marketplace"},

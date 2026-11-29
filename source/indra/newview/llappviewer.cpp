@@ -32,6 +32,8 @@
 #include "llaeloaccountswitch.h"
 #include "llaurexarp.h"
 #include "rpcreatormode/llrpcreatormode.h"
+#include "rpspaces/llrpspaces.h"
+#include "rpflow/llrpflow.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopservice.h"
 #include "llaurexavisibility.h"
@@ -1339,6 +1341,7 @@ LLTrace::BlockTimerStatHandle FTM_FRAME("Frame");
 
 bool LLAppViewer::frame()
 {
+    RPFlow::Frame flowFrame;
     bool ret = false;
 
     if (gSimulateMemLeak)
@@ -1639,6 +1642,7 @@ bool LLAppViewer::doFrame()
             pauseMainloopTimeout();
         }
 
+        RPFlow::foregroundComplete();
         // Sleep and run background threads
         {
             //LL_RECORD_BLOCK_TIME(SLEEP2);
@@ -1813,6 +1817,8 @@ void LLAppViewer::flushLFSIO()
 
 bool LLAppViewer::cleanup()
 {
+    RPSpaces::shutdown();
+    RPFlow::shutdown();
     RPCreatorMode::shutdown();
     AurexaRP::shutdown();
     AurexaShopAccount::shutdown();
@@ -5432,6 +5438,8 @@ void LLAppViewer::idle()
     AurexaShop::updateExperience();
     AurexaTools::update();
     RPCreatorMode::update();
+    RPSpaces::update();
+    RPFlow::update();
     AeloWeather::tick();
     AeloPhotoSession::tick();
     AurexaRP::update();
@@ -5969,6 +5977,8 @@ void LLAppViewer::idleShutdown()
 
 void LLAppViewer::sendLogoutRequest()
 {
+    RPSpaces::shutdown();
+    RPFlow::shutdown();
     RPCreatorMode::shutdown();
     AeloPoseStand::stop();
     AurexaRP::shutdown();
@@ -6258,6 +6268,7 @@ static LLTrace::BlockTimerStatHandle FTM_CHECK_REGION_CIRCUIT("Check Region Circ
 
 void LLAppViewer::idleNetwork()
 {
+    RPFlow::Scope protocolWork(RPFlow::Task::Protocol, false);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     pingMainloopTimeout("idleNetwork");
 

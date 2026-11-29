@@ -1,0 +1,74 @@
+Premium artwork motion, authored compasses and dock space — 2026-11-20
+
+Dock composition and its later verification are superseded by
+integrated-dock-status.txt. The new continuous objects replace the old separate
+tray/end arrangement described below. Original master/compass work is retained.
+
+Source implementation, awaiting the user's viewer build and native visual QA.
+
+All 23 current premium themes have explicit material-motion profiles. Painted
+paper edges flow, cloth folds ripple, water refracts, foliage/ribbons sway, mist
+and clouds drift, and metal/neon/transit/solar artwork receives moving light.
+This applies to original bezels, dock trays, compass panels, window trim,
+close/minimize artwork and matching Login/Home wallpaper materials. Existing
+separate ornaments retain their theme-specific motion. Text and live control
+bounds remain stationary. Contact Sheet and Paper District use paper motion;
+Sample Room uses cloth; Night Service uses transit lighting.
+
+Low-FPS Orbit adaptation now chooses a smaller mesh instead of disabling native
+artwork animation. Premium motion, reduced motion, app focus and the separate
+login animation/low-power preferences remain respected. Periods use bounded
+double-precision phases; integer pixel panning and the old generic moving dot
+are not used for native material motion. No animated bitmap files are written
+per frame, no per-frame image decoding or network requests, no render targets,
+and no unbounded theme cache were added. Native frame time remains unmeasured.
+
+Generated 18 genuinely new compass assets with the built-in image_gen tool:
+  source/indra/newview/skins/default/textures/aurexa/native-premium-v1/
+    *-compass-v2.png (see compass-refinement-art.json for all 18)
+Original generated pixels are preserved at 2172 x 724 RGBA. Transparent margins
+are described by crop metadata and removed only during worker-side decoding.
+GPU copies are bounded at 2048px with aspect-preserving resampling. The original
+23 master atlases are unchanged. Full prompts, source locations, destinations
+and hashes: compass-refinement-art.json. No CLI/API fallback was used.
+
+All 23 premium compasses now bind complete illustrated panels directly, rather
+than generic boxes with side ornaments. Deep Current and the approved new Night
+Service, Sample Room and Contact Sheet panels are retained. The remaining 15
+new panels have the theme's own materials, silhouette and clean live-text well.
+The project's saved design guidance records these user-approved references.
+
+Horizontal docks reserve artwork-sized gutters so keys do not cover sculpted
+end details, without a universal empty border. Each theme has a measured or
+curated end-art ratio. Vertical rails reserve space away from the portrait,
+neighboring dock groups and bottom controls. Twelve remaining plain tray ends now use the actual
+generated left/right end sprites; vertical lamps and other ornaments stay upright.
+The layout includes end artwork when positioning chiclets and minimized-window
+targets. Existing full-source button samples and alpha-correct filtering remain.
+
+Creator Mode's 13 tool buttons use a distinct parameter block and a scoped
+tooltip policy. Labels remain while the cursor is on the button or label, and
+expire when it leaves. Basic UI Tooltips remains an opt-out. No global tooltip
+timeout or saved user setting was edited.
+
+Validation:
+- 23 native source/resource contracts and seven Creator Mode contracts pass.
+- All 23 master/resource/default-contrast audits pass.
+- Browser composition review at 1920 x 1080 and 3840 x 2160, both pages.
+- motion-review.html includes a theme picker and live illustrative motion.
+- Deterministic browser snapshots at 1s and 4s confirm motion in all 23 compass
+  panels and all 23 docks (minimum 3,409 and 4,772 changed pixels respectively).
+  See motion-fixture-audit.json. This does not execute native C++/OpenGL or
+  establish native rendering performance. Browser fixture JavaScript parses.
+- All 5,708 registered source checksums match, including 238 native payloads;
+  no missing files. See motion-guard-audit.json.
+
+Pending user build:
+Normal incremental viewer build; verify hover labels beyond their former
+timeout, all 23 themes, dock ends at different sizes/UI scales, narrow windows,
+side rails, idle/expanded compass, live text contrast, Reduce motion, background
+focus, adaptive effects, rapid theme switches, relog, Windows and macOS.
+
+No viewer compilation, staging, installation, launch, GitHub publish or Railway
+deployment was performed. Shop listing fixes are separate and still need the
+normal Decoration-Shop Railway update.

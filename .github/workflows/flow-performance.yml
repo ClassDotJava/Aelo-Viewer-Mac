@@ -1,0 +1,32 @@
+name: Flow native performance gates
+on:
+  workflow_dispatch:
+    inputs:
+      report_directory:
+        description: Directory of explicitly shared, normalized native result JSON files
+        required: true
+        default: performance-results
+permissions:
+  contents: read
+jobs:
+  paired-native-results:
+    runs-on: ubuntu-latest
+    env:
+      AELO_RESULTS_DIR: ${{ inputs.report_directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate explicit local report path
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path.cwd().resolve()
+          path = (root / os.environ['AELO_RESULTS_DIR']).resolve()
+          if not path.is_relative_to(root):
+              raise SystemExit('Reports must be inside this checkout.')
+          PY
+      - name: Require real paired measurements
+        run: python tools/spaces-flow/gate.py --directory "$AELO_RESULTS_DIR" --out flow-comparison.json

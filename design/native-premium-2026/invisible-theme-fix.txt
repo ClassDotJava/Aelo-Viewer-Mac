@@ -1,0 +1,44 @@
+Invisible premium artwork — root cause and fix, 2026-11-20
+
+Observed in the current viewer log when Deep Current was selected:
+LLImageBase::allocateData called with bad dimensions: 0x0x4
+Bad memory allocation for the image buffer!
+Missing native artwork: deep_current
+
+The master, compass, material and new dock files were present and matched the
+source copies in the prepared build. This was not an art-generation failure.
+The original-art loader requested up to 2048px from the shared pixel resizer,
+whose older control-only validation still rejected outputs larger than 512px.
+Every new dock therefore returned an empty Image. readOriginal then tried to
+allocate a zero-size raw image, and complete-set publishing rejected the whole
+theme. The renderer claimed its surfaces while unavailable, leaving bare icons.
+The earlier resource/HTML checks did not execute this C++ helper.
+
+Fixed the helper's bounded output limit at 2048px. Source dimensions remain
+bounded at 4096px and buffers must match their declared RGBA dimensions.
+The original loader now validates resampling before constructing LLImageRaw,
+and reports the failed file and stage instead of only a generic missing-art
+warning. Failed decode/upload jobs retry at bounded 1/2/4/8/16/30-second intervals.
+One in-flight job per selected theme and generation fences prevent duplicate
+work or stale completion. A cached complete theme also clears any error state.
+On a real failure a readable temporary surface remains; normal loading never
+falls through to retired artwork. Artwork and all animation profiles are intact.
+
+Executed the production C++ pixel helper in an isolated unit-test executable
+(MSVC C++20 /O2 /W4 /WX). This did not build or link the viewer.
+The test reads/crops all 23 real dock PNGs into temporary RGBA inputs, uses the
+same premultiplication and production resize function, and checks dimensions,
+buffer size and nonzero alpha. Before fixing the source, all 23 failed with
+zero-size output. After fixing it, all 23 pass. A 256px control still passes;
+zero and 2049px requested output dimensions are rejected.
+  native-resizer-before-fix.json: failing baseline
+  native-resizer-regression.json: passing production-helper results
+
+The 24 native source/resource contracts and all 23 resource audits also pass.
+Checksum audit is recorded in invisible-theme-guard-audit.json.
+
+Next: the user's normal incremental viewer build, then select a premium theme.
+Native PNG/GL integration still needs that viewer run. No artwork regeneration,
+theme re-upload, shop deployment, account/settings reset or cache deletion is
+needed for this fix. No viewer compilation, staging, installation or launch was
+performed by Codex; the prepared checkout and installation were read only.

@@ -27,6 +27,9 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarp.h"
 #include "rpcreatormode/llrpcreatormode.h"
+#include "rpspaces/llrpspaces.h"
+#include "rpflow/llrpflow.h"
+#include "rpflow/llrpflowbenchmark.h"
 #include "llaurexavisibility.h"
 #include "llaurexavisibilitypolicy.h"
 #include "llaurexarpobjects.h"
@@ -34,6 +37,11 @@
 #include "llaurexarpfood.h"
 #include "llaelophotostudio.h"
 #include "llaelophotosession.h"
+#include "llaelolookat.h"
+#include "llaelologinportrait.h"
+#include "llaeloinventorysort.h"
+#include "llaelochatheads.h"
+#include "llaelologinhome.h"
 #include "llaeloreplay.h"
 #include "llrptopbar.h"
 #include "rpposer.h"
@@ -45,6 +53,7 @@
 #include "llaurexasound.h"
 #include "llaurexahelp.h"
 #include "llviewerwindow.h"
+#include "llaelorpbuild.h"
 #include "llaurexatheme.h"
 #include "llaurexathemepalette.h"
 
@@ -1323,6 +1332,8 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
 
     // UI gets first refusal. World clicks resume free mouse-look without a pad.
     if(clicktype==CLICK_LEFT&&!(mask&MASK_ALT)&&AurexaRPZones::pointer(x,y,down))return true;
+    // Roleplay top view: right or middle drag pans across the plan.
+    if((clicktype==CLICK_RIGHT||clicktype==CLICK_MIDDLE)&&(down?AeloRPBuild::beginPan(x,y):AeloRPBuild::endPan()))return true;
     static bool rpLeftDown = false;
     static bool rpRightDown = false;
     if (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT)
@@ -3200,6 +3211,11 @@ void LLViewerWindow::draw()
         if (!AeloPhoto::cameraMode() && !RPPoser::protectsScene())
             AurexaRPFood::drawWorldLabels(getWindowWidthScaled(), getWindowHeightScaled());
         AurexaRPObjectPicker::draw(getWindowWidthScaled(), getWindowHeightScaled());
+        AeloLookAt::draw(getWindowWidthScaled(), getWindowHeightScaled());
+        AeloLoginPortrait::update();
+        AeloLoginHome::idle();
+        AeloInventorySort::update();
+        AeloChatHeads::update();
 
         if (LLView::sDebugRects)
         {
@@ -3325,6 +3341,8 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
         }
     }
     if(key==KEY_TAB&&mask==MASK_NONE&&!AeloPhoto::cameraMode()&&AeloFlycam::toggleMouseLook())return true;
+    if(key==KEY_ESCAPE&&RPFlow::Benchmark::active()){RPFlow::Benchmark::stop();return true;}
+    if(key==KEY_ESCAPE&&RPSpaces::cancelInteraction())return true;
     if(key==KEY_ESCAPE && AeloFlycam::active() && !AeloPhoto::cameraMode()){AeloFlycam::stop();return true;}
     if(key==KEY_ESCAPE&&AurexaRPZones::setupActive()){AurexaRPZones::cancel();return true;}
     if(mask==MASK_CONTROL&&(key=='Z'||key=='Y')&&AurexaRPZones::undo(key=='Y'))return true;
@@ -3594,6 +3612,16 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     {
         return true;
     }
+
+    // Feature accelerators are a fallback after menus, focused controls,
+    // tools and gestures. Keep AltGr character entry with the OS/native owner.
+    bool featureAccelerator = true;
+#if LL_WINDOWS
+    if ((mask & (MASK_CONTROL | MASK_ALT)) == (MASK_CONTROL | MASK_ALT)
+        && (GetKeyState(VK_RMENU) & 0x8000) && !(GetKeyState(VK_RCONTROL) & 0x8000)) featureAccelerator = false;
+#endif
+    if (featureAccelerator && (RPSpaces::keyDown(key,mask,gKeyboard->getKeyRepeated(key))
+        || RPFlow::keyDown(key,mask,gKeyboard->getKeyRepeated(key)))) return true;
 
     // don't pass keys on to world when something in ui has focus
     return gFocusMgr.childHasKeyboardFocus(mRootView)
@@ -6409,6 +6437,7 @@ void LLViewerWindow::dumpState()
 
 void LLViewerWindow::stopGL()
 {
+    RPSpaces::releaseGL();
     AeloMotionRender::release();
     //Note: --bao
     //if not necessary, do not change the order of the function calls in this function.

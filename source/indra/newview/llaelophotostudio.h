@@ -6,6 +6,8 @@
 #include "llagentcamera.h"
 #include <memory>
 #include <atomic>
+#include <functional>
+#include <string>
 namespace RPPhotoStudio { class Controller; }
 class LLViewerObject;
 class LLViewerTexture;
@@ -14,12 +16,23 @@ namespace AeloPhoto {
 bool playing();bool hidingTags();void tick();void pause();void stop();
 void shutdown();
 bool cameraMode();
+// The Studio is open with its controls hidden.
+bool cleanView();
 bool studioMotion();
 bool hideLoadingEffects();
 bool takeNativeCamera();
 void updateWorkspace();
 bool captureSessionPreview();
 bool focusTarget(LLVector3d& target);bool followingTarget();
+// Focus. With nothing locked, depth of field follows your chosen subjects,
+// else a face near the pointer, else whatever is under it (RPPhotoStudioAutoFocus).
+// focusFace() locks onto the face nearest the frame's centre; each further
+// call moves to the next face, and after the last returns to auto focus.
+std::string focusFace();
+bool faceLocked();
+bool autoFocusing();
+// The Studio's own controls: the pointer over them never moves the focus.
+void setPointerTest(std::function<bool(S32,S32)> test);
 bool isolatingSubjects();bool hideObject(LLViewerObject* object);bool pickSubject(S32 x,S32 y,MASK mask);
 void refreshVisibility();
 void drawGuides(S32 width,S32 height);

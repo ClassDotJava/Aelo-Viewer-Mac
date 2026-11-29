@@ -43,7 +43,8 @@
   <button name="overhead_settings" label="Name tags &amp; speech" left="564" top="581" width="391" height="30" layout="topleft" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_color="AurexaControl" label_color="AurexaText" label_color_selected="AurexaSelectedInk" selected_image_color="AurexaSelected" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" follows="left|top" />
   <text name="chat_frame_label" left="564" top="630" width="175" height="24" layout="topleft" text_color="AurexaText" follows="left|top">Chat message style</text>
   <combo_box name="chat_frame_style" control_name="AeloChatFrameStyle" left="748" top="626" width="207" height="30" layout="topleft" follows="left|top">
-    <item label="Grouped" value="grouped" />
+    <item label="Plain" value="plain" />
+    <item label="Grouped (shows chat decorations)" value="grouped" />
     <item label="Framed" value="framed" />
     <item label="Compact" value="compact" />
     <item label="Legacy" value="legacy" />

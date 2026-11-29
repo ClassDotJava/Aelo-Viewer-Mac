@@ -1111,6 +1111,8 @@ public:
     void            clearChat();
     void            startTyping() { mTyping = true; mTypingTimer.reset(); }
     void            stopTyping() { mTyping = false; }
+    // A lost "stopped typing" message must not leave someone typing forever.
+    bool            isTyping() const { return mTyping && mTypingTimer.getElapsedTimeF32() < 20.f; }
 private:
     bool            mVisibleChat = false;
 

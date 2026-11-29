@@ -246,6 +246,15 @@ struct Cached {
  }
 };
 std::map<std::string,Cached> profiles;
+// Items being tried on in Edit profile: they show on your own profile only,
+// on this computer, until kept or put back.
+LLSD tryOn=LLSD::emptyMap();
+LLSD withTryOn(const LLUUID& avatar,LLSD items){
+ if(avatar!=gAgentID||!tryOn.isMap()||tryOn.size()==0)return items;
+ if(!items.isMap())items=LLSD::emptyMap();
+ for(auto it=tryOn.beginMap();it!=tryOn.endMap();++it)items[it->first]=it->second;
+ return items;
+}
 U64 profileSerial=0;
 void refreshProfile(const std::string& key)
 {
@@ -304,8 +313,8 @@ LLSD profileItems(const LLUUID& avatar,bool effects=false) {
    }
   });
  }
- if(now<entry.expires && entry.equipped.isMap())return entry.equipped;
- return now<entry.profileArtUntil?entry.profileArt:LLSD();
+ if(now<entry.expires && entry.equipped.isMap())return withTryOn(avatar,entry.equipped);
+ return withTryOn(avatar,now<entry.profileArtUntil?entry.profileArt:LLSD());
 }
 }
 bool AurexaShop::socialAvailable(){
@@ -363,14 +372,11 @@ AurexaTextFX::Settings makeInk(AurexaTextFX::Kind kind,bool dark){
  if(kind==AurexaTextFX::Kind::None)return {};
  static LLCachedControl<bool> enabled(gSavedSettings,"AurexaChatTextEffects",true);
  static LLCachedControl<bool> reduce(gSavedSettings,"AurexaReducedMotion",false);
- static LLCachedControl<bool> premium(gSavedSettings,"AurexaPremiumMotion",true);
+ static LLCachedControl<bool> animate(gSavedSettings,"AeloChatTextAnimation",true);
  static LLCachedControl<F32> intensity(gSavedSettings,"AurexaLetterEffectIntensity",.9f);
  if(!enabled || intensity<=0.f)return {};
- const bool hosted=kind==AurexaTextFX::Kind::Arcade || kind==AurexaTextFX::Kind::Paper ||
-                   kind==AurexaTextFX::Kind::Stitch || kind==AurexaTextFX::Kind::NightService ||
-                   kind==AurexaTextFX::Kind::KittyHotline;
- return {kind,F32(std::fmod(LLFrameTimer::getElapsedSeconds(),3600.)),
-         AurexaTextFX::clamp(intensity), !reduce && (!hosted || premium),dark};
+ return AurexaTextFX::chatSettings({kind,F32(std::fmod(LLFrameTimer::getElapsedSeconds(),3600.)),
+         AurexaTextFX::clamp(intensity), animate && !reduce && !AeloAppearance::tokens.reduceMotion,dark},dark);
 }
 AurexaTextFX::Settings ownInk(bool dark){
  if(localInkLogin!=gAgent.getSessionID() || !gAgent.getRegion() ||
@@ -602,6 +608,27 @@ void AurexaShop::nameEffect(const LLUUID& avatar,LLColor4& color,bool light){
  if(recipe.kind==AurexaTextFX::Kind::None)return;
  const auto ink=AurexaTextFX::glyphInk(AurexaTextFX::glyphSettings(recipe,65,16.f),4.f,8.f);
  for(S32 i=0;i<3;++i)color.mV[i]=ink[i];
+}
+bool AurexaShop::profileBorderEquipped(const LLUUID& avatar) {
+ return gSavedSettings.getBOOL("AurexaProfileDecorations")&&!profileItems(avatar)["border"].asString().empty();
+}
+LLRect AurexaShop::profilePortraitRect(const LLUUID& avatar,const LLRect& outer) {
+ const auto item=gSavedSettings.getBOOL("AurexaProfileDecorations")?profileItems(avatar)["border"].asString():std::string{};
+ if(AeloDecorationArt::known(item))return AeloDecorationArt::portraitRect(item,outer);
+ LLRect picture(outer);
+ // Older/custom rings have no declared opening. Keep their complete image and
+ // a conservative inset instead of putting the photo outside the ring.
+ const S32 padding=item.empty()?5:ll_round(F32(llmin(outer.getWidth(),outer.getHeight()))*.22f);
+ picture.stretch(-padding);return picture;
+}
+bool AurexaShop::drawProfilePortrait(const LLUUID& avatar,const LLRect& box,LLTexture* image,F32 alpha) {
+ if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return false;
+ return AeloDecorationArt::portrait(profileItems(avatar)["border"].asString(),box,image,alpha);
+}
+void AurexaShop::drawPortraitBorder(const LLUUID& avatar,const LLRect& rect,F32 alpha) {
+ if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;
+ const auto item=profileItems(avatar)["border"].asString();
+ if(!item.empty())art(item,rect,false,alpha);
 }
 void AurexaShop::drawProfile(const LLUUID& avatar,LLView* panel,LLView* banner,LLView* picture) {
  if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;
@@ -1492,3 +1519,47 @@ private:LLSD item;
 void AurexaShop::registerDetailUI(){LLFloaterReg::add("aurexa_shop_detail","floater_aurexa_shop_detail.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<ShopDetail>);}
 
 void AurexaShop::openAccount(bool create){if(auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop"))shop->marketplaceAction(AurexaShopAccount::linked()?"account_home":create?"create_account":"connect_account");}
+
+// ---------------------------------------------------------------- Edit profile
+void AurexaShop::loadWardrobe(std::function<void(LLSD)> done){
+ const auto token=stored()["token"].asString();const auto base=endpoint();
+ if(token.empty()||base.empty()){LLSD error;error["error"]="Connect your shop account to see what you own.";done(error);return;}
+ const auto agent=gAgentID;
+ fetch(base,"/me",token,LLSD(),[agent,base,done](LLSD data){
+  if(agent!=gAgentID||base!=endpoint())return;
+  if(data.has("error")){LLSD error;error["error"]=data["http_status"].asInteger()==401?"Reconnect your shop account to see what you own.":"The shop is busy. Try again in a moment.";done(error);return;}
+  if(LLUUID(data["avatar"].asString())!=agent||!data["owned"].isArray()){LLSD error;error["error"]="Could not check what you own. Reconnect in the shop.";done(error);return;}
+  AurexaShop::acceptThemeAccount(data);registerArt(data["owned_items"]);registerArt(data["personal_items"]);
+  std::set<std::string> owned,seen;for(const auto& id:llsd::inArray(data["owned"]))owned.insert(id.asString());
+  LLSD items=LLSD::emptyArray();
+  const auto add=[&](const LLSD& item){
+   const auto id=item["id"].asString();if(id.empty()||!seen.insert(id).second||!known(id))return;
+   LLSD row;row["id"]=id;row["kind"]=item["kind"];row["name"]=item["name"].asString().empty()?id:item["name"].asString();items.append(row);
+  };
+  for(const auto& item:llsd::inArray(data["owned_items"]))add(item);
+  for(const auto& item:llsd::inArray(data["personal_items"]))add(item);
+  for(const auto& item:llsd::inArray(AurexaShopAPI::cachedCatalog()["items"]))if(owned.count(item["id"].asString()))add(item);
+  LLSD result;result["items"]=items;result["equipped"]=profileItems(agent);done(result);
+ });
+}
+void AurexaShop::equipItem(const std::string& kind,const std::string& item,std::function<void(LLSD)> done){
+ const auto token=stored()["token"].asString();const auto base=endpoint();
+ if(token.empty()||base.empty()){LLSD error;error["error"]="Connect your shop account first.";if(done)done(error);return;}
+ const auto agent=gAgentID;LLSD data;data["kind"]=kind;data["item"]=item;
+ fetch(base,"/equip",token,data,[agent,base,done](LLSD result){
+  if(agent!=gAgentID||base!=endpoint())return;
+  if(!result.has("error")&&LLUUID(result["avatar"].asString())==agent&&result["equipped"].isMap()){
+   acceptLocalInk(result);registerArt(result["decorations"]);
+   auto& profile=profiles[base+"/profiles/"+agent.asString()];
+   profile.serial=++profileSerial;profile.pending=false;profile.equipped=result["equipped"];
+   profile.rememberProfileArt(profile.equipped,LLFrameTimer::getElapsedSeconds());
+   profile.expires=LLFrameTimer::getElapsedSeconds()+60.;
+   nextExperience=0.;nextPresence=0.;
+  }
+  else if(!result.has("error"))result["error"]="The shop did not confirm the change.";
+  if(done)done(result);
+ });
+}
+void AurexaShop::setTryOn(const std::string& kind,const std::string& item){if(!tryOn.isMap())tryOn=LLSD::emptyMap();tryOn[kind]=item;}
+void AurexaShop::clearTryOn(){tryOn=LLSD::emptyMap();}
+LLSD AurexaShop::equipped(const LLUUID& avatar){return profileItems(avatar);}

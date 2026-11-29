@@ -1,0 +1,87 @@
+User-approved premium theme standards — 2026-11-20
+
+Redesigned GUI update — 2026-11-27
+Fresh artwork keeps every premium theme's identity while matching the new
+rounded native controls. The top bar gets its own artwork SURROUNDING ITS OUTSIDE
+BORDER, wrapping the edges/corners rather than sitting inside the bar. Keep the
+entire live bar rectangle clear behind text and controls.
+Corner fitting correction: preserve the complete header caps and align their
+actual reading band with the controls. The calm center must fit INSIDE the
+painted opening, with no separate full-width pill protruding through corners.
+Reserve viewport room for outside tips. Do not crop curved caps into flat strips.
+Verify all premium headers against their PNG silhouettes at normal/wide sizes
+and 100/150 percent scale; the panel must never escape the artwork's outline.
+Tighten the action dock around the keys: no large empty space on either side.
+Keys may overlap the quiet inward connector of the end art, while the outer
+subject remains visible. Keep complete icon bezels and window crests; never
+tile fragments of ears, bows or crowns. Preserve the approved compasses.
+
+Clarity refinement — 2026-11-21
+Keep each premium theme's original illustrated identity, materials and animation.
+Use richer artwork on outer window chrome, main actions, sculpted dock keys,
+complete dock trays and compasses. Reading areas need opaque calm wells; fields,
+checkboxes and everyday utility buttons need clear text and restrained trim.
+Do not repeat an ornate window frame on every nested panel. Light themes must
+keep light title rails with their dark ink. Preserve semantic colors, focus,
+disabled states, resident transparency and reduced motion. Hover/press should
+feel tactile and smooth, with one stable edge and stationary readable labels.
+
+Name-tag/chat clarification — 2026-11-21
+The artwork inside the decoration must animate as a complete themed scene.
+Use the generated companion art or generated interior masters, compiled into
+bounded looping frame atlases with smooth playback. Retain steady live text,
+portraits and badges. Fill the surface underneath the decorative rim so the
+safe text rectangle does not create dark empty gaps around it. Preserve complete
+corners and centre ornaments at uniform scale; grow only narrow connector strips.
+Do not elongate painted roses, crowns or side crests to fill a nameplate's height.
+Check all official decorations, grouped chat joins, reduced motion and the actual
+native pixel resizer. Preview artifacts do not replace native user-build checks.
+
+Positive compass references: Deep Current and the newly generated Night Service,
+Sample Room and Contact Sheet compasses. The user's latest clarification says
+Deep Current is already perfect: keep it, rather than interpreting the preceding
+message as a request to replace it.
+
+Build a complete, coherent illustrated object with the theme's own materials,
+silhouette and recognizable subject. It should feel designed for that theme.
+Avoid an extra generic background box with unrelated decorations pasted onto
+its sides. Keep separate live text in a naturally integrated, readable central
+well; preserve the art's proportions and transparent outside silhouette.
+
+Every premium theme needs high-quality animated artwork. Motion must suit the
+actual material/subject: flowing paper, cloth movement, water, plants, mist,
+themed lighting, and so on. A generic moving particle or hover glow is not a
+substitute for animating the actual artwork. Keep text and click targets steady.
+Respect reduced motion and focus. Adaptive quality should reduce complexity,
+rather than silently remove the resident's chosen artwork animation.
+
+Dock artwork must remain appreciable at its actual display size, especially
+the left/right end ornaments. Allocate space based on the artwork actually
+present; do not create empty decorative gutters where no fitting ornament goes.
+All premium themes should have a well-composed illustrated dock with matching
+end details and materials. Keep any existing theme's identity and purchases.
+
+Dock clarification: the entire tray must be one integrated illustrated object,
+with themed materials and connected sculpted detail running across the middle
+as well as both ends. Do not fill a rectangular base and paste decorations at
+its sides. Use the authored alpha silhouette; the source cap/body UV field must
+remain continuous. End details, body artwork and button surrounds must mesh.
+Both horizontal docks and vertical rails must use this composition and animate.
+
+Hover/quality rules: paint one stable native bezel, with smooth light feedback.
+Do not stack the Hover atlas frame over the normal frame or invoke legacy hover
+rings/accents on native chrome. Reserve hover enlargement when choosing optical
+texture samples; inset the material well beneath the illustrated rim. Material
+UV flow must reach compass and control interiors without canceling their mesh
+motion. Keep at least 6px at viewport edges for the artwork's bounded motion.
+Native tooltips need opaque, contrast-safe wells beneath their theme trim.
+
+Loader regression lesson: resource/HTML previews do not exercise native image
+loading. For high-resolution art changes, run test_native_premium_resizer.py,
+which invokes the actual C++ pixel helper on the bundled PNGs. Loader and helper
+size budgets must agree (2048px artwork, 4096px source). Reject empty resampling
+before allocating LLImageRaw. Retain bounded retries and readable error surfaces.
+
+Reference images and prompts are in compass-refinement-art.json; the original
+generated button/master art must remain intact. Improve sampling, fitting and
+composition before inventing generic replacement geometry.

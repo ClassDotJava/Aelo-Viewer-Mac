@@ -3,7 +3,7 @@
   <scroll_container name="sticker_studio_scroll" left="8" top="34" width="884" height="718" follows="all" layout="topleft" opaque="false">
     <panel name="sticker_studio_content" width="860" height="856" layout="topleft" background_visible="false">
       <text name="library_label" left="16" top="12" width="824" height="26" layout="topleft" text_color="AurexaText" font="SansSerifBold">YOUR STICKER LIBRARY</text>
-      <line_editor name="search" left="16" top="52" width="400" height="30" layout="topleft" max_length="96" label="Search stickers" />
+      <line_editor name="search" left="16" top="52" width="400" height="30" layout="topleft" max_length_chars="96" label="Search stickers" />
       <combo_box name="category" left="440" top="52" width="400" height="30" layout="topleft">
         <combo_box.item label="All stickers" value="all" />
         <combo_box.item label="Owned" value="owned" />

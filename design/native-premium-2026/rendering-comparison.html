@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Native artwork scaling fixture</title>
+<style>html,body{margin:0;background:#13161b;color:#eff2f6;font:14px system-ui}canvas{display:block}p{margin:14px 24px;color:#bdc8d7}</style>
+<p>Rendering geometry fixture — original artwork, previous scaling, corrected proportions. This is not a running-viewer screenshot.</p>
+<canvas id="fixture" width="1600" height="1450"></canvas>
+<script>
+const ids=['mecha_pulse','crimson_court','deep_current','velvet_hour','glasshouse','gothic_eclipse','lofi_afterhours','sakura_daydream','velvet_senpai','static_hearts','seaside_reverie','cozy_breeze','dreem','moonveil','contact_sheet','arcade_cabinet','paper_district','sample_room','night_service','kitty_hotline','chromaforge','lumen_grove','sunstone_relay'];
+const ctx=document.querySelector('canvas').getContext('2d');ctx.imageSmoothingQuality='high';
+function piece(im,sx,sy,sw,sh,x,y,w,h){if(w>0&&h>0)ctx.drawImage(im,sx,sy,sw,sh,x,y,w,h)}
+function frame(im,x,y,w,h,old){
+ const s=im.width/4,icon=w*10<=h*16&&h*10<=w*16;
+ let u,v,xx,yy;
+ if(old){let cap=Math.min(7,Math.floor(Math.min(w,h)/3));u=[.016,.288,.712,.984];v=[.016,.288,.712,.984];xx=[x,x+cap,x+w-cap,x+w];yy=[y,y+cap,y+h-cap,y+h]}
+ else{let a=icon?Math.round(w*.26):Math.min(Math.round(h*.34),Math.round(h*.3)),t=icon?Math.round(h*.32):Math.min(Math.round(h*.34),Math.round(h*.34)),b=icon?Math.round(h*.28):Math.min(Math.round(h*.34),Math.round(h*.3));u=[.006,.26,.74,.994];v=[.006,.32,.72,.994];xx=[x,x+a,x+w-a,x+w];yy=[y,y+t,y+h-b,y+h]}
+ if(!old&&!icon){let thickness=Math.max(2,Math.min(6,(yy[1]-yy[0])/2));for(let cy of [(yy[0]+yy[1])/2,(yy[2]+yy[3])/2]){let left=xx[1],right=xx[2],count=Math.max(1,Math.min(24,Math.ceil((right-left)/(thickness*.4/.17))));for(let part=0;part<count;part++){let x0=left+(right-left)*part/count,x1=left+(right-left)*(part+1)/count;ctx.save();ctx.translate(x0,cy+thickness/2);ctx.rotate(-Math.PI/2);piece(im,.04*s,.32*s,.17*s,.4*s,0,0,thickness,x1-x0);ctx.restore()}}}
+ for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+  if(row===1&&col===1)continue;
+  let tx=xx[col],tw=xx[col+1]-tx,th=yy[row+1]-yy[row];
+  if(!old&&!icon&&col===1){tw=Math.min(tw,Math.round(th*.48/(row===0?.32:.28)));tx=x+w/2-tw/2}
+  piece(im,u[col]*s,v[row]*s,(u[col+1]-u[col])*s,(v[row+1]-v[row])*s,tx,yy[row],tw,th)
+ }
+}
+function button(im,x,y,w,h,old){ctx.fillStyle='#202329';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#59616a';ctx.strokeRect(x+.5,y+.5,w-1,h-1);if(old)frame(im,x,y,w,h,true);else{ctx.save();ctx.shadowColor='#000b';ctx.shadowBlur=2;ctx.shadowOffsetY=2;const icon=h>=26&&w*10<=h*16;frame(im,x-(icon?3:0),y-(icon?3:2),w+(icon?6:0),h+(icon?6:4),false);ctx.restore()}ctx.fillStyle='#f7f7fc';ctx.font=w<60?'20px system-ui':'12px system-ui';ctx.textAlign='center';ctx.fillText(w<60?'▣':'Browse inventory',x+w/2,y+h/2+(w<60?7:4));ctx.textAlign='left'}
+Promise.all(ids.map(id=>new Promise(resolve=>{let im=new Image;im.onload=()=>resolve([id,im]);im.onerror=()=>resolve([id,null]);im.src='../../source/indra/newview/skins/default/textures/aurexa/native-premium-v1/'+id+'.png'}))).then(rows=>{
+ctx.fillStyle='#13161b';ctx.fillRect(0,0,1600,1450);
+rows.forEach(([id,im],i)=>{let x=16+(i%4)*396,y=16+Math.floor(i/4)*237;ctx.fillStyle='#1d2127';ctx.fillRect(x,y,384,224);ctx.fillStyle='#f2f4f8';ctx.font='15px system-ui';ctx.fillText(id.replaceAll('_',' '),x+12,y+23);if(!im){ctx.fillText('Missing image',x+12,y+70);return}piece(im,0,0,im.width/4,im.height/4,x+10,y+58,108,108);ctx.font='11px system-ui';ctx.fillStyle='#b8c4d4';ctx.fillText('Original artwork',x+12,y+193);ctx.fillText('Previous',x+140,y+45);ctx.fillText('Corrected',x+261,y+45);button(im,x+142,y+57,48,48,true);button(im,x+267,y+57,48,48,false);button(im,x+140,y+125,224,26,true);button(im,x+140,y+175,224,26,false);ctx.fillStyle='#b8c4d4';ctx.fillText('Previous',x+140,y+119);ctx.fillText('Corrected',x+140,y+169)});
+document.title='Native artwork scaling fixture ready';
+});
+</script>

@@ -40,7 +40,8 @@ class OriginMotion(unittest.TestCase):
         settings = 'struct Settings' + source.split('struct Settings', 1)[1].split('inline float ease(', 1)[0]
         preferences = 'inline int level()' + source.split('inline int level()', 1)[1].split('inline bool available()', 1)[0]
         preferences += 'inline bool userReducedMotion()' + source.split('inline bool userReducedMotion()', 1)[1].split('return recipe;', 1)[0] + 'return recipe;\n}'
-        run_geometry(r'''
+        defaults = (UI / 'llaeloshopdesigntokens.h').read_text(encoding='utf-8').replace('#pragma once', '')
+        run_geometry(defaults + r'''
 #include <algorithm>
 #include <cassert>
 #include <string_view>
@@ -157,7 +158,7 @@ int main(){
         orbit = (NV / 'llrptopbar.cpp').read_text(encoding='utf-8')
         self.assertIn('AeloOriginMotion::progress', floater)
         self.assertIn('AeloOriginMotion::progress', orbit)
-        self.assertIn('CloseAction::Minimize: window->setMinimized(true)', floater)
+        self.assertIn('case CloseAction::Minimize: setMinimized(true); break;', floater)
         self.assertIn('window->startCloseMotion(LLFloater::CloseAction::Hosted)', registry)
         self.assertIn('mapFloaterPointer(viewp, local_x, local_y)', (UI / 'llview.cpp').read_text(encoding='utf-8'))
         self.assertIn('AeloMotionRender::surface(*viewp', (UI / 'llview.cpp').read_text(encoding='utf-8'))

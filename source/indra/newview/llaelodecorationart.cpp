@@ -3,6 +3,8 @@
 #include "llaelodecorationart.h"
 #include "llaelodecorationartdata.h"
 #include "llaelodecorationgeometry.h"
+#include "llaurexaprofiledraw.h"
+#include "llaeloportraitapertures.h"
 #include "llaelonametagscenes.h"
 #include "llaelonativepremium.h"
 #include "llaelonativepixels.h"
@@ -141,6 +143,39 @@ LLRect readingRect(std::string_view id,const LLRect& outer,bool topCap,bool bott
  const auto* art=AeloDecorationData::find(id);if(!art)return outer;
  return rectangle(AeloDecorationGeometry::reading(*art,geometry(outer),topCap,bottomCap));
 }
+LLRect portraitRect(std::string_view id,const LLRect& outer){
+ const auto* art=AeloDecorationData::find(id);if(!art)return outer;
+ return rectangle(AeloDecorationGeometry::borderBounds(*art,geometry(outer)));
+}
+bool portrait(std::string_view id,const LLRect& box,LLTexture* image,F32 alpha){
+ const auto* shape=AeloPortraitApertures::find(id);
+ if(!shape||box.isEmpty())return false;
+ // Claim a known opening during texture loading too. Falling back to the
+ // whole image widget would briefly paint a square outside the curved rim.
+ if(!image||!gGL.getTexUnit(0)->bind(image))return true;
+ const auto& b=shape->bounds;
+ const F32 sx=F32(box.getWidth())/F32(shape->width),sy=F32(box.getHeight())/F32(shape->height);
+ const F32 left=F32(box.mLeft)+F32(b[0])*sx,top=F32(box.mTop)-F32(b[1])*sy;
+ const F32 width=F32(b[2]-b[0])*sx,height=F32(b[3]-b[1])*sy;
+ // Cover the actual opening, retaining the photo's aspect. The ring's clear
+ // contour clips it without cropping ornaments or revealing an outer square.
+ const auto uv=AurexaProfileDraw::cover(image->getWidth(),image->getHeight(),ll_round(width),ll_round(height));
+ const LLLocalClipRect clip(box);
+ gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.color4f(1.f,1.f,1.f,alpha);
+ gGL.begin(LLRender::TRIANGLES);
+ const auto vertex=[&](F32 x,F32 y){
+  gGL.texCoord2f(uv.mLeft+(x-left)/width*uv.getWidth(),uv.mTop-(top-y)/height*uv.getHeight());
+  gGL.vertex2f(x,y);
+ };
+ for(S32 i=0;i<shape->count;++i){
+  const auto& band=shape->bands[i];
+  const F32 x=F32(box.mLeft)+F32(band.left)*sx-1.f,r=F32(box.mLeft)+F32(band.right)*sx+1.f;
+  const F32 t=F32(box.mTop)-F32(band.top)*sy,d=F32(box.mTop)-F32(band.bottom)*sy;
+  vertex(x,d);vertex(r,d);vertex(r,t);vertex(x,d);vertex(r,t);vertex(x,t);
+ }
+ gGL.end();gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4f(1.f,1.f,1.f,1.f);
+ return true;
+}
 
 namespace {
 bool sceneInterior(std::string_view id,const LLRect& box,F32 alpha,
@@ -207,6 +242,7 @@ bool draw(std::string_view id,const LLRect& outer,F32 alpha,bool topCap,bool bot
  const LLLocalClipRect clip(outer);
  AeloNativePremium::MotionScope material(art->motion,outer,LLFrameTimer::getElapsedSeconds(),animated(),true,art->chat?.35f:.6f);
  gGL.getTexUnit(0)->bind(image->texture.get());gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+ AeloNativePremium::setActiveMotion(nullptr,1.f,1.f); // decorations have no motion map
  AeloDecorationGeometry::compose(*art,geometry(outer),topCap,bottomCap,[&](auto r,F32 u0,F32 v0,F32 u1,F32 v1){
   AeloNativePremium::quad(rectangle(r),u0*image->u,v0*image->v,u1*image->u,v1*image->v,alpha,LLColor4::white,true);
  });

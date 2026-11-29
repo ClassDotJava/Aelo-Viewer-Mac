@@ -1,0 +1,56 @@
+Button artwork and generated cursors — 2026-11-20
+
+Implemented in the source overlay; user build and visual QA remain pending.
+All 23 selected generated PNG masters remain byte-for-byte unchanged.
+
+Button artwork:
+- Decode and premultiply original cells on the worker queue. Clear RGB noise
+  in nearly transparent pixels before sampling.
+- Prepare 13 optical sizes, from 24 to 256 pixels, with a scale-aware Lanczos
+  filter and mild detail sharpening. Preserve antialiased alpha silhouettes.
+- Select the sample using the physical UI scale. Control frames use bilinear
+  sampling without trilinear mip blending. Non-control ornaments retain their
+  own isolated mip chains.
+- Keep frames inside button bounds; remove the idle hover-bezel layer and the
+  full button bezel behind dock groups. Hover, press, selected and reduced-motion
+  behavior remain. Wide-button crowns keep their aspect ratio.
+- Cancel obsolete worker loads and upload at most four textures per real frame.
+  Publish only complete texture sets. No files are decoded during button draw.
+
+Cursor artwork:
+- Extract the actual generated pointer from the original last atlas cell.
+  The earlier cursor resources were alternate vector designs; they did not
+  reproduce this artwork.
+- Use measured per-theme visible tips, component bounds and premultiplied pixels.
+  Prepare native 32/64/128 pixel cursors on Windows and macOS. Clickable targets
+  retain the same pointer with a small hand badge; editing/text semantics retain
+  their existing specialized cursors.
+- Refresh after asynchronous artwork arrival, theme switches and DPI changes.
+  Cache native handles by theme, DPI size, role and pixel fingerprint. Explicit
+  viewer/default cursor choices and resource fallback remain available.
+
+Validation:
+- Native theme resource contracts: 12 passed.
+- Source PNG dimensions, hashes, poster references and default body contrast:
+  23 themes passed the resource audit.
+- Pointer-tip checks read all 23 original source cells, including the right-
+  pointing Paper District and downward-pointing Night Service artwork.
+- Source payload registration includes both new helper headers and both native
+  cursor implementations, with acceptance of the previous guarded versions.
+
+Limits:
+- No C++ compilation, viewer build, staging, installation, launch or deployment
+  was performed. These checks do not establish runtime sharpness or performance.
+- macOS cursor creation still needs testing on a Mac.
+- rendering-comparison.html/.png are the earlier browser geometry fixture, not
+  evidence for this follow-up's pixel path. cursor-art-review.html/.png show the
+  original source pointer cells, not a running native cursor.
+
+Next user build checks:
+- Normal incremental build, then 1080p and 4K with several UI/button scales.
+- All 23 themes: normal, hover, pressed and selected artwork at small dock size;
+  wide text buttons; compass; close/minimize; reduced motion.
+- Cursor style Follow theme: world, links, inventory working state, text fields,
+  rapid theme switches, DPI monitor changes, focus changes and relog.
+- Confirm metal/paint details stay readable without halos, stacked outlines or
+  stretched crowns. Compare frame time and theme-switch loading on the same scene.

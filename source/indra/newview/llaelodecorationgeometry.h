@@ -5,6 +5,15 @@
 #include <cmath>
 namespace AeloDecorationGeometry {
 struct Rect {int left,top,right,bottom;int width()const{return right-left;}int height()const{return top-bottom;}};
+// A portrait and its complete illustrated ring share one source transform.
+// The clear opening, not the outside of the PNG, bounds the photograph.
+inline Rect borderBounds(const AeloDecorationData::Entry& a,Rect outer){
+ const Rect box{outer.left+6,outer.top-6,outer.right-6,outer.bottom+6};
+ const float f=std::max(0.f,std::min(float(box.width())/a.width,float(box.height())/a.height));
+ const int w=int(std::lround(a.width*f)),h=int(std::lround(a.height*f));
+ const int x=(box.left+box.right-w)/2,y=(box.bottom+box.top-h)/2;
+ return {x,y+h,x+w,y};
+}
 inline bool wide(const AeloDecorationData::Entry& a){return a.chat||std::string_view(a.kind)=="nametag";}
 inline float scale(const AeloDecorationData::Entry& a,Rect box){
  const auto& m=a.margins;const bool tag=std::string_view(a.kind)=="nametag";
@@ -32,10 +41,7 @@ template<class Emit>void compose(const AeloDecorationData::Entry& a,Rect outer,b
  Rect box{outer.left+6,outer.top-6,outer.right-6,outer.bottom+6};
  if(box.width()<4||box.height()<4)return;
  if(kind=="border"){
-  const float f=std::min(float(box.width())/a.width,float(box.height())/a.height);
-  const int w=int(std::lround(a.width*f)),h=int(std::lround(a.height*f));
-  const int x=(box.left+box.right-w)/2,y=(box.bottom+box.top-h)/2;
-  emit(Rect{x,y+h,x+w,y},0.f,0.f,1.f,1.f);return;
+  emit(borderBounds(a,outer),0.f,0.f,1.f,1.f);return;
  }
  if(a.chat){if(!topCap)box.top=outer.top+2;if(!bottomCap)box.bottom=outer.bottom-2;}
  const auto& m=a.margins;
