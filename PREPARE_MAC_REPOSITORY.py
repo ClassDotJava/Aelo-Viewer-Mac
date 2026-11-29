@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parent
 EXCLUDED={'.git','__pycache__','node_modules','.DS_Store'}
 LOCAL_OUTPUTS={'AELO_SOURCE_REPORT.txt','aurexa-build-log.txt','aurexa-launch-output.txt','START_AUREXA.cmd'}
 TREES=('tests','.github','blender_addon','docs','tools')
-SUFFIXES={'.py','.cmd','.command','.patch','.txt','.md'}
+SUFFIXES={'.py','.txt','.md'}
 def prepare(root,destination):
     root=root.resolve();destination=destination.resolve()
     if destination==root or destination.is_relative_to(root):raise RuntimeError('Choose a destination outside the original kit.')

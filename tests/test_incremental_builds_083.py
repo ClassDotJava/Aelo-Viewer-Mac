@@ -171,10 +171,11 @@ class WorkflowTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
-    def test_windows_launchers_forward_options(self):
-        self.assertIn('build_aurexa.py %*', (ROOT / 'BUILD_AUREXA.cmd').read_text())
-        self.assertIn('build_aurexa.py --installer %*', (ROOT / 'BUILD_INSTALLER.cmd').read_text())
-        self.assertIn('BUILD_AUREXA.cmd" --incremental %*', (ROOT / 'BUILD_AELO_INCREMENTAL.cmd').read_text())
+    def test_build_step_invokes_python_directly(self):
+        step = self.block('Build universal app and test DMG')
+        self.assertIn('python -u build_macos.py "${args[@]}"', step)
+        self.assertIn('| tee aurexa-macos-build.log', step)
+        self.assertNotIn('bash BUILD_MACOS.command', step)
 
 
 if __name__ == '__main__':

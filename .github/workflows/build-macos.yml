@@ -112,7 +112,7 @@ jobs:
           if [[ "$AUREXA_COMPILER_CACHE" == true && "$AUREXA_BUILD_MODE" == build ]]; then
             args+=(--compiler-cache-dir "$GITHUB_WORKSPACE/build-work-macos/compiler-cache")
           fi
-          bash BUILD_MACOS.command "${args[@]}"
+          python -u build_macos.py "${args[@]}" 2>&1 | tee aurexa-macos-build.log
       - name: Check compiler cache size
         if: always() && !cancelled() && inputs.compiler_cache && inputs.mode == 'build'
         id: compiler_cache_size

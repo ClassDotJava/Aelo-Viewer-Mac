@@ -38,7 +38,7 @@ def validate_kit(root=ROOT,manifest=None):
     root=Path(root).resolve()
     manifest=manifest if manifest is not None else json.loads((root/'source-lock.json').read_text(encoding='utf-8'))
     for name in ('build_aurexa.py','aelo_theme_update.py','build_macos.py','package_macos.py',
-                 'package_aurexa.py','BUILD_MACOS.command','.github/workflows/build-macos.yml'):
+                 'package_aurexa.py','.github/workflows/build-macos.yml'):
         if not (root/name).is_file() or (root/name).is_symlink():raise RuntimeError('Incomplete Mac kit: '+name)
     names=prepared_hashes(manifest)
     if len({name.casefold() for name in names})!=len(names):raise RuntimeError('Source contains colliding filenames on a default Mac filesystem.')
