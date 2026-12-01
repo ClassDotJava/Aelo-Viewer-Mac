@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, re, shutil, sys, venv
 from pathlib import Path
 import build_aurexa as common
-ROOT=Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR='build-darwin-universal'
 
 MIN_XCODE=(26,3)
@@ -37,8 +37,8 @@ def validate_kit(root=ROOT,manifest=None):
     from aelo_theme_update import digest
     root=Path(root).resolve()
     manifest=manifest if manifest is not None else json.loads((root/'source-lock.json').read_text(encoding='utf-8'))
-    for name in ('build_aurexa.py','aelo_theme_update.py','build_macos.py','package_macos.py',
-                 'package_aurexa.py','.github/workflows/build-macos.yml'):
+    for name in ('developer/build_aurexa.py','developer/aelo_theme_update.py','developer/build_macos.py','developer/package_macos.py',
+                 'developer/package_aurexa.py','.github/workflows/build-macos.yml'):
         if not (root/name).is_file() or (root/name).is_symlink():raise RuntimeError('Incomplete Mac kit: '+name)
     names=prepared_hashes(manifest)
     if len({name.casefold() for name in names})!=len(names):raise RuntimeError('Source contains colliding filenames on a default Mac filesystem.')
@@ -48,7 +48,7 @@ def validate_kit(root=ROOT,manifest=None):
             raise RuntimeError('Missing or changed source payload: '+name)
     # Preserve the exact bytes of the historical patches across Git checkouts.
     known={v for k,v in manifest.items() if k.endswith('patch_sha256') and isinstance(v,str)}
-    builder=(root/'build_aurexa.py').read_text(encoding='utf-8')
+    builder=(root/'developer/build_aurexa.py').read_text(encoding='utf-8')
     patches=set(re.findall(r"['\"]([^'\"\n]+\.patch)['\"]",builder))
     for name in sorted(patches):
         path=root/name

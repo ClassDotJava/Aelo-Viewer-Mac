@@ -1,4 +1,5 @@
 """Current-source packaging checks. No viewer build or Apple tools are run."""
+import build_test_support
 import hashlib,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -36,8 +37,8 @@ class CurrentMacSourceTests(unittest.TestCase):
             build.main(['--package-only','--work-dir',str(self.root)])
             package.assert_called_once()
     def fixture_kit(self):
-        for name in ('build_aurexa.py','aelo_theme_update.py','build_macos.py','package_macos.py',
-                     'package_aurexa.py','BUILD_MACOS.command','.github/workflows/build-macos.yml'):
+        for name in ('developer/build_aurexa.py','developer/aelo_theme_update.py','developer/build_macos.py','developer/package_macos.py',
+                     'developer/package_aurexa.py','BUILD_MACOS.command','.github/workflows/build-macos.yml'):
             p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('# fixture\n',encoding='utf-8')
         p=self.root/'source/test.cpp';p.parent.mkdir();p.write_bytes(b'new\n')
     def test_missing_payload_and_corrupt_patch_stop_validation(self):
@@ -45,7 +46,7 @@ class CurrentMacSourceTests(unittest.TestCase):
         (self.root/'source/test.cpp').unlink()
         with self.assertRaisesRegex(RuntimeError,'payload'):build.validate_kit(self.root,self.manifest)
         (self.root/'source/test.cpp').write_bytes(b'new\n')
-        (self.root/'build_aurexa.py').write_text("patch='missing.patch'\n",encoding='utf-8')
+        (self.root/'developer/build_aurexa.py').write_text("patch='missing.patch'\n",encoding='utf-8')
         with self.assertRaisesRegex(RuntimeError,'build patch'):build.validate_kit(self.root,self.manifest)
     def test_case_collisions_stop_before_mac_checkout(self):
         self.fixture_kit();self.manifest['prepared_083_themes_sha256']['TEST.cpp']=self.new

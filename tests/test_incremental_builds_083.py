@@ -1,4 +1,5 @@
 """Portable incremental-build tests. All compiler/package operations are mocked."""
+import build_test_support
 import ast
 import contextlib
 import io
@@ -173,7 +174,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_build_step_invokes_python_directly(self):
         step = self.block('Build universal app and test DMG')
-        self.assertIn('python -u build_macos.py "${args[@]}"', step)
+        self.assertIn('python -u developer/build_macos.py "${args[@]}"', step)
         self.assertIn('| tee aurexa-macos-build.log', step)
         self.assertNotIn('bash BUILD_MACOS.command', step)
 

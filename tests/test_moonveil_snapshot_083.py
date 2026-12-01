@@ -1,4 +1,5 @@
 """Snapshot routes, actual subject filtering/input, and Moonveil assets. No viewer build."""
+import build_test_support
 import json,os,struct,unittest,xml.etree.ElementTree as E
 from pathlib import Path
 from test_contact_ui_083 import ROOT,NV,compile_run

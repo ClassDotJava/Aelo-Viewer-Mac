@@ -11,22 +11,25 @@ from pathlib import Path
 from aelo_theme_update import digest
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 BUILD_FILES = (
     '.gitattributes',
     '.gitignore',
     'CHANGELOG.md',
     'CONTRIBUTING.md',
     'LICENSE',
-    'PREPARE_WINDOWS_REPOSITORY.py',
-    'aelo_theme_update.py',
-    'build_aurexa.py',
+    'developer/PREPARE_WINDOWS_REPOSITORY.py',
+    'developer/aelo_theme_update.py',
+    'developer/build_aurexa.py',
+    'developer/README.md',
     'docs/BUILDING.md',
     'docs/RELEASING.md',
     'docs/assets/aelo-mark.webp',
-    'package_aurexa.py',
+    'developer/package_aurexa.py',
     'source-lock.json',
+    'tests/build_test_support.py',
     'tests/test_build_guard.py',
+    'tests/test_source_kit.py',
 )
 
 WORKFLOW = '.github/workflows/build-windows.yml'
@@ -46,7 +49,7 @@ def checked_file(root, name):
 
 
 def validate(root, workflow):
-    for name in (*BUILD_FILES, workflow, Path(__file__).name):
+    for name in (*BUILD_FILES, workflow):
         checked_file(root, name)
     manifest = json.loads((root / 'source-lock.json').read_text(encoding='utf-8'))
     payload = manifest['prepared_083_themes_sha256']
@@ -61,7 +64,7 @@ def validate(root, workflow):
 
     patch_hashes = {value for key, value in manifest.items()
                     if key.endswith('patch_sha256') and isinstance(value, str)}
-    builder = (root / 'build_aurexa.py').read_text(encoding='utf-8')
+    builder = (root / 'developer/build_aurexa.py').read_text(encoding='utf-8')
     patches = sorted(set(re.findall(r'''['"]([^'"\n]+\.patch)['"]''', builder)))
     for name in patches:
         with checked_file(root, name).open('rb') as patch:
@@ -69,7 +72,7 @@ def validate(root, workflow):
         if actual not in patch_hashes:
             raise RuntimeError(f'Missing or changed build patch: {name}')
     print(f'Validated {len(source_files)} locked files and {len(patches)} build patches.', flush=True)
-    return (*BUILD_FILES, Path(__file__).name, *source_files, *patches)
+    return (*BUILD_FILES, *source_files, *patches)
 
 
 def prepare(destination):

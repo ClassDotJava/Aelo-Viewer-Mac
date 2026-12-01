@@ -13,7 +13,7 @@ import venv
 import contextlib
 import datetime
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / 'source-lock.json').read_text(encoding='utf-8'))
 _BUILD_LOG = None
 
@@ -275,7 +275,7 @@ def find_git_bash(environment):
         if probe.returncode == 0:
             return candidate
     raise RuntimeError('Git Bash could not be found. Install the full Git for Windows package '
-                       'from https://git-scm.com/download/win, then rerun python build_aurexa.py. '
+                       'from https://git-scm.com/download/win, then rerun python developer/build_aurexa.py. '
                        'No manual PATH change is required.')
 
 def add_git_bash_to_environment(environment, bash):

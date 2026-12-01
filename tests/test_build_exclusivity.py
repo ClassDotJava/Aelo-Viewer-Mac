@@ -1,4 +1,5 @@
 """Build leases and orphan diagnostics; never compiles or launches a viewer."""
+import build_test_support
 import contextlib
 import io
 import os
@@ -25,7 +26,7 @@ class BuildExclusivityTests(unittest.TestCase):
             'import sys, os; from pathlib import Path; '
             'sys.path.insert(0, sys.argv[1]); import build_aurexa as build; '
             'folder=Path(sys.argv[2]);\n' + body,
-            str(ROOT), str(self.folder)], capture_output=True, text=True, timeout=15)
+            str(ROOT / 'developer'), str(self.folder)], capture_output=True, text=True, timeout=15)
 
     def test_overlapping_process_rejected_and_normal_exit_releases_lease(self):
         with build.exclusive_build_folder(self.folder):
@@ -65,7 +66,7 @@ class BuildExclusivityTests(unittest.TestCase):
     def test_work_folder_lease_also_excludes_another_launcher(self):
         work = self.folder / 'shared-checkout'
         with build.exclusive_build_folder(work), patch.object(build, 'build_viewer') as prepare:
-            with patch.object(sys, 'argv', ['build_aurexa.py', '--prepare-only', '--work-dir', str(work)]):
+            with patch.object(sys, 'argv', ['developer/build_aurexa.py', '--prepare-only', '--work-dir', str(work)]):
                 with patch.object(build.shutil, 'which', return_value='git'):
                     with self.assertRaisesRegex(RuntimeError, 'Another Aelo build'):
                         build.main()
@@ -75,7 +76,7 @@ class BuildExclusivityTests(unittest.TestCase):
         # Launcher/log and checkout leases need distinct names when paths match.
         with build.exclusive_build_folder(self.folder, '.aelo-launcher.lock'):
             with patch.object(build, 'build_viewer') as prepare:
-                with patch.object(sys, 'argv', ['build_aurexa.py', '--prepare-only', '--work-dir', str(self.folder)]):
+                with patch.object(sys, 'argv', ['developer/build_aurexa.py', '--prepare-only', '--work-dir', str(self.folder)]):
                     with patch.object(build.shutil, 'which', return_value='git'):
                         build.main()
                 self.assertEqual(prepare.call_args.args[1], self.folder.resolve())

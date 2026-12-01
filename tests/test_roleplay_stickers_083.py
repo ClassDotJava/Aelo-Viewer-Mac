@@ -1,4 +1,5 @@
 """Portable policies, XUI, assets and integration boundaries; never builds the viewer."""
+import build_test_support
 from pathlib import Path
 import itertools,json,os,re,shutil,struct,subprocess,tempfile,unittest,xml.etree.ElementTree as E
 R=Path(__file__).resolve().parents[1];N=R/'source/indra/newview';T=N/'skins/default/textures';X=N/'skins/default/xui/en'
@@ -237,7 +238,7 @@ int main(){using namespace AurexaRPFoodPolicy;
  def test_installed_configuration_is_packaged_and_checked(self):
   manifest=(N/'viewer_manifest.py').read_text();self.assertIn('self.path("aurexa*.json")',manifest)
   cmake=(N/'CMakeLists.txt').read_text();self.assertIn('aurexa_roleplay.json',cmake);self.assertIn('aurexa_stickers.json',cmake)
-  package=(R/'package_aurexa.py').read_text();self.assertIn("glob('aurexa*.json')",package)
+  package=(R/'developer/package_aurexa.py').read_text();self.assertIn("glob('aurexa*.json')",package)
  def test_continuous_moonveil_and_reduced_motion_native_drawing(self):
   try:from test_coastal_themes import build,sample
   except ModuleNotFoundError:self.skipTest('Optional Pillow native drawing harness unavailable')

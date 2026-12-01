@@ -1,9 +1,10 @@
+import build_test_support
 from pathlib import Path
 import unittest,re,xml.etree.ElementTree as ET
 r=Path(__file__).resolve().parents[1]
 class Branding(unittest.TestCase):
  def test_build_and_package_identity(self):
-  for f in ['build_aurexa.py','build_macos.py','package_aurexa.py']:
+  for f in ['developer/build_aurexa.py','developer/build_macos.py','developer/package_aurexa.py']:
    self.assertIn('Aelo Viewer',(r/f).read_text())
   manifest=(r/'source/indra/newview/viewer_manifest.py').read_text()
   self.assertIn('return "AeloViewer" if self.is_aurexa()',manifest)

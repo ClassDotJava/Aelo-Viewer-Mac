@@ -1,4 +1,5 @@
 """Native store layout, payload lock and lifetime contracts; no viewer launch."""
+import build_test_support
 from pathlib import Path
 import json
 import unittest

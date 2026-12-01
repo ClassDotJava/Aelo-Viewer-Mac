@@ -12,7 +12,7 @@ def find_nsis(environment):
             base=Path(environment[key]);candidates.extend([base/'NSIS/makensis.exe',base/'Programs/NSIS/makensis.exe'])
     for p in candidates:
         if p.is_file():return p
-    raise RuntimeError('NSIS 3 is missing. Install NSIS from https://nsis.sourceforge.io/Download and run python build_aurexa.py --installer again.')
+    raise RuntimeError('NSIS 3 is missing. Install NSIS from https://nsis.sourceforge.io/Download and run python developer/build_aurexa.py --installer again.')
 
 def cache_options(cache):
     options={}
@@ -49,13 +49,13 @@ def source_files(source,kit):
 def export_source(source, kit, destination):
     """Export the matching viewer source and its reproducible build kit."""
     kit = Path(kit)
-    required = ('build_aurexa.py', 'package_aurexa.py', 'source-lock.json')
+    required = ('developer/build_aurexa.py', 'developer/package_aurexa.py', 'source-lock.json')
     optional = (
-        'aelo_theme_update.py', 'build_macos.py', 'package_macos.py',
-        'PREPARE_WINDOWS_REPOSITORY.py', 'PREPARE_MAC_REPOSITORY.py',
+        'developer/aelo_theme_update.py', 'developer/build_macos.py', 'developer/package_macos.py',
+        'developer/PREPARE_WINDOWS_REPOSITORY.py', 'developer/PREPARE_MAC_REPOSITORY.py',
         'README.md', 'CHANGELOG.md',
         'CONTRIBUTING.md', 'LICENSE', '.gitattributes', '.gitignore',
-        'docs/BUILDING.md', 'docs/RELEASING.md', 'docs/assets/aelo-mark.webp',
+        'docs/BUILDING.md', 'docs/RELEASING.md', 'docs/assets/aelo-mark.webp', 'developer/README.md',
         '.github/workflows/build-windows.yml', '.github/workflows/build-macos.yml',
     )
     with zipfile.ZipFile(destination, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:

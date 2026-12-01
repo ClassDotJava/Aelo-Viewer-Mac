@@ -39,6 +39,7 @@ jobs:
       AUTOBUILD_BUILD_ID: ${{ github.run_id }}
       AUTOBUILD_GITHUB_TOKEN: ${{ github.token }}
       PYTHONUTF8: '1'
+      PYTHONPATH: ${{ github.workspace }}/developer
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,11 +49,11 @@ jobs:
           python-version: '3.12'
       - name: Validate complete source kit
         shell: bash
-        run: python -u build_macos.py --validate-kit 2>&1 | tee aurexa-macos-preflight.log
+        run: python -u developer/build_macos.py --validate-kit 2>&1 | tee aurexa-macos-preflight.log
       - name: Check Mac toolchain and free space
         shell: bash
         run: |
-          python -u build_macos.py --check-only 2>&1 | tee -a aurexa-macos-preflight.log
+          python -u developer/build_macos.py --check-only 2>&1 | tee -a aurexa-macos-preflight.log
           df -h .
       - name: Test Mac build orchestration
         shell: bash
@@ -112,7 +113,7 @@ jobs:
           if [[ "$AUREXA_COMPILER_CACHE" == true && "$AUREXA_BUILD_MODE" == build ]]; then
             args+=(--compiler-cache-dir "$GITHUB_WORKSPACE/build-work-macos/compiler-cache")
           fi
-          python -u build_macos.py "${args[@]}" 2>&1 | tee aurexa-macos-build.log
+          python -u developer/build_macos.py "${args[@]}" 2>&1 | tee aurexa-macos-build.log
       - name: Check compiler cache size
         if: always() && !cancelled() && inputs.compiler_cache && inputs.mode == 'build'
         id: compiler_cache_size

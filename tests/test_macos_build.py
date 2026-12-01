@@ -1,4 +1,5 @@
 """Portable orchestration tests; fake Apple tools do not prove Mac runtime support."""
+import build_test_support
 import json, os, plistlib, shutil, sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch

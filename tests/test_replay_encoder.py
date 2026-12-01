@@ -1,4 +1,5 @@
 """Exercise encoder packaging in temp folders, without preparing/building a viewer."""
+import build_test_support
 from pathlib import Path
 import hashlib
 import importlib.util
@@ -87,7 +88,7 @@ class ReplayEncoderTest(unittest.TestCase):
         xui = (SOURCE / 'skins/default/xui/en/floater_aelo_replay.xml').read_text(encoding='utf-8')
         self.assertNotIn('Choose FFmpeg executable', xui)
         self.assertIn('works offline', xui)
-        for name in ['build_aurexa.py', 'build_macos.py']:
+        for name in ['developer/build_aurexa.py', 'developer/build_macos.py']:
             self.assertIn('replay_encoder.py', (ROOT / name).read_text())
         self.assertIn("self.copy_replay_encoder('windows-x86_64', 'aelo-replay')", (SOURCE / 'viewer_manifest.py').read_text())
 

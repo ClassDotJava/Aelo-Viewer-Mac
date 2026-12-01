@@ -3,6 +3,7 @@
 Usage: python tests/test_installer.py /path/to/full/viewer/source [makensis]
 Test EXEs are temporary fixtures, never distributable viewer installers.
 """
+import build_test_support
 from pathlib import Path
 import ast, importlib.util, json, os, shutil, subprocess, sys, tempfile, unittest, zipfile
 from unittest.mock import patch
@@ -19,7 +20,7 @@ def load(name, path):
     spec.loader.exec_module(module)
     return module
 
-package = load('package_aurexa', KIT/'package_aurexa.py')
+package = load('package_aurexa', KIT/'developer/package_aurexa.py')
 manifest = load('viewer_manifest', REPO/'indra/newview/viewer_manifest.py')
 
 class InstallerTests(unittest.TestCase):
@@ -151,9 +152,11 @@ class InstallerTests(unittest.TestCase):
             (source/'secret.txt').write_text('never distribute')
             (source/'new.cpp').write_text('overlay source')
             (kit/'source').mkdir();(kit/'source/new.cpp').write_text('overlay source')
-            for name in ('build_aurexa.py','package_aurexa.py','source-lock.json','aurexa-native.patch',
+            for name in ('developer/build_aurexa.py','developer/package_aurexa.py','source-lock.json','aurexa-native.patch',
                          'BUILD_AUREXA.cmd','BUILD_INSTALLER.cmd','DISTRIBUTE_AUREXA_0_25.txt','LOGIN_ASSETS_FIX_0_26.txt','BEGINNER_HELP_0_27.txt','INSTALLER_UI_FIX_0_28.txt','UI_SPACING_FIX_0_29.txt','LIFE_AND_DESKTOP_0_30.txt','RADIAL_TOOLS_0_32.txt','CAMERA_AND_SPARKLES_0_33.txt','upgrade-from-alpha-0.24.patch'):
-                (kit/name).write_text('fixture')
+                destination_file = kit / name
+                destination_file.parent.mkdir(parents=True, exist_ok=True)
+                destination_file.write_text('fixture')
             (kit/'source-lock.json').write_text(json.dumps({'prepared_083_themes_sha256':{'new.cpp':'fixture'}}),encoding='utf-8')
             (kit/'source/new.cpp.before-backup').write_text('do not export')
             tests=kit/'tests';tests.mkdir();(tests/'test_macos_setup_083.py').write_text('# fixture')
@@ -215,9 +218,11 @@ class InstallerTests(unittest.TestCase):
             subprocess.run(['git','init','-q',source],check=True)
             (source/'source.cpp').write_text('matching source')
             subprocess.run(['git','add','source.cpp'],cwd=source,check=True)
-            for name in ('build_aurexa.py','package_aurexa.py','source-lock.json','aurexa-native.patch',
+            for name in ('developer/build_aurexa.py','developer/package_aurexa.py','source-lock.json','aurexa-native.patch',
                          'BUILD_AUREXA.cmd','BUILD_INSTALLER.cmd','DISTRIBUTE_AUREXA_0_25.txt','LOGIN_ASSETS_FIX_0_26.txt','BEGINNER_HELP_0_27.txt','INSTALLER_UI_FIX_0_28.txt','UI_SPACING_FIX_0_29.txt','LIFE_AND_DESKTOP_0_30.txt','RADIAL_TOOLS_0_32.txt','CAMERA_AND_SPARKLES_0_33.txt'):
-                (kit/name).write_text('fixture')
+                destination_file = kit / name
+                destination_file.parent.mkdir(parents=True, exist_ok=True)
+                destination_file.write_text('fixture')
             def successful_compile(args,cwd,env):
                 if args[0]=='makensis':
                     (cwd/'AeloViewer_2026_10_0_262952317_x86_64_Setup.exe').write_bytes(b'MZ'+b'fixture'*1024)

@@ -1,4 +1,5 @@
 """Exercise guarded staging, interruption recovery and conflicts with real files."""
+import build_test_support
 import unittest,tempfile,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))

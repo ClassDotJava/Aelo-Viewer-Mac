@@ -1,3 +1,4 @@
+import build_test_support
 import contextlib
 import io
 from pathlib import Path

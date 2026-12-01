@@ -1,3 +1,4 @@
+import build_test_support
 import json,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -25,7 +26,7 @@ class UpdateTests(unittest.TestCase):
  def test_repository_exclusions(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d)/'kit';root.mkdir();dest=Path(d)/'repo'
-   names=['build_macos.py','package_macos.py','source-lock.json','.github/workflows/build-macos.yml','source/test.cpp','source/.git/config','source/.env','source/key.p12','build-work/viewer.exe','dist/test.dmg','Decoration-Shop/server.py','private.json','BUILD_MACOS.command']
+   names=['developer/build_macos.py','developer/package_macos.py','source-lock.json','.github/workflows/build-macos.yml','source/test.cpp','source/.git/config','source/.env','source/key.p12','build-work/viewer.exe','dist/test.dmg','Decoration-Shop/server.py','private.json','BUILD_MACOS.command']
    for name in names:
     p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('fixture')
    with patch.object(build,'validate_kit',return_value={'test.cpp':'fixture'}):prep.prepare(root,dest)

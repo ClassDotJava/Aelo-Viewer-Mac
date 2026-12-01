@@ -5,7 +5,6 @@ import os
 import tempfile
 from functools import cache
 from pathlib import Path
-from pathlib import Path
 
 def digest(path):
     if path.is_symlink():return 'symlink'
