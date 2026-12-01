@@ -211,7 +211,8 @@ struct Browser::Impl
         }
         else main->postTo(worker,[path]{return AurexaRP::readJSON(path,128*1024);},[handle,account,session,address](LLSD cached)
         {
-            auto* browser=dynamic_cast<Browser*>(handle.get());if(!browser||!browser->mState)return;auto& s=*browser->mState;
+            auto* browser=dynamic_cast<Browser*>(handle.get());if(!browser||!browser->mState)return;
+            auto& s=*browser->mState;
             if(!s.current()||s.agent!=account||s.login!=session||s.base!=address||!cached["stores"].isArray()||cached["stores"].size()>Policy::pageLimit||LLDate::now().secondsSinceEpoch()-cached["saved_at"].asReal()>86400.)return;
             s.disk=cached;if(s.offline){s.page=cached;s.dirty=true;}
         });
