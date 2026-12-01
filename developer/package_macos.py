@@ -119,6 +119,20 @@ def relocate_app_settings(app):
                 shutil.copy2(asset, destination)
     shutil.rmtree(misplaced)
 
+def relocate_replay_notices(app):
+    # codesign refuses plain files inside Contents/MacOS ("code object is not
+    # signed at all"). Only ffmpeg must sit beside the viewer; its licence and
+    # notice files belong in Resources.
+    folder = app / 'Contents/MacOS/aelo-replay'
+    notices = app / 'Contents/Resources/aelo-replay'
+    if not folder.is_dir():
+        return
+    binaries = {path.resolve() for path in macho_files(app)}
+    for item in sorted(folder.iterdir()):
+        if item.is_file() and not item.is_symlink() and item.resolve() not in binaries:
+            notices.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(item), str(notices / item.name))
+
 def package_release(kit,source,work,app,run,environment,identity=None,notary_profile=None):
     if notary_profile and not (identity or '').startswith('Developer ID Application:'):
         raise RuntimeError('Notarization requires a Developer ID Application signing identity.')
@@ -134,6 +148,7 @@ def package_release(kit,source,work,app,run,environment,identity=None,notary_pro
         # cache out of Frameworks, where codesign expects signed code.
         (staged / VLC_PLUGINS_DIR / 'plugins.dat').unlink(missing_ok=True)
         relocate_app_settings(staged)
+        relocate_replay_notices(staged)
         plist=staged/'Contents/Info.plist'
         with plist.open('rb') as stream:info=plistlib.load(stream)
         info['LSMinimumSystemVersion']=report['minimum_macos']
