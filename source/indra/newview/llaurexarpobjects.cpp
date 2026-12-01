@@ -1740,7 +1740,7 @@ void update(double dt)
         if(bed)
         {
             const auto amount=AurexaRP::config()["bed_zone_recovery"];
-            const double recovery=amount.isDefined()?AurexaRPStats::finite(amount.asReal(),3.):3.;
+            const double recovery=amount.isDefined()?AurexaRPStats::clampNeed(amount.asReal(),3.):3.;
             LLSD rest;
             if(!custom)
             {
