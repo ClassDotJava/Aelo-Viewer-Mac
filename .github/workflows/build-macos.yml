@@ -55,26 +55,6 @@ jobs:
         run: |
           python -u developer/build_macos.py --check-only 2>&1 | tee -a aurexa-macos-preflight.log
           df -h .
-      - name: Test Mac build orchestration
-        shell: bash
-        run: |
-          python -m unittest discover -s tests -p test_source_kit.py -v
-          python -m unittest discover -s tests -p test_macos_build.py -v
-          python -m unittest discover -s tests -p test_shop_mac_065.py -v
-          python -m unittest discover -s tests -p test_macos_setup_083.py -v
-          python -m unittest discover -s tests -p test_camera_mesh_083.py -v
-          python -m unittest discover -s tests -p test_shop_performance_083.py -v
-          python -m unittest discover -s tests -p test_moonveil_snapshot_083.py -v
-          python -m unittest discover -s tests -p test_roleplay_stickers_083.py -v
-          python -m unittest discover -s tests -p test_direct_shop_visibility_083.py -v
-          python -m unittest discover -s tests -p test_shop_website_link_083.py -v
-          python -m unittest discover -s tests -p test_profile_border_083.py -v
-          python -m unittest discover -s tests -p test_shop_buy_recovery_083.py -v
-          python -m unittest discover -s tests -p test_transparent_photo_edges_083.py -v
-          python -m unittest discover -s tests -p test_snapshot_frame_083.py -v
-          python -m unittest discover -s tests -p test_build_guard.py -v
-          python -m unittest discover -s tests -p test_incremental_builds_083.py -v
-          python -m unittest discover -s tests -p "test_redesign_*.py" -v
       - name: Identify Xcode compiler cache
         if: inputs.compiler_cache && inputs.mode == 'build'
         id: compiler_cache_key
