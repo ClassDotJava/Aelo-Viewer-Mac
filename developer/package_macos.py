@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, plistlib, re, shutil, tempfile
 from datetime import datetime,timezone
 from pathlib import Path
-from package_aurexa import validate_skin_payload,export_source,file_sha256
+from package_aurexa import validate_skin_payload,export_source,file_sha256,leave_out_downloaded_art
 MACHO_MAGIC={b'\xfe\xed\xfa\xce',b'\xce\xfa\xed\xfe',b'\xfe\xed\xfa\xcf',b'\xcf\xfa\xed\xfe',b'\xca\xfe\xba\xbe',b'\xbe\xba\xfe\xca',b'\xca\xfe\xba\xbf',b'\xbf\xba\xfe\xca'}
 MACOS_VERSION = r'\d+(?:\.\d+){0,2}'
 VLC_PLUGINS_DIR = Path('Contents/Resources/SLPlugin.app/Contents/Frameworks/plugins')
@@ -149,6 +149,8 @@ def package_release(kit,source,work,app,run,environment,identity=None,notary_pro
         (staged / VLC_PLUGINS_DIR / 'plugins.dat').unlink(missing_ok=True)
         relocate_app_settings(staged)
         relocate_replay_notices(staged)
+        # Before signing: the bundle's seal must not list files that aren't there.
+        leave_out_downloaded_art(staged/'Contents/Resources/skins/default/textures',source)
         plist=staged/'Contents/Info.plist'
         with plist.open('rb') as stream:info=plistlib.load(stream)
         info['LSMinimumSystemVersion']=report['minimum_macos']
