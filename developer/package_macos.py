@@ -155,11 +155,15 @@ def package_release(kit,source,work,app,run,environment,identity=None,notary_pro
         with plist.open('rb') as stream:info=plistlib.load(stream)
         info['LSMinimumSystemVersion']=report['minimum_macos']
         with plist.open('wb') as stream:plistlib.dump(info,stream)
+        # Debug info stays out of the download: it isn't needed to run the viewer
+        # and is most of the main program's size. Strip before signing.
+        run(['strip','-S','-x',staged/'Contents/MacOS/Aelo Viewer'],env=environment)
         sign_bundle(staged,source,run,environment,identity)
         (image_root/'Applications').symlink_to('/Applications')
         (image_root/'INSTALL.txt').write_text('Drag Aelo Viewer.app to Applications, eject this disk, then open Aelo Viewer.\nMinimum macOS: '+report['minimum_macos']+'\n')
+        # LZMA (ULMO) packs far smaller than zlib (UDZO); every supported macOS opens it.
         dmg=pending/(tag+'.dmg')
-        run(['hdiutil','create','-volname','Aelo Viewer','-srcfolder',image_root,'-format','UDZO',dmg],env=environment)
+        run(['hdiutil','create','-volname','Aelo Viewer','-srcfolder',image_root,'-format','ULMO',dmg],env=environment)
         if not dmg.is_file() or dmg.stat().st_size==0:raise RuntimeError('Disk image creation produced no DMG.')
         run(['hdiutil','verify',dmg],env=environment)
         if identity:run(['codesign','--force','--sign',identity,'--timestamp',dmg],env=environment)

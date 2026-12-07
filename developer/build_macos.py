@@ -102,8 +102,9 @@ def environment_for_build(environment,variables,envdir,jobs):
     result['PATH']=str(envdir/'bin')+os.pathsep+result.get('PATH','')
     return result
 
-def configure_flags(python,compiler_cache=None):
+def configure_flags(python,compiler_cache=None,rust_renderer=False):
     flags=['-DVIEWER_CHANNEL:STRING=Aelo Viewer','-DINSTALL_PROPRIETARY:BOOL=OFF',
+            '-DAELO_RUST_RENDERER:BOOL='+('ON' if rust_renderer else 'OFF'),
             '-DUSE_KDU:BOOL=OFF','-DUSE_OPENAL:BOOL=ON','-DUSE_DISCORD:BOOL=OFF',
             '-DBUGSPLAT_DB:STRING=','-DLL_TESTS:BOOL=OFF','-DPACKAGE:BOOL=OFF',
             '-DUSE_VELOPACK:BOOL=OFF','-DUNATTENDED:BOOL=ON','-DCMAKE_OSX_ARCHITECTURES:STRING=arm64;x86_64',*common.python_cmake_flags(python)]
@@ -153,6 +154,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--work-dir',type=Path)
     p.add_argument('--jobs',type=int,default=2)
+    p.add_argument('--rust-renderer',action='store_true',help='Include the experimental Rust geometry preview; requires Rust and both Mac targets')
     p.add_argument('--xcode',type=Path,help='Full Xcode app or Developer directory')
     p.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
     modes=p.add_mutually_exclusive_group()
@@ -197,11 +199,12 @@ def main(argv=None):
     if not python.exists():venv.EnvBuilder(with_pip=True).create(envdir)
     common.run([python,'-m','pip','install','autobuild==3.10.2','cmake==4.4.4','llsd==1.2.4'],env=environment)
     environment=environment_for_build(environment,variables,envdir,args.jobs)
+    environment=common.rust_renderer_environment(environment,args.rust_renderer)
     common.run([python,'-c','import llsd, runpy, sys; runpy.run_path(sys.argv[1], run_name="aurexa_probe")',
                 source/'indra/newview/viewer_manifest.py'],source,environment)
     cache=args.compiler_cache_dir.expanduser().resolve() if args.compiler_cache_dir else None
     if cache:cache.mkdir(parents=True,exist_ok=True)
-    common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python,cache)],source,environment)
+    common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python,cache,args.rust_renderer)],source,environment)
     if args.configure_only:print('Configured Xcode project in',source/BUILD_DIR);return
     app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild,args.incremental)
     from package_macos import package_release
