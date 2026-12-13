@@ -17,6 +17,11 @@ namespace RPTopBar
 {
 bool enabled();
 bool presented();
+// Project the Sidekick window from the same screen-space box as the HUD lens.
+bool sidekickVisible();
+LLRect sidekickAnchor();
+// Reveal a folded companion and open its Places projection if active.
+bool openSidekick();
 enum class ToolDock { Left = 1, Right, Action, Overflow };
 const char* dockKey(ToolDock dock);
 const char* dockLabel(ToolDock dock);

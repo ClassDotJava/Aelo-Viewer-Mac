@@ -81,6 +81,7 @@ enum Look { Plain, Quiet, Accent };
 
 namespace Isoline = AeloNativePremium::Isoline;
 namespace Sky = AeloNativePremium::Meridian;
+namespace Sidekick = AeloNativePremium::Sidekick;
 
 // Use the same paper and ink for the list, transient menus and row controls.
 // Only the active window's paint pass resolves the theme, never individual rows.
@@ -91,6 +92,7 @@ AeloRPDraw::Colors inventoryColors(const Isoline::Paper* paper)
     c.surface = paper->raised;
     c.text = c.accent = paper->ink;
     if (paper->meridian) c.accent = Sky::palette().accent;
+    if (paper->sidekick) c.accent = Sidekick::cobalt();
     c.on = paper->face;
     c.muted = paper->muted;
     c.rim = paper->rule;
@@ -1611,7 +1613,9 @@ void LLFloaterAeloInventoryFlow::button(const LLRect& box, const std::string& la
 {
     const auto c = inventoryColors(mIsoline);
     const bool over = mMenu.empty() && box.pointInRect(mMouseX, mMouseY);
-    if (mIsoline)
+    if (mIsoline && mIsoline->sidekick)
+        Sidekick::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
+    else if (mIsoline)
     {
         const auto& p = *mIsoline;
         const auto face = look == Accent ? AurexaProfileDraw::mix(p.ink, p.face, over ? .14f : 0.f) :
@@ -1673,6 +1677,8 @@ void LLFloaterAeloInventoryFlow::drawRow(const Row& row, const LLRect& box, cons
             Isoline::plate(rowBox,11.f,dropping?c.accent%alpha:glaze,glaze);
             if (current || ticked) Sky::star(rowBox.mLeft+3.f,F32(y),3.4f,c.accent%alpha);
         }
+        else if (p.sidekick)
+            Isoline::row(rowBox, p, over || dropping ? 1.f : 0.f, dropping || current || ticked ? 1.f : 0.f, alpha);
         else Isoline::plate(rowBox, 7.f, dropping || current ? p.muted % alpha : face, face);
     }
     else if (dropping) AurexaProfileDraw::rounded(box, 7.f, c.accent % .34f, c.accent % .34f);
@@ -1904,6 +1910,7 @@ void LLFloaterAeloInventoryFlow::drawBar(const LLRect& bar)
                 mHome.notNull() ? mNamed : "Inventory";
             const LLRect mark(left, y + 17, left + 34, y - 17);
             if (mIsoline->meridian) Sky::dial(mark,Sky::seconds());
+            else if (mIsoline->sidekick) AeloRPDraw::icon(AeloIcons::Icon::Package, mark, c.accent);
             else if (mList.mLeft <= 2) Isoline::mark(mark, c.text, Isoline::phase(true));
             else AeloRPDraw::icon(AeloIcons::Icon::Build, LLRect(left + 5, y + 12, left + 29, y - 12), c.text);
             AeloRPDraw::text(heading, left + 44, y + 9, c.text, true, right - left - 44);
@@ -2009,7 +2016,9 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
     {
         gl_rect_2d(area.mRight - 1, area.mTop, area.mRight, area.mBottom, p.rule);
         const S32 y = area.mTop - 27;
-        Isoline::mark(LLRect(left + 4, y + 13, left + 30, y - 13), p.ink, Isoline::phase(true));
+        const LLRect badge(left + 4, y + 13, left + 30, y - 13);
+        if (p.sidekick) AeloRPDraw::icon(Icon::Package, badge, Sidekick::cobalt());
+        else Isoline::mark(badge, p.ink, Isoline::phase(true));
         AeloRPDraw::text(mHome.isNull() ? "LIBRARY" : "IN THIS FOLDER", left + 39, y, p.muted, true, span - 40);
     }
 
@@ -2078,7 +2087,9 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
             sidebar ? right : left + step * (i + 1) - 3, top - (sidebar ? 38 : 32));
         const bool selected = mView == filter.view;
         const bool hot = mMenu.empty() && box.pointInRect(mMouseX, mMouseY);
-        if (selected || hot)
+        if (p.sidekick)
+            Sidekick::button(box, selected, false, 0.f, hot ? 1.f : 0.f, 1.f, false);
+        else if (selected || hot)
         {
             const auto& color = selected ? p.ink : p.raised;
             AurexaProfileDraw::rounded(box, sidebar ? 7.f : 16.f, color, color);
@@ -2152,13 +2163,14 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
         AeloMotion::step(it->second, 1.f, AeloMotion::gentle);
         it = it->second.settled(1.f) ? mReveal.erase(it) : std::next(it);
     }
-    static const Isoline::Paper white(false), dark(true);
+    static const Isoline::Paper white(false), dark(true), sidekick = Sidekick::paper();
     const auto style = AurexaGlass::premiumStyle();
     const bool isoline = AeloNativePremium::isSignature(style);
     if (isoline != (mIsoline != nullptr)) mSearch->setTextPadding(isoline ? 33 : 10, 34);
     static Isoline::Paper meridian(false);
     if (AeloNativePremium::isMeridian(style)) meridian = Isoline::paper(style);
-    mIsoline = isoline ? (AeloNativePremium::isMeridian(style) ? &meridian : style == "isoline_dark" ? &dark : &white) : nullptr;
+    mIsoline = !isoline ? nullptr : AeloNativePremium::isSidekick(style) ? &sidekick :
+        AeloNativePremium::isMeridian(style) ? &meridian : style == "isoline_dark" ? &dark : &white;
     const auto c = inventoryColors(mIsoline);
     LLRect body = AeloInventoryFrame::content(getLocalRect(), getHeaderHeight());
     if (mIsoline) body.stretch(mIsoline->meridian ? -5 : -1);
@@ -2285,7 +2297,8 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
     mList.set(body.mLeft, path.mBottom, body.mRight, bar.mTop);
     if (mIsoline && !mList.isEmpty())
     {
-        if (mIsoline->meridian) AurexaProfileDraw::rounded(mList,11.f,c.surface,mIsoline->face);
+        if (mIsoline->sidekick) Isoline::plate(mList, 12.f, c.rim, c.surface);
+        else if (mIsoline->meridian) AurexaProfileDraw::rounded(mList,11.f,c.surface,mIsoline->face);
         else gl_rect_2d(mList, c.surface);
     }
     const S32 tall = S32(mRows.size()) * rowHeight + 10, view = mList.getHeight();

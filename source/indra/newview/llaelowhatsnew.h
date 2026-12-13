@@ -17,6 +17,9 @@ struct Release
 inline const std::vector<Release>& releases()
 {
     static const std::vector<Release> list{
+        {"December 13, 2026", "Updates",
+         {"Worn hair: dreads, braids and locks no longer flick or pass through each other, and settle when you stand still.",
+          "Sidekick: livelier flight and faces, flying tool buttons with names, and a smoother hologram."}},
         {"December 12, 2026", "Updates",
          {"Meridian joins Aelo Signature. Follow your clock or the region sun, drag the dial to hold an hour, or watch a full day in 24 seconds.",
           "The free themes look cleaner and more modern: fine line signs, calmer title bars, buttons and docks, and new login art.",

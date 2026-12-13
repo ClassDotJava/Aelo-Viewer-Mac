@@ -773,6 +773,7 @@ void update()
             artwork.readyAt=LLFrameTimer::getElapsedSeconds();
             artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
             if (isMeridian(id)) AeloCursors::publishGenerated(AeloCursors::meridianNeedle());
+            else if (isSidekick(id)) AeloCursors::publishGenerated(AeloCursors::sidekickPointer());
             else AeloCursors::clearGenerated();
             AeloAppearance::premiumArtPainted=true;
         }

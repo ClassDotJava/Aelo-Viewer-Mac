@@ -78,6 +78,7 @@ inline constexpr std::array originalThemes{
 };
 
 inline constexpr std::array collectionThemes{
+    Theme{"sidekick", "SIDEKICK", 0xF5F8FC, 0x14263E, 0x174EA9, 0xF5F8FC, 0x14263E, 0x174EA9, 15.f, Finish::Satin, Shape::Capsule, Motif::Modern, "sidekick", true},
     Theme{"meridian", "MERIDIAN", 0xF9F1D6, 0x142426, 0x125853, 0x102447, 0xFFF9EB, 0xACF4ED, 12.f, Finish::Solid, Shape::Rounded, Motif::Modern, "meridian", true},
     Theme{"isoline", "ISOLINE White", 0xFFFFFF, 0x15171A, 0x15171A, 0xFFFFFF, 0x15171A, 0x15171A, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline", true},
     Theme{"isoline_dark", "ISOLINE Dark", 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline_dark", true},
