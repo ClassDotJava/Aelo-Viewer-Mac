@@ -284,7 +284,10 @@ inline void drawPreview(const Entry& entry,bool isOutfit,const LLRect& box,F32 t
     }
     if (time>0.f) AeloAppearance::premiumArtPainted=true;
     using AeloAppearance::rgb;
-    using namespace AeloSidekickArt::Flight;
+    using AeloSidekickArt::Flight::Paint;
+    using AeloSidekickArt::Flight::Point;
+    using AeloSidekickArt::Flight::Rig;
+    using AurexaProfileDraw::mix;
     const auto glow=AeloSidekickArt::glow();
     const F32 lift=8.f+3.f*std::sin(time*2.4f);
     const F32 scale=llmin(box.getWidth()/300.f,box.getHeight()/176.f);

@@ -680,13 +680,13 @@ inline void drawBot(const LLRect& box,F32 time,F32 lookX,F32 lookY,const Flight:
     visor(p,time,gazeX,gazeY,life);
     if(life.face=="sleep" && time>0.f) dreams(p,time);
     const auto light=glow();
-    const Point lensPoint=rig.projector();
+    const Flight::Point lensPoint=rig.projector();
     p.aura(lensPoint,19.f+15.f*beam,19.f+15.f*beam,light%(.64f+.20f*std::sin(time*4.7f)));
     if(beam>.02f) for(S32 i=0;i<4;++i)
     {
         // A lens flare turns slowly while it projects.
         const F32 a=time*.5f+i*F_PI*.25f, reach=(i%2?17.f:30.f)*beam*(1.f+.12f*std::sin(time*6.f+i));
-        const Point way(std::cos(a)*reach,std::sin(a)*reach);
+        const Flight::Point way(std::cos(a)*reach,std::sin(a)*reach);
         p.line(lensPoint-way,lensPoint,1.3f,LLColor4::white%(.55f*beam));
         p.line(lensPoint,lensPoint+way,1.3f,LLColor4::white%(.55f*beam));
     }
