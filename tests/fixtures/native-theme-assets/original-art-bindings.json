@@ -1632,6 +1632,148 @@
         80
       ],
       "curved": false
+    },
+    {
+      "id": "ink_mischief",
+      "compass": "aurexa/premium-reference-2026/ink_mischief-compass.png",
+      "compass_aspect": 8.325203252032521,
+      "compass_crop": [
+        0,
+        34,
+        1024,
+        157
+      ],
+      "material": "aurexa/premium-reference-2026/ink_mischief-compass.png",
+      "material_crop": [
+        416,
+        60,
+        608,
+        110
+      ],
+      "material_average": [
+        0.9842487748056549,
+        0.8848083833638425,
+        0.7718221125100693
+      ],
+      "dark_patch": [
+        0.9765870814564981,
+        0.8746738189806288,
+        0.7635168194022234
+      ],
+      "light_patch": [
+        0.9859469845844797,
+        0.8914498934936509,
+        0.783471055666348
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 1.1,
+      "dock": "aurexa/premium-reference-2026/ink_mischief.png",
+      "dock_crop": [
+        50,
+        30,
+        1485,
+        145
+      ],
+      "roof": [
+        12,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        12
+      ],
+      "floor": [
+        88,
+        95,
+        95,
+        95,
+        95,
+        95,
+        95,
+        95,
+        95,
+        95,
+        88
+      ],
+      "curved": false
+    },
+    {
+      "id": "koi_garden",
+      "compass": "aurexa/premium-reference-2026/koi_garden-compass.png",
+      "compass_aspect": 7.529411764705882,
+      "compass_crop": [
+        0,
+        60,
+        1024,
+        196
+      ],
+      "material": "aurexa/premium-reference-2026/koi_garden-compass.png",
+      "material_crop": [
+        412,
+        94,
+        612,
+        158
+      ],
+      "material_average": [
+        0.016347120098039215,
+        0.11770526960784314,
+        0.09771783088235295
+      ],
+      "dark_patch": [
+        0.011117647058823529,
+        0.10892156862745098,
+        0.09056862745098039
+      ],
+      "light_patch": [
+        0.02784313725490196,
+        0.12609803921568627,
+        0.10523529411764707
+      ],
+      "dock_illustrated": true,
+      "integrated_dock": true,
+      "dock_end_art": false,
+      "dock_end_ratio": 1.185897435897436,
+      "dock": "aurexa/premium-reference-2026/koi_garden.png",
+      "dock_crop": [
+        0,
+        0,
+        1176,
+        156
+      ],
+      "roof": [
+        39,
+        9,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        9,
+        39
+      ],
+      "floor": [
+        61,
+        91,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        96,
+        91,
+        61
+      ],
+      "curved": true
     }
   ],
   "copies": [
