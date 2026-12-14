@@ -6,7 +6,17 @@ A custom Second Life viewer for creating, styling, photography and everyday use.
 
 **macOS · Apple Silicon and Intel**
 
-[Website](https://aelo-viewer-website-production.up.railway.app) · [Downloads](https://github.com/ClassDotJava/Aurexa-Mac-083-GitHub-20261106/releases) · [Build guide](docs/BUILDING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ClassDotJava/Aurexa-Mac-083-GitHub-20261106/issues)
+[Website](https://www.aeloviewer.com) · [Downloads](https://github.com/ClassDotJava/Aelo-Viewer-Mac/releases) · [Build guide](docs/BUILDING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ClassDotJava/Aelo-Viewer-Mac/issues)
+
+## Downloads
+
+Download packaged builds from the [Aelo website](https://www.aeloviewer.com) or this repository's
+[Releases page](https://github.com/ClassDotJava/Aelo-Viewer-Mac/releases). GitHub's
+**Code → Download ZIP** contains source code, not an installed viewer.
+
+This software is not provided or supported by Linden Lab, the makers of Second Life.
+
+[Viewer privacy policy](https://www.aeloviewer.com/viewer-privacy)
 
 ## What is included
 
@@ -17,12 +27,6 @@ A custom Second Life viewer for creating, styling, photography and everyday use.
 - **Chat and people:** conversation navigation, chat heads, GIFs and video cards.
 - **Personalization:** native themes, profile decorations and adjustable docks.
 - **Graphics:** local weather, lighting presets and screen-space effects.
-
-## Downloads
-
-Download packaged builds from the [Aelo website](https://aelo-viewer-website-production.up.railway.app) or this repository's
-[Releases page](https://github.com/ClassDotJava/Aurexa-Mac-083-GitHub-20261106/releases). GitHub's
-**Code → Download ZIP** contains source code, not an installed viewer.
 
 ## Build from source
 
