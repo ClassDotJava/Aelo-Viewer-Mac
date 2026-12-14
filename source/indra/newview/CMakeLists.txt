@@ -963,6 +963,9 @@ set(viewer_HEADER_FILES
     llaelotogether.h
     llaeloportal.h
     llaeloavatarphoto.h
+    llaelobend.h
+    llaelobendcard.h
+    llaelojewelry.h
     llaelohair.h
     llaelohairstrands.h
     llaelohang.h

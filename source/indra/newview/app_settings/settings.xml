@@ -21702,6 +21702,17 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloMotionOnCard</key>
+    <map>
+      <key>Comment</key>
+      <string>Move hair and jewelry on the graphics card, which allows far more detailed meshes. Off: on the processor. Takes effect after a restart.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
     <key>AeloMotionShare</key>
     <map>
       <key>Comment</key>
