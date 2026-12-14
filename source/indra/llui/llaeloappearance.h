@@ -77,7 +77,10 @@ inline constexpr std::array originalThemes{
     Theme{"cutecore", "Cutecore", 0xFCF9FF, 0x34244A, 0x6E3FAF, 0x31243D, 0xFAEEFF, 0xDCB9F8, 16.f, Finish::Satin, Shape::Squircle, Motif::Keepsake, "cutecore"},
 };
 
+inline bool wildCardDark = false;
 inline constexpr std::array collectionThemes{
+    Theme{"rift", "RIFT", 0x17152B, 0xF7F5FF, 0xCEB9FF, 0x17152B, 0xF7F5FF, 0xCEB9FF, 7.f, Finish::Solid, Shape::Bevel, Motif::Prism, "rift", true},
+    Theme{"wildcard", "Wild Card", 0xFFF6E3, 0x241A15, 0x932130, 0x16191D, 0xFFF3D8, 0xF0C478, 12.f, Finish::Satin, Shape::Rounded, Motif::Paper, "wildcard", true},
     Theme{"trace", "TRACE", 0x111419, 0xEAFFF5, 0x69FFAE, 0x111419, 0xEAFFF5, 0x69FFAE, 7.f, Finish::Solid, Shape::Rounded, Motif::Signal, "trace", true},
     Theme{"sidekick", "SIDEKICK", 0xF5F8FC, 0x14263E, 0x174EA9, 0xF5F8FC, 0x14263E, 0x174EA9, 15.f, Finish::Satin, Shape::Capsule, Motif::Modern, "sidekick", true},
     Theme{"meridian", "MERIDIAN", 0xF9F1D6, 0x142426, 0x125853, 0x102447, 0xFFF9EB, 0xACF4ED, 12.f, Finish::Solid, Shape::Rounded, Motif::Modern, "meridian", true},

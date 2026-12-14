@@ -57,6 +57,11 @@
 #include "llpanelpeoplemenus.h"
 #include "llaeloavatarportrait.h"
 #include "llsettingssky.h"
+#include "llsettingsvo.h"
+#include "llviewerobjectlist.h"
+#include "llaelopocketdrag.h"
+#include "rpspaces/llrpspacesproviders.h"
+#include "llaelobackgroundbudget.h"
 #include "llframetimer.h"
 #include "llimview.h"
 #include "llinventorymodel.h"
@@ -85,6 +90,9 @@
 #include "llstartup.h"
 #include "llsdutil.h"
 #include "llteleporthistory.h"
+#include "llteleporthistorystorage.h"
+#include "llsdutil_math.h"
+#include "llaeloportal.h"
 #include "lltoolbarview.h"
 #include "lltrans.h"
 #include "lluiimage.h"
@@ -123,6 +131,8 @@
 #include "llselectmgr.h" // lltoolpie.h needs it whole on the Mac
 #include "lltoolpie.h"
 #include "llkeyboard.h"
+#include "llrand.h"
+#include "llfloatersidepanelcontainer.h"
 #include "llfloateraelovolumemixer.h"
 #include "llaurexarlv.h"
 #include "llaelonearbyribbon.h"
@@ -1009,10 +1019,20 @@ enum Key : S32 { PlacesKey, LooksKey, PeopleKey, ChatKey, CameraKey, SettingsKey
 }
 
 namespace TraceCity { class Hud; }
+namespace Rift { class Hud; }
+namespace WildCard { class Hud; }
 class Orbit final : public LLPanel
 {
 public:
     TraceCity::Hud* trace() const { return mTraceActive ? mTrace : nullptr; }
+    bool signatureHUD() const { return mTraceActive || mRiftActive || mWildCardActive; }
+    bool signatureHome();
+    Rift::Hud* rift() const {return mRiftActive?mRift:nullptr;}
+    void sleepRift();
+    bool runSignatureCommand(const std::string& name,bool stop);
+    bool updateRift(const LLCoordGL& mouse);
+    void sleepWildCard();
+    bool updateWildCard(const LLCoordGL& mouse);
     void sleepTrace();
     bool updateTrace(const LLCoordGL& mouse);
     explicit Orbit(const LLPanel::Params& params);
@@ -1028,6 +1048,8 @@ public:
     {
         if(mTraceActive)mTraceReturning=true;
         sleepTrace();
+        sleepRift();
+        sleepWildCard();
         stopVoice();
         if (mSidekick && mBotProjected) LLFloaterReg::hideInstance("aelo_sidekick");
         if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
@@ -1122,7 +1144,7 @@ public:
     }
     const RPHudLayout::Layout& managedLayout() const { return mManaged; }
     LLRect workspaceBounds(LLRect area) const {
-        if(mTraceActive)return area;
+        if(signatureHUD())return area;
         if(!mRidge && !mFirmament && !mSidekick)for(const auto* b:mRail)if(b&&b->getVisible())area.mLeft=llmax(area.mLeft,b->getRect().mRight+12);
         for(std::size_t side=0;side<2;++side)for(const auto* b:mDockButtons[side])if(b&&b->getVisible()){
             if(side==0)area.mLeft=llmax(area.mLeft,b->getRect().mRight+12);
@@ -1180,6 +1202,9 @@ private:
     bool overRidge(S32 x, S32 y) const;
     void drawRidge();
     const LLView* currentIsolineTool() const;
+    Rift::Hud* mRift=nullptr;
+    WildCard::Hud* mWildCard=nullptr;
+    bool mRiftActive=false, mWildCardActive=false;
     TraceCity::Hud* mTrace=nullptr;
     bool mTraceActive=false;
     bool mTraceReturning=false;
@@ -3042,6 +3067,23 @@ void Orbit::bindKey()
 #include "llaelomeridianwings.inc"
 #include "llaelosidekickhud.inc"
 #include "llaelotracehud.inc"
+bool Orbit::runSignatureCommand(const std::string& name,bool stop)
+{
+    if(!stop && (!toolAvailable(name) || !toolEnabled(name,this)))return false;
+    runCommand(name,stop);
+    return true;
+}
+
+#include "llaelorifthud.inc"
+#include "llaelowildcardhud.inc"
+
+bool Orbit::signatureHome()
+{
+    if (mRiftActive) mRift->shift();
+    else if (mWildCardActive) mWildCard->settings();
+    else return false;
+    return true;
+}
 
 void Orbit::layout()
 {
@@ -4844,7 +4886,12 @@ bool Orbit::pointerCoveredAt(S32 x,S32 y) const
 void Orbit::tick(const LLCoordGL& mouse)
 {
     LL_PROFILE_ZONE_NAMED("Orbit HUD update");
+    // Release the previous scene before the next one claims focus or the
+    // nearby chat ribbon. Custom HUD packs continue to take precedence.
+    if (mRiftActive && !AeloNativePremium::isRift(AurexaGlass::premiumStyle())) sleepRift();
+    if (mWildCardActive && !AeloNativePremium::isWildCard(AurexaGlass::premiumStyle())) sleepWildCard();
     if(updateTrace(mouse))return;
+    if(updateRift(mouse) || updateWildCard(mouse))return;
     const F64 debugStart = mHudDebug ? F64(LLTimer::getTotalSeconds()) : 0.;
     const F64 now=LLFrameTimer::getElapsedSeconds();
     syncToolAccount();
@@ -5090,6 +5137,8 @@ bool Orbit::press(KEY key, MASK mask, bool repeated)
 {
     if(!getVisible()||LLModalDialog::activeCount()||gFocusMgr.getTopCtrl())return false;
     if(mTraceActive)return mTrace->key(key,mask,repeated);
+    if(mRiftActive)return mRift->key(key,mask,repeated);
+    if(mWildCardActive)return mWildCard->key(key,mask,repeated);
     if (mBotHeld && key == KEY_ESCAPE)
     {
         if (gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
@@ -5221,6 +5270,7 @@ bool Orbit::press(KEY key, MASK mask, bool repeated)
 
 bool Orbit::release(KEY key)
 {
+    if(mRiftActive && mRift->release(key))return true;
     if(key!=mHeld)return false;
     mHeld=KEY_NONE;
     if(mPage==Page::Wheel)show(Page::None);
@@ -5229,7 +5279,7 @@ bool Orbit::release(KEY key)
 
 bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
 {
-    if(mTraceActive)return LLPanel::handleRightMouseDown(x,y,mask);
+    if(signatureHUD())return LLPanel::handleRightMouseDown(x,y,mask);
     if (mSidekick && sidekickContext(x,y)) return true;
     if (openMeridianPerson(x,y)) return true;
     if (mMeridianDial->getVisible() && mMeridianDial->getRect().pointInRect(x,y))
@@ -5263,7 +5313,7 @@ bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
 
 bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
 {
-    if(mTraceActive)return LLPanel::handleMouseDown(x,y,mask);
+    if(signatureHUD())return LLPanel::handleMouseDown(x,y,mask);
     if (mPage == Page::Notifications && haloLayout())
         for (const auto& hit : mHaloNoticeHits)
             if (hit.box.pointInRect(x, y))
@@ -5399,7 +5449,7 @@ bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
 
 bool Orbit::handleMouseUp(S32 x,S32 y,MASK mask)
 {
-    if(mTraceActive)return LLPanel::handleMouseUp(x,y,mask);
+    if(signatureHUD())return LLPanel::handleMouseUp(x,y,mask);
     if (mBotHeld)
     {
         checkSidekickHold(LLFrameTimer::getElapsedSeconds());
@@ -5509,7 +5559,7 @@ int Orbit::resizeHandleAt(S32 x, S32 y) const
 
 bool Orbit::previewToolDrop(S32 screenX, S32 screenY)
 {
-    if(mTraceActive)return false;
+    if(signatureHUD())return false;
     clearToolDrop();
     // Sidekick's orbit has assigned shortcuts. Its All Tools key is not a
     // drop zone for the separate dock layout, even when the editor is open.
@@ -5567,7 +5617,7 @@ bool Orbit::dropTool(const std::string& name, S32 screenX, S32 screenY)
 
 bool Orbit::handleToolTip(S32 x, S32 y, MASK mask)
 {
-    if(mTraceActive)return LLPanel::handleToolTip(x,y,mask);
+    if(signatureHUD())return LLPanel::handleToolTip(x,y,mask);
     if (mSidekick) return mBotHeld || LLPanel::handleToolTip(x,y,mask);
     const auto showTip = [&](LLButton* button) {
         if (!button->getVisible() || !button->getRect().pointInRect(x, y)) return false;
@@ -5590,7 +5640,7 @@ bool Orbit::handleToolTip(S32 x, S32 y, MASK mask)
 
 bool Orbit::handleHover(S32 x, S32 y, MASK mask)
 {
-    if(mTraceActive)return LLPanel::handleHover(x,y,mask);
+    if(signatureHUD())return LLPanel::handleHover(x,y,mask);
     if (mBotHeld)
     {
         checkSidekickHold(LLFrameTimer::getElapsedSeconds());
@@ -5654,7 +5704,7 @@ bool Orbit::handleHover(S32 x, S32 y, MASK mask)
 
 bool Orbit::handleDoubleClick(S32 x, S32 y, MASK mask)
 {
-    if(mTraceActive)return LLPanel::handleDoubleClick(x,y,mask);
+    if(signatureHUD())return LLPanel::handleDoubleClick(x,y,mask);
     if (mSidekick && mBuddy->getVisible())
     {
         const bool secondTap = LLFrameTimer::getElapsedSeconds() < mBotTapUntil &&
@@ -5807,7 +5857,7 @@ void Orbit::drawOrbitInstruments()
 
 void Orbit::draw()
 {
-    if(mTraceActive){LLPanel::draw();return;}
+    if(signatureHUD()){LLPanel::draw();return;}
     LL_PROFILE_ZONE_NAMED("Orbit HUD draw");
     const bool paintedHeader=mBar && !mOrbitThemeBar && !mSidekick;
     AeloCrafted::headerBottom=paintedHeader?mBarRect.mBottom:0;AeloCrafted::headerTop=paintedHeader?mBarRect.mTop:0;
@@ -8740,6 +8790,21 @@ bool RPTopBar::presented()
     return deck && deck->isInVisibleChain();
 }
 
+bool RPTopBar::riftActive()
+{
+    return deck && deck->rift() && AeloNativePremium::isRift(AurexaGlass::premiumStyle());
+}
+
+void RPTopBar::riftDeparture()
+{
+    if(riftActive())deck->rift()->depart();
+}
+
+bool RPTopBar::openSignatureHome()
+{
+    return presented() && deck->signatureHome();
+}
+
 bool RPTopBar::openTrace()
 {
     if(!presented()||!deck->trace())return false;
@@ -8776,12 +8841,12 @@ bool RPTopBar::roleplayControlsInBar() { return sRoleplayInBar; }
 
 LLView* RPTopBar::notificationAnchor()
 {
-    return presented() && !deck->trace() ? deck->notificationAnchor() : nullptr;
+    return presented() && !deck->signatureHUD() ? deck->notificationAnchor() : nullptr;
 }
 
 LLView* RPTopBar::anchor(const std::string& id)
 {
-    return presented() && !deck->trace() ? deck->anchor(id) : nullptr;
+    return presented() && !deck->signatureHUD() ? deck->anchor(id) : nullptr;
 }
 
 LLView* RPTopBar::voiceAnchor()
@@ -8831,7 +8896,7 @@ LLRect RPTopBar::bottomLeftBounds()
 bool RPTopBar::notificationCenter()
 {
     static LLCachedControl<bool> on(gSavedSettings, "RPOrbitNotificationCenter", true);
-    return enabled() && on() && !RPCreatorMode::active() && !(deck && deck->trace());
+    return enabled() && on() && !RPCreatorMode::active() && !(deck && deck->signatureHUD());
 }
 
 bool RPTopBar::suppressNotificationPopups()
@@ -9047,7 +9112,7 @@ bool RPTopBar::keyUp(KEY key,MASK)
 }
 void RPTopBar::shutdown()
 {
-    if(deck)deck->sleepTrace();
+    if(deck){deck->sleepTrace();deck->sleepRift();deck->sleepWildCard();}
     returnChiclets();
     delete deck;
     deck=nullptr;

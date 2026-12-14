@@ -9,6 +9,14 @@
 #include "llaurexaonboarding.h"
 #include "llaurexashop.h"
 #include "llaurexashopaccount.h"
+#include "llaurexashopapi.h"
+#include "llagent.h"
+#include "llapp.h"
+#include "llmodaldialog.h"
+#include "llrootview.h"
+#include "llstartup.h"
+#include <chrono>
+#include <functional>
 #include "llpanel.h"
 #include "llaurexathemeclicks.h"
 #include "llbutton.h"
@@ -541,8 +549,11 @@ void AurexaTheme::initializeChatPreferences()
     }
 }
 
+#include "llaelothemetrial.inc"
+
 void AurexaTheme::apply()
 {
+    AeloAppearance::wildCardDark = gSavedSettings.getBOOL("AeloWildCardDark");
     const bool premium = !AurexaGlass::premiumStyle().empty();
     if (!premium) AurexaThemePalette::useStandardLook(AurexaThemePalette::key());
     const bool white = AurexaGlass::lightSurface();
@@ -605,10 +616,10 @@ void AurexaTheme::apply()
         colors.setColor("InventoryFocusOutlineColor", m.accent);
     }
     if (const auto style = AurexaGlass::premiumStyle();
-        AeloNativePremium::isIsoline(style) || AeloNativePremium::isSidekick(style) || AeloNativePremium::isTrace(style))
+        AeloNativePremium::isSignature(style) && !AeloNativePremium::isMeridian(style))
     {
         const auto page = AeloNativePremium::Isoline::paper(style);
-        const auto accentInk = AeloNativePremium::isTrace(style) ? AurexaPremium::accent(style) :
+        const auto accentInk = (AeloNativePremium::isTrace(style) || page.rift || page.wildCard) ? AurexaPremium::accent(style) :
             page.sidekick ? AeloNativePremium::Sidekick::cobalt() : page.ink;
         colors.setColor("AurexaControl", page.face);
         colors.setColor("AurexaText", page.ink);
@@ -826,10 +837,13 @@ bool LLFloaterAurexaTheme::postBuild()
 }
 void LLFloaterAurexaTheme::refresh()
 {
+    const auto mockup = AurexaGlass::mockupStyle();
     const std::string selected = AurexaGlass::decorative() ? AurexaGlass::decorativeStyle() :
-        !gSavedSettings.getString("AeloMockupTheme").empty() ? gSavedSettings.getString("AeloMockupTheme") :
+        !mockup.empty() ? mockup :
         AurexaGlass::whiteMatte() ? "white_matte" : gSavedSettings.getBOOL("AurexaDashboardTheme") ? "dashboard" : gSavedSettings.getBOOL("AurexaGlassTheme") ? "glass" : "modern";
     static const std::map<std::string, std::string> notes{
+        {"rift", "RIFT · Hold the crystal for Starfall. Drag to a tool, click to fold or scroll for pins."},
+        {"wildcard", "Wild Card · Hold the deck for the Dealer’s Table. Combine two cards or flick one up to play."},
         {"trace", "TRACE · Aelo Signature. Open Tools for the city or hold and slide to a shortcut."},
         {"sidekick", "SIDEKICK · Aelo Signature. Double-click your companion for saved places. Drag to move it or scroll to resize."},
         {"meridian", "MERIDIAN · Aelo Signature. Drag the dock clock to hold an hour, or follow your local time or region sun."},
@@ -919,13 +933,24 @@ void LLFloaterAurexaTheme::onClose(bool appQuitting)
 {
     if (auto* garden = dynamic_cast<KoiGardenSettings*>(findChild<LLPanel>("koi_garden_settings", false));
         garden && garden->getVisible()) garden->dismiss();
-    stopThemeTrial();
+    // Paid previews keep a separate countdown when Studio closes.
+    if (appQuitting) AurexaTheme::endPaidTrial(true);
+    if (!mTrialTheme.empty()) stopThemeTrial();
     LLFloater::onClose(appQuitting);
 }
 
 void LLFloaterAurexaTheme::startThemeTrial(const std::string& id, const std::string& name, bool pack)
 {
+    const auto* native = !pack ? AeloNativePremium::find(id) : nullptr;
+    if (native && Trial::lease.style==id && Trial::lease.current()) return;
     stopThemeTrial();
+    // Recheck ownership here, even for a card drawn before a disconnect.
+    if (native && !AurexaShop::ownsTheme(id))
+    {
+        Trial::start(*native);
+        return;
+    }
+    if (!pack && !native && !AeloAppearance::findTheme(AeloAppearance::originalThemes, id)) return;
     mTrialTheme = id;
     mTrialName = name;
     mTrialPack = pack;
@@ -953,6 +978,7 @@ void LLFloaterAurexaTheme::startThemeTrial(const std::string& id, const std::str
 
 void LLFloaterAurexaTheme::stopThemeTrial()
 {
+    AurexaTheme::endPaidTrial();
     if (mTrialTheme.empty()) return;
     const bool wasVisible = mTrialVisible;
     mTrialVisible = false;
@@ -975,6 +1001,12 @@ void LLFloaterAurexaTheme::updateThemeTrial()
     const F64 now = LLFrameTimer::getElapsedSeconds();
     if (now < mNextTrialUpdate) return;
     mNextTrialUpdate = now + .12;
+    if (!mTrialPack && mTrialVisible && (AurexaGlass::previewTheme!=mTrialTheme ||
+        (AeloNativePremium::find(mTrialTheme) && !AurexaShop::ownsTheme(mTrialTheme))))
+    {
+        stopThemeTrial();
+        return;
+    }
     if (mTrialPack && mTrialVisible && !AeloHudPack::previewActive())
     {
         stopThemeTrial();
@@ -1081,7 +1113,7 @@ void LLFloaterAurexaTheme::setupUnifiedGallery()
         else selectTheme(id);
     });
     setMinimizeCallback([this](LLUICtrl*, const LLSD& minimizing) {
-        if (minimizing.asBoolean()) stopThemeTrial();
+        if (minimizing.asBoolean() && !mTrialTheme.empty()) stopThemeTrial();
     });
 }
 
@@ -1303,6 +1335,10 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIncludes the full day cycle. Drag the clock to choose an hour.";
                     if (AeloNativePremium::isSidekick(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click Sidekick to fold or unfold the tools. Double-click for Places. Right-click a shortcut to open the full tool.";
+                    if (AeloNativePremium::isRift(item.id))
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, drag from the crystal to a tool and release. Click the crystal to fold or expand. Scroll over a tool or choose Pins to switch sets. Right-click the crystal to edit eight pins. Choose Reality Shift to browse five views.\nHold the crystal for Starfall. Catch a shooting star after a teleport to save the place you left, or find it in Trail. Choose Draw route and drag or tap stars in order. Choose Done to name the route.";
+                    if (AeloNativePremium::isWildCard(item.id))
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, choose Pin new tools and star up to 20 tools. Scroll over the cards to change hands. Right-click a pinned card to remove it. Hold the deck for the Dealer’s Table. Drag a card onto another to combine, flick up to open, or drag sideways to reorder. Drag a window to the deck to pocket it. Double-tap the left edge tab for your Ace.";
                     if (AeloNativePremium::isTrace(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, open Tools and choose a rooftop. Hold and slide to a shortcut, then release to open it. Release in the center to cancel.";
                     LLNotificationsUtil::add("GenericAlertOK", args);
@@ -1338,11 +1374,15 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         {
             const std::string title = locked ? (item.shop ? "Buy" : "Find in shop") :
                 item.shop && !item.downloaded ? "Download" : "Apply";
-            if (!locked)
+            const bool paidTrial = locked && !item.shop && AeloNativePremium::find(item.id);
+            if (!locked || paidTrial)
             {
-                action("Try", "Temporarily preview " + item.name, left + 118, 45,
+                const auto hint = paidTrial ? "Try " + item.name + " for 5 minutes every 24 hours. Requires a linked account." :
+                    "Temporarily preview " + item.name;
+                action(paidTrial ? "Try 5m" : "Try", hint, left + 118, paidTrial ? 58 : 45,
                     [this, item, local](LLUICtrl*, const LLSD&) { startThemeTrial(item.id, item.name, item.shop || local); });
-                action(title, title, left + 168, 70, apply);
+                if (paidTrial) action("Shop", title, left + 180, 58, apply);
+                else action(title, title, left + 168, 70, apply);
             }
             else action(title, title, left + 118, 120, apply);
         }

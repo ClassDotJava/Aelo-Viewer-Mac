@@ -48,9 +48,11 @@ using AeloHang::Strand;
 constexpr char setting[] = "AeloAccessoryMotionProfiles";
 constexpr F32 reach = 25.f;              // metres from the camera
 constexpr F32 simpler = 9.f;             // from here on hair gets by with fewer steps
-// Points in one item: what the processor can move, and what the card can.
+// Allow denser chains on the local avatar without raising the cost of a crowd.
+constexpr S32 selfJewelryPoints = 500000, selfCardJewelryPoints = 3000000;
 constexpr S32 mostPoints = 250000, mostCardPoints = 1000000;
 constexpr S32 mostHairPoints = 400000, mostCardHairPoints = 1500000;
+constexpr char tooDetailed[] = "This item is too detailed to swing smoothly.";
 constexpr F32 othersReach = 16.f;        // other people, closer than you
 constexpr S32 othersPoints = 300000, othersCardPoints = 2000000; // moved for all of them together
 constexpr S32 sentAtOnce = 120000;       // points handed to the card in one frame
@@ -255,6 +257,7 @@ struct State
     bool drawing = false, nudged = false;
     F32 way = 1.f;                       // of the next nudge
     S32 sendable = 0;                    // points the card may still get this frame
+    std::weak_ptr<Job> largeChain;       // one high-detail necklace fitting at a time
     enum { Unasked, Able, Unable } card = Unasked;
     struct Grabbed
     {
@@ -303,10 +306,13 @@ void askCard()
     if (card().ready(gGLManager.mGLVersion, Aside::unit())) state.card = State::Able;
     LL_INFOS("AeloMotion") << "Hair and jewelry are moved by the " << (state.card == State::Able ? "graphics card" : "processor") << LL_ENDL;
 }
-S32 mostOf(bool hair)
+S32 mostOf(bool hair, bool self)
 {
-    const bool able = state.card != State::Unable;
-    return hair ? (able ? mostCardHairPoints : mostHairPoints) : able ? mostCardPoints : mostPoints;
+    const bool able = state.card == State::Able
+        || (state.card == State::Unasked && gSavedSettings.getBOOL("AeloMotionOnCard"));
+    if (hair) return able ? mostCardHairPoints : mostHairPoints;
+    if (self) return able ? selfCardJewelryPoints : selfJewelryPoints;
+    return able ? mostCardPoints : mostPoints;
 }
 
 Profile sanitize(Profile value)
@@ -597,6 +603,11 @@ bool visibleFace(const LLVOVolume& part, S32 face)
     return entry && entry->getColor().mV[3] > .01f && entry->getID() != clear;
 }
 
+bool readableFace(const LLVolumeFace& face, bool rigged)
+{
+    return face.mPositions && face.mNumVertices > 0 && (!rigged || face.mWeights);
+}
+
 // What an item is made of and what it hangs from.
 struct Look
 {
@@ -604,14 +615,15 @@ struct Look
     LLJoint* joint = nullptr;
     std::string bone;
     bool rigged = false;
+    S32 points = 0;
     std::vector<LLVOVolume*> parts;
 };
-Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& point, const std::string& known = {}, S32 most = mostPoints)
+Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& point, const std::string& known, S32 most)
 {
     Look result;
     auto& parts = result.parts;
     bool loading = false;
-    S32 points = 0;
+    std::size_t fittedPoints = 0, rigidPoints = 0;
     const auto visit = [&](LLViewerObject* object)
     {
         auto* part = dynamic_cast<LLVOVolume*>(object);
@@ -620,12 +632,23 @@ Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& poi
         if (part->isFlexible()) return;
         const auto* volume = part->getVolume();
         if (!volume || !part->mDrawable || (part->isMesh() && !volume->isMeshAssetLoaded())) { loading = true; return; }
+        const bool rigged = part->isRiggedMesh();
+        const S32 drawableFaces = part->mDrawable->getNumFaces();
+        std::size_t count = 0;
         bool shown = false;
         for (S32 f = 0; f < volume->getNumVolumeFaces(); ++f)
-            if (visibleFace(*part, f)) { shown = true; points += volume->getVolumeFace(f).mNumVertices; }
+        {
+            if (!visibleFace(*part, f)) continue;
+            shown = true;
+            const auto& face = volume->getVolumeFace(f);
+            if (f < drawableFaces && readableFace(face, rigged)) count += face.mNumVertices;
+        }
         if (!shown) return;
+        result.rigged |= rigged;
+        if (!count || (rigged && !fits(*part))) { loading = true; return; }
+        if (rigged) fittedPoints += count;
+        else rigidPoints += count;
         parts.push_back(part);
-        result.rigged |= part->isRiggedMesh();
     };
     visit(&root);
     for (const auto& child : root.getChildren()) visit(child.get());
@@ -635,13 +658,13 @@ Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& poi
         result.problem = loading ? "Still loading. Try again in a moment." : "Nothing in this item can swing.";
         return result;
     }
-    if (points > most) { result.problem = "This item is too detailed to swing smoothly."; return result; }
-    const auto drop = [&parts](auto&& unfit) { parts.erase(std::remove_if(parts.begin(), parts.end(), unfit), parts.end()); };
+    // An unrigged prim beside a fitted mesh is only its handle.
+    const auto points = result.rigged ? fittedPoints : rigidPoints;
+    if (points > std::size_t(most)) { result.problem = tooDetailed; return result; }
+    result.points = S32(points);
     if (result.rigged)
     {
-        // An unrigged prim beside a fitted mesh is only its handle.
-        drop([](LLVOVolume* part) { return !part->isRiggedMesh(); });
-        drop([](LLVOVolume* part) { return !fits(*part); });
+        parts.erase(std::remove_if(parts.begin(), parts.end(), [](LLVOVolume* part) { return !part->isRiggedMesh(); }), parts.end());
         result.bone = known.empty() && !parts.empty() ? mainBone(*parts.front()) : known;
         result.joint = result.bone.empty() ? nullptr : avatar.getJoint(result.bone);
     }
@@ -695,11 +718,13 @@ std::size_t signature(const Look& item, const LLMatrix4& frame, F32 hold)
     {
         mix(std::size_t(part->getLocalID()));
         const auto* volume = part->getVolume();
-        for (S32 f = 0; f < volume->getNumVolumeFaces(); ++f)
+        const S32 faces = llmin(part->mDrawable->getNumFaces(), volume->getNumVolumeFaces());
+        mix(std::size_t(faces));
+        for (S32 f = 0; f < faces; ++f)
         {
             const auto& face = volume->getVolumeFace(f);
             mix(reinterpret_cast<std::size_t>(face.mPositions));
-            mix(std::size_t(face.mNumVertices) * 2 + (visibleFace(*part, f) ? 1 : 0));
+            mix(std::size_t(face.mNumVertices) * 2 + (readableFace(face, item.rigged) && visibleFace(*part, f) ? 1 : 0));
         }
         if (!item.rigged) matrix(part->getRelativeXform());
     }
@@ -820,7 +845,7 @@ std::shared_ptr<Job> read(LLVOAvatar& avatar, const Look& item, const Carrier& c
         for (S32 f = 0; f < faces; ++f)
         {
             const auto& face = volume->getVolumeFace(f);
-            if (!visibleFace(*part, f) || !face.mPositions || face.mNumVertices <= 0 || (space.skin >= 0 && !face.mWeights)) continue;
+            if (!visibleFace(*part, f) || !readableFace(face, item.rigged)) continue;
             auto& raw = job->faces.emplace_back();
             raw.slot.object = part->getID();
             raw.slot.face = f;
@@ -1077,15 +1102,27 @@ void work(Job& job)
     std::vector<Vec> points, normals;
     std::vector<std::uint32_t> triangles;
     std::vector<std::size_t> first;
+    // Avoid growing and copying multi-million-element vectors during fitting.
+    std::size_t vertices = 0, indices = 0;
+    for (const auto& raw : job.faces)
+    {
+        vertices += raw.slot.count;
+        indices += raw.triangles.size();
+    }
+    if (job.stop) return;
+    points.reserve(vertices);
+    if (job.hair) normals.reserve(vertices);
+    triangles.reserve(indices);
+    first.reserve(job.faces.size());
     Vec low{F32_MAX, F32_MAX, F32_MAX}, high = low * -1.f;
     for (auto& raw : job.faces)
     {
+        if (job.stop) return;
         const auto& space = job.spaces[raw.slot.space];
         const auto& made = job.made[raw.slot.space];
         first.push_back(points.size());
         for (const U16 i : raw.triangles) triangles.push_back(std::uint32_t(first.back()) + i);
         raw.slot.points.resize(raw.slot.count);
-        if (job.stop) return;
         for (S32 i = 0; i < raw.slot.count; ++i)
         {
             const std::size_t at = std::size_t(i) * 4;
@@ -1127,6 +1164,7 @@ void work(Job& job)
         job.rig = AeloHair::findStrands(mesh, &job.stop);
         if (!job.stop) hookHair(job, first);
         letGo(job.rig.hooks);
+        letGo(job.rig.shared);
         if (job.pieces.empty()) job.problem = "This lies flat on the head, so there is nothing to move.";
     }
     else
@@ -1181,8 +1219,11 @@ bool arrived(Loading& worn, const std::vector<Slot>& before)
     if (state.card != State::Able) return true;
     while (job.sent < job.pieces.size())
     {
-        if (state.sendable <= 0) return false;
-        auto& piece = job.pieces[job.sent++];
+        auto& piece = job.pieces[job.sent];
+        // A face must be uploaded whole. Defer it if it would exceed the
+        // remaining budget, but always let the first face make progress.
+        if (piece.count > state.sendable && state.sendable != sentAtOnce) return false;
+        ++job.sent;
         state.sendable -= piece.count;
         const Aside aside;
         piece.mesh = card().load(piece.points);
@@ -1469,13 +1510,22 @@ S32 busy()
     return S32(std::count_if(state.hair.begin(), state.hair.end(), looking) + std::count_if(state.worn.begin(), state.worn.end(), looking));
 }
 
+// Check before read() copies the mesh on the render thread. Large chains
+// wait for the previous worker, never for an off-screen item's GPU upload.
+bool canFitChain(bool large)
+{
+    if (!large) return true;
+    const auto pending = state.largeChain.lock();
+    return !pending || pending->done;
+}
+
 void hang(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJointAttachment& point, const Profile& p, bool snapshot)
 {
     if (!root.mDrawable || root.mDrawable->isDead()) return;
     auto& worn = state.worn[id];
     worn.wearer = who.id;
     const bool known = worn.object == root.getID();
-    const auto item = look(who.avatar, root, point, known ? worn.bone : std::string(), mostOf(false));
+    const auto item = look(who.avatar, root, point, known ? worn.bone : std::string(), mostOf(false, who.self));
     worn.seen = !item.problem || known; // Keep what there is while detail loads.
     if (item.problem) return;
     const LLQuaternion fitted = fittedTurn(root, point);
@@ -1497,12 +1547,14 @@ void hang(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
     if (!carrier.at.isFinite() || !carrier.turn.isFinite()) return;
     const LLMatrix4 frame(fitted);
     const auto mark = signature(item, markFrame(item, frame), p.hold);
-    if (mark != worn.signature && !worn.job && (who.self || busy() < othersJobs))
+    const bool large = who.self && item.points > mostOf(false, false);
+    if (mark != worn.signature && !worn.job && (who.self || busy() < othersJobs) && canFitChain(large))
     {
         worn.signature = mark;
         auto job = read(who.avatar, item, carrier, frame, false);
         job->hold = p.hold;
         job->chest = onChest(item.joint->getName());
+        if (large) state.largeChain = job;
         start(worn, job);
     }
     if (arrived(worn, worn.pieces))
@@ -1736,7 +1788,7 @@ void comb(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
     worn.seen = true;
     if (!root.mDrawable || root.mDrawable->isDead()) return;
     const bool known = worn.object == root.getID();
-    const auto item = look(who.avatar, root, point, known && !worn.bone.empty() ? worn.bone : std::string("mHead"), mostOf(true));
+    const auto item = look(who.avatar, root, point, known && !worn.bone.empty() ? worn.bone : std::string("mHead"), mostOf(true, who.self));
     if (item.problem)
     {
         if (!worn.ready) worn.problem = item.problem;
@@ -1940,19 +1992,22 @@ const Frames& sampleFrames() { return state.frames; }
 
 std::vector<Item> worn()
 {
-    std::vector<Item> list = {{sampleID(), "Serpent's Eye (local sample)",
-        "A necklace only you see.", true, false}};
+    std::vector<Item> list = {{sampleID(), "Serpent's Eye (local sample)", false, nullptr, nullptr}};
+    const S32 jewelryLimit = mostOf(false, true), hairLimit = mostOf(true, true);
     eachAttachment([&](LLViewerObject& root, const LLUUID& id, LLViewerJointAttachment& point)
     {
         const auto* item = gInventory.getItem(id);
         const bool hair = item && looksLikeHair(item->getName());
-        const auto seen = look(*gAgentAvatarp, root, point, hair ? "mHead" : "", mostOf(hair));
+        // The name only suggests a tab. Apply the limit of the tab the user
+        // chooses, even for a chain named "braid" or "fringe".
+        const auto seen = look(*gAgentAvatarp, root, point, hair ? "mHead" : "", llmax(jewelryLimit, hairLimit));
         list.push_back({id, item ? item->getName() : point.getName(),
-            seen.problem ? seen.problem : "", !seen.problem, hair});
+            hair, seen.points > jewelryLimit ? tooDetailed : seen.problem,
+            seen.points > hairLimit ? tooDetailed : seen.problem});
     });
     const auto priority = [](const Item& item)
     {
-        if (!item.movable) return 2;
+        if (item.problem(item.hair)) return 2;
         std::string name = item.name;
         LLStringUtil::toLower(name);
         for (const auto* term : {"necklace", "pendant", "chain", "choker", "collar", "cuban", "tennis"})
@@ -2211,7 +2266,7 @@ bool save(const LLUUID& id, const Profile& profile)
         bool valid = false;
         eachAttachment([&](LLViewerObject& root, const LLUUID& item, LLViewerJointAttachment& point)
         {
-            if (id == item && (!p.settings.enabled || !look(*gAgentAvatarp, root, point, p.hair ? "mHead" : "", mostOf(p.hair)).problem)) valid = true;
+            if (id == item && (!p.settings.enabled || !look(*gAgentAvatarp, root, point, p.hair ? "mHead" : "", mostOf(p.hair, true)).problem)) valid = true;
         });
         if (!valid) return false;
     }

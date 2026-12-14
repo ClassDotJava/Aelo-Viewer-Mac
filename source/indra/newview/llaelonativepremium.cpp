@@ -775,6 +775,8 @@ void update()
             if (isMeridian(id)) AeloCursors::publishGenerated(AeloCursors::meridianNeedle());
             else if (isSidekick(id)) AeloCursors::publishGenerated(AeloCursors::sidekickPointer());
             else if (isTrace(id)) AeloCursors::publishGenerated(AeloCursors::tracePointer());
+            else if (isRift(id)) AeloCursors::publishGenerated(AeloCursors::riftPointer());
+            else if (isWildCard(id)) AeloCursors::publishGenerated(AeloCursors::wildCardPointer());
             else AeloCursors::clearGenerated();
             AeloAppearance::premiumArtPainted=true;
         }

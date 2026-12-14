@@ -19,6 +19,9 @@ namespace RPTopBar
 bool enabled();
 bool presented();
 bool openTrace();
+bool openSignatureHome();
+bool riftActive();
+void riftDeparture();
 bool armTrace(const LLCoordGL& pos);
 bool releaseTraceTap(const LLCoordGL& pos,bool worldRelease);
 // Project the Sidekick window from the same screen-space box as the HUD lens.

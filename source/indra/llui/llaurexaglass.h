@@ -121,13 +121,20 @@ inline LLUIImagePtr themedImage(const std::string& part)
     return LLUI::getUIImage(std::string("Aurexa") +
         (style == "y2k" ? "Y2K" : style == "sims" ? "Sims" : style == "macos" ? "MacOS" : style == "lofi" ? "Lofi" : style == "windows11" ? "Windows11" : style == "pupcore" ? "Pupcore" : style == "cutecore" ? "Cutecore" : whiteMatte() ? "WhiteMatte" : modern() ? "Modern" : "Dashboard") + part);
 }
+// Only these two free skins are stored in the legacy mockup preference.
+// Paid styles must come through premiumStyle() so they cannot outlast a trial.
+inline std::string mockupStyle()
+{
+    static LLUICachedControl<std::string> mockup("AeloMockupTheme", "");
+    const std::string style = mockup;
+    return style == "aelo_midnight" || style == "aelo_daylight" ? style : std::string{};
+}
 // One complete presentation key: also distinguishes the non-decorative themes.
 inline std::string presentation()
 {
     if (!previewTheme.empty()) return previewTheme;
     if (decorative()) return decorativeStyle();
-    static LLUICachedControl<std::string> mockup("AeloMockupTheme", "");
-    if (!std::string(mockup).empty() && premiumStyle().empty()) return mockup;
+    if (auto mockup = mockupStyle(); !mockup.empty()) return mockup;
     if (whiteMatte()) return "white_matte";
     if (dashboard()) return "dashboard";
     static LLUICachedControl<bool> glass("AurexaGlassTheme", false);

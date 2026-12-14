@@ -32,6 +32,14 @@ inline const Sound* find(std::string_view theme) {
     for (const auto& sound : sounds) if (theme == sound.theme) return &sound;
     return nullptr;
 }
+// Manual choices bypass the theme's own feedback switch.
+inline const char* soundSwitch(std::string_view theme) {
+    if (theme == "rift") return "AeloRiftSounds";
+    if (theme == "wildcard") return "AeloWildCardSounds";
+    if (theme == "trace") return "AeloTraceSounds";
+    if (theme == "koi_garden") return "AeloKoiGardenSounds";
+    return nullptr;
+}
 // The message cue for a theme. Themes without their own use this one.
 inline constexpr std::string_view defaultMessage = "glasshouse_chat";
 inline const Sound* messageFor(std::string_view theme) {

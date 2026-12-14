@@ -11,9 +11,10 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace";}
+inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace"||s=="rift"||s=="wildcard";}
 inline bool light(const std::string& s){
  if(s=="meridian")return AeloNativePremium::Meridian::palette().light;
+ if(s=="wildcard")return !AeloAppearance::wildCardDark;
  if(geometric(s))return s=="isoline"||s=="sidekick";
  if(const auto* p=AeloReference::find(s)){
   // Determine the reading surface from the painted paper and its ink. A

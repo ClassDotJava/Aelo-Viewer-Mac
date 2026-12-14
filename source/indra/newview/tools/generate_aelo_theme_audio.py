@@ -121,6 +121,14 @@ THEMES = {
         "0 driftwood 59 .33 20; 3 porcelain 71 .78 37; 12 water 59 .19 24",
         "0 porcelain 74 .68 83; 13 water 62 .29 58; 132 porcelain 81 .39 107; 145 felt 69 .28 90",
         "koto", 47, (0,7,10,14), ".29 12 .44; 1.31 19 .28; 1.68 14 .34; 3.13 10 .22; 4.49 17 .38; 5.44 14 .26; 6.84 12 .37", "garden"),
+    "rift": Theme("RIFT", "A crystalline tap and a pair of ascending glass notes over a suspended twilight chord.",
+        "0 felt 52 .56 19; 3 prism 64 .64 32; 20 prism 71 .13 25",
+        "0 prism 64 .66 105; 27 prism 71 .31 97; 132 prism 76 .36 137",
+        "prism", 40, (0,7,12,15,21), ".31 24 .34; .40 31 .14; 1.14 26 .24; 2.57 19 .27; 3.35 21 .18; 4.37 22 .21; 4.46 29 .10; 5.28 17 .23; 6.6 19 .28; 7.23 14 .16", "twilight"),
+    "wildcard": Theme("Wild Card", "Brushed playing cards and a clay chip on felt. A soft piano trio plays after dark.",
+        "0 paper 63 .53 21; 6 wood 54 .59 21; 17 ceramic 69 .20 22",
+        "0 paper 65 .26 37; 18 rhodes 65 .81 100; 115 rhodes 72 .58 126; 119 ceramic 79 .17 57",
+        "rhodes", 41, (0,7,14,16,21), ".32 24 .47; .68 21 .28; 1.33 19 .37; 2.65 16 .49; 3.31 14 .23; 4.30 21 .39; 4.66 19 .29; 5.33 16 .36; 6.66 14 .33; 7.32 12 .33", "club"),
     "trace": Theme("TRACE", "A soft key pulse and two glassy signals above a quiet train of low synth notes.",
         "0 felt 53 .49 20; 2 beacon 64 .60 24; 9 chip 76 .12 16",
         "0 sonar 69 .63 87; 83 beacon 76 .51 101; 121 signal 71 .22 92",
@@ -157,6 +165,7 @@ MODES = {
     "needle": ((1,1,1),(2.82,.62,.60),(4.29,.21,.34)),
     "pearl": ((1,1,1),(2.24,.31,.70),(3.80,.12,.45)),
     "glass": ((1,1,1),(2.41,.32,.82),(3.72,.16,.62),(5.08,.07,.44)),
+    "prism": ((1,1,1),(1.009,.33,.93),(2.01,.18,.68),(3.008,.08,.39)),
     "ceramic": ((1,1,1),(1.60,.49,.59),(2.81,.20,.46)),
     "porcelain": ((1,1,1),(.5,.56,.52),(2.017,.20,.61),(3.014,.11,.31)),
     "bronze": ((1,1,1),(1.47,.58,.90),(2.54,.35,.55),(3.81,.12,.41)),
@@ -267,6 +276,7 @@ ROOMS = {
     "leaves": (220,1460,.075), "wind": (155,920,.10), "rail": (85,510,.092),
     "garden": (210,1230,.042),
     "coast": (120,1160,.056),
+    "twilight": (84,930,.057), "club": (190,1120,.031),
 }
 
 
@@ -292,6 +302,11 @@ def ambience(theme, rng):
         for beat in range(8):
             place(track, voice("felt",32 if beat%2==0 else 39,.08,rng),beat+.03,.29,True)
             place(track, voice("silk",61,.043,rng),beat+.655,.17 if beat%2 else .10,True)
+    elif theme.room == "club":
+        # Plucked bass and quiet snare brushes, slightly behind the beat.
+        for beat, pitch in enumerate((41,48,45,43,36,43,40,46)):
+            place(track,voice("harp",pitch,.19,rng),beat+.05,.23,True)
+            place(track,voice("silk",62,.069,rng),beat+.68,.08 if beat%2 else .04,True)
     elif theme.room == "coast":
         # Repeat the companion's rising fourth on each chord, tucked between
         # the piano phrases. The returned notes fall gently towards the sea.
@@ -363,15 +378,173 @@ def trace_phrase(key, step=0):
     return np.rint(track*32767).astype("<i2")
 
 
-def generate_trace(root):
+# RIFT's opening chord follows the preview's three staggered glass partials.
+# Transpose it with the panel, with a quieter return on longer transitions.
+RIFT_PITCH = {
+    "open": 1., "close": .84, "focus": 1.12, "select": 1., "travel": .68,
+    "shift": 1.24, "back": .93, "on": 1.50, "off": .75, "shutter": 1.06,
+}
+
+
+# Starfall keeps RIFT's E/B glass sound. Each journey has a musical direction:
+# the chart opens upwards, the star falls past, the catch rings, and the
+# upward draw of the portal resolves into a low, suspended arrival chord.
+# Length, active RMS and (onset, pitch in Hz, gain, attack, decay) voices.
+STARFALL = {
+    "starmap": (.74, .0125, (
+        (0,    165, .78, .014, .17), (.026, 330, .53, .009, .12),
+        (.084, 494, .45, .007, .13), (.156, 741, .27, .007, .12),
+        (.248, 988, .14, .012, .11))),
+    "comet": (.59, .010, (
+        (.025, 988, .13, .007, .061), (.093, 741, .19, .006, .081),
+        (.175, 659, .26, .008, .075), (.248, 494, .26, .013, .099))),
+    "catch": (.47, .014, (
+        (0,    247, .48, .005, .045), (.008, 659, .42, .005, .074),
+        (.061, 988, .24, .004, .090), (.091, 1318, .074, .007, .069))),
+    "warp": (.98, .017, (
+        (0, 123.5, .67, .014, .18), (.044, 185, .27, .023, .24),
+        (.55,   82, .68, .009, .105), (.59, 165, .42, .021, .097))),
+    "arrival": (.86, .010, (
+        (0, 164.8, .82, .020, .18), (.018, 247, .54, .026, .19),
+        (.050, 370, .34, .038, .18), (.102, 494, .20, .013, .16),
+        (.220, 659, .11, .016, .14))),
+}
+
+
+def starfall_phrase(key):
+    duration, rms, voices = STARFALL[key]
+    t = np.arange(round(duration*RATE))/RATE
+    track = np.zeros_like(t)
+    for at, hz, gain, attack, decay in voices:
+        age = np.maximum(0, t-at)
+        phase = 2*np.pi*hz*age
+        # A slightly detuned second mode and two short glass overtones.
+        body = np.sin(phase) + .26*np.sin(1.004*phase)
+        edge = .19*np.sin(2.013*phase) + .076*np.sin(3.054*phase)
+        track += gain*(1-np.exp(-age/attack))**2*np.exp(-age/decay)*(
+            body + edge*np.exp(-age/(decay*.45)))
+
+    if key in ("comet", "warp"):
+        # Integrate the sweep so the pitch remains continuous on the pass.
+        passing = key == "comet"
+        u = np.clip(t/(.34 if passing else .59), 0, 1)
+        sweep = 715-390*u*u*(3-2*u) if passing else 92*4**(u*u)
+        phase = 2*np.pi*np.cumsum(sweep)/RATE
+        air = filtered_noise(len(t), 200, 1700 if passing else 720,
+                             np.random.default_rng(seed_for(key)))
+        track += np.sin(np.pi*u)**2 * (.21*np.sin(phase) + .09*np.sin(1.5*phase) + .043*air)
+
+    # A few early reflections give the glass a spacious, brief release.
+    dry = track.copy()
+    for delay, gain in ((.041,.11), (.073,.082), (.124,.066), (.183,.047)):
+        place(track,dry,delay,gain)
+    track *= np.sin(.5*np.pi*np.clip((t[-1]-t)/.094,0,1))**2
+    return pcm(track, rms, .058)
+
+
+def rift_phrase(key, step=0):
+    if key in STARFALL:
+        return starfall_phrase(key)
+    ratio = (1.,1.125,1.2,1.5,1.667,2.)[step] if key=="select" else RIFT_PITCH[key]
+    length = {"focus":.14, "select":.18, "shutter":.20, "travel":.70, "shift":.60}.get(key,.49)
+    track = np.zeros(round((length+.06)*RATE))
+    t = np.arange(round(length*RATE))/RATE
+    # Exponential pitch glide towards a slightly sharp ringing edge.
+    ramp = np.log(1.009)/.1
+    cycles = np.expm1(np.minimum(t,.1)*ramp)/ramp + np.maximum(0,t-.1)*1.009
+    attack = min(length*.1,.018)
+    for i, (hz, level) in enumerate(((331,.037),(495,.017),(996,.005))):
+        envelope = np.exp(np.interp(t,(0,attack,length),np.log((1e-5,level,1e-5))))
+        place(track,np.sin(2*np.pi*hz*ratio*cycles)*envelope,.027*i,1.)
+    if key in ("travel","shift"):
+        place(track,track.copy(),.122,.29)
+    if key == "shutter":
+        place(track,voice("shutter",57,.028,np.random.default_rng(42)),.017,.022)
+    return pcm(track,.010 if key in ("focus","select") else .021,.086)
+
+
+# First slide time in milliseconds, and the number and spacing of the cards.
+CARD_MOVES = {
+    "focus": (0,1,0), "select": (0,1,0), "open": (0,1,0), "close": (0,2,26),
+    "flick": (0,1,0), "deal": (0,5,47), "fold": (0,5,32), "shuffle": (0,9,23),
+    "chip": (0,0,0), "travel": (0,3,60), "shutter": (22,1,0),
+    "on": (22,1,0), "off": (0,0,0),
+    "meld": (0,4,37), "sleeve": (0,2,44), "reveal": (0,3,52), "pocket": (0,2,30),
+    "ink": (0,1,0), "felt": (0,4,29),
+}
+
+
+def card_slide(rng, pitch, length):
+    # A falling band-pass sweep in the paper, followed by the dry snap of
+    # bent card stock straightening. The sweep tracks the speed of the deal.
+    t = np.arange(round(length * RATE))/RATE
+    phase = np.geomspace(pitch,650,len(t))*(2*np.pi/RATE)
+    alpha = np.sin(phase)/(2*1.05)
+    cosine = np.cos(phase)
+    # Roll off the hiss above the audible paper texture before the sweep.
+    noise = filtered_noise(len(t),280,3400,rng)*.43
+    brush = np.zeros(len(t))
+    for i in range(2,len(t)):
+        brush[i] = (alpha[i]*(noise[i]-noise[i-2]) + 2*cosine[i]*brush[i-1] -
+                    (1-alpha[i])*brush[i-2]) / (1+alpha[i])
+    brush *= np.exp(np.interp(t,(0,.15*length,length),np.log((1e-5,.049,1e-5))))
+    tap = np.arange(round(.065*RATE))/RATE
+    hz = np.geomspace(370*2550/pitch,118,len(tap))
+    snap = np.sin(2*np.pi*np.cumsum(hz)/RATE)
+    snap *= np.exp(np.interp(tap,(0,.004,.065),np.log((1e-5,.028,1e-5))))
+    place(brush,snap,length*.30,1.)
+    return brush
+
+
+def card_phrase(key, step=0):
+    rng = np.random.default_rng(seed_for(f"card:{key}:{step}"))
+    start, count, delay = CARD_MOVES[key]
+    track = np.zeros(round((.235 + (start + max(0,count-1)*delay)/1000)*RATE))
+    for i in range(count):
+        index = count-i-1 if key=="fold" else i
+        pitch = 2550-95*(index+step)+rng.uniform(-55,55)
+        length = {"flick":.112, "select":.120, "focus":.11, "shuffle":.128}.get(key,.15)+.006*index
+        place(track,card_slide(rng,pitch,length),(start+i*delay)/1000,1.-.032*i)
+    # Poker chips have a low wooden stop and a shorter ceramic edge.
+    if key in ("on","off","chip","fold","travel","deal","shuffle"):
+        at = max(0,(count-1)*delay/1000+.06) if count>1 else 0.
+        note = {"on":77,"off":64,"travel":74}.get(key,70)
+        place(track,voice("wood",55,.018,rng),at,.027)
+        place(track,voice("ceramic",note,.023,rng),at+.004,.021)
+        if key=="chip":
+            place(track,voice("porcelain",74,.03,rng),at+.046,.012)
+    elif key in ("meld", "sleeve", "reveal", "pocket", "ink", "felt"):
+        # Muted edge taps and a rolled chord after the paper settles.
+        notes={"meld": (55,62,69), "sleeve": (62,67), "reveal": (55,62,66,69,74),
+               "pocket": (55,50), "ink": (60,62), "felt": (45,52)}[key]
+        for j,note in enumerate(notes):
+            at=.046+j*.039
+            place(track,voice("wood",note,.035,rng),at,.033)
+            place(track,voice("porcelain",note,.048,rng),at+.007,.013 if key!="reveal" else .022)
+    elif key=="shutter":
+        place(track,voice("shutter",58,.024,rng),0.,.032)
+        place(track,voice("deck",51,.023,rng),.039,.03)
+    tail = round(.012*RATE)
+    track[-tail:] *= np.linspace(1,0,tail)**2
+    return pcm(track,.011 if key in ("select","focus") else .023,.097)
+
+
+HUD_SCORES = {
+    "trace": (TRACE_SCORE, trace_phrase),
+    "rift": ((*RIFT_PITCH, *STARFALL), rift_phrase),
+    "wildcard": (CARD_MOVES, card_phrase),
+}
+
+
+def generate_hud(root, theme, score, render):
     rows = ["// Generated by generate_aelo_theme_audio.py. These HUD cues stay out of the click picker."]
-    for key in TRACE_SCORE:
+    for key in score:
         for index in range(len(TRACE_STEPS) if key=="select" else 1):
-            name = "trace_"+key+(str(index) if key=="select" else "")+".wav"
-            data = wav_bytes(trace_phrase(key,index))
+            name = f"{theme}_{key}"+(str(index) if key=="select" else "")+".wav"
+            data = wav_bytes(render(key,index))
             write_changed(root/"app_settings/aurexa_audio"/name,data)
             rows.append(f'    {{"{key}", {index}, "{sound_id(name,data)}", "{name}"}},')
-    write_changed(root/"llaelotracesounds.inc", ("\n".join(rows)+"\n").encode())
+    write_changed(root/f"llaelo{theme}sounds.inc", ("\n".join(rows)+"\n").encode())
 
 
 def generate(root=ROOT, *, login_only=False, audition=None):
@@ -397,7 +570,8 @@ def generate(root=ROOT, *, login_only=False, audition=None):
         manifest["themes"][key]["login"]["audio"] = {
             "asset":"aurexa_audio/"+name,"uuid":sound_id(key,data),"gain":.30}
     if not login_only:
-        generate_trace(root)
+        for theme, (score, render) in HUD_SCORES.items():
+            generate_hud(root,theme,score,render)
         write_changed(root.parent/"llui/llaelopremiumsounds.inc", ("// Original material cues. Generated by generate_aelo_theme_audio.py.\n"+"\n".join(rows)+"\n").encode())
     write_changed(manifest_path,(json.dumps(manifest,indent=2,ensure_ascii=True)+"\n").encode())
     if audition:
@@ -416,6 +590,15 @@ def listening_room(dest, assets):
             cards.append(f'<button data-file="{path}">{kind}</button>')
             if kind=="Click":
                 cards.append(f'<button data-file="{path}" data-repeat="5">5-click demo</button>')
+        if key in HUD_SCORES:
+            cards.append("<details><summary>HUD sounds</summary>")
+            for action in HUD_SCORES[key][0]:
+                for i in range(len(TRACE_STEPS) if action=="select" else 1):
+                    suffix = str(i) if action=="select" else ""
+                    path = Path(os.path.relpath(assets/f"{key}_{action}{suffix}.wav",dest)).as_posix()
+                    label = action.title() + (f" {i+1}" if suffix else "")
+                    cards.append(f'<button data-file="{path}">{label}</button>')
+            cards.append("</details>")
         cards.append("</article>")
     html_text = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aelo · Premium sound room</title><style>*{box-sizing:border-box}body{margin:0 auto;max-width:1240px;padding:36px 22px 72px;background:#f2efe8;color:#282821;font:16px/1.5 system-ui}h1{font:42px Georgia;margin:0}header{border-bottom:1px solid #b9b8a2;padding-bottom:18px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:15px;margin-top:22px}article{background:#fffdf7;padding:18px 20px 24px;border:1px solid #d4d0c0;border-radius:12px}h2{font:24px Georgia;margin:0}p{margin:8px 0 15px}button{background:#fffdf7;color:inherit;border:1px solid #9d9d82;border-radius:6px;padding:8px 10px;margin:3px;cursor:pointer}button:hover,button:focus-visible{background:#e6e9d7}button.playing{background:#4f5c3d;color:white}label{margin:0 12px}output{display:inline-block;min-height:1em}</style>

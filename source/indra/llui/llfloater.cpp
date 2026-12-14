@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <map>
 #include "llaelomotionrender.h"
+#include "llaelopocketdrag.h"
 
 #include "llfocusmgr.h"
 #include "llframetimer.h"
@@ -1414,12 +1415,15 @@ void LLFloater::setMinimized(bool minimize)
 
     if (minimize == mMinimized) return;
 
+    // Keep the normal minimize target available if the deck goes away.
+    // Only a pocketed instance owns a fold animation and a card to restore from.
+    const LLRect pocket = AeloPocketDrag::origin(*this);
     if (minimize && AeloOriginMotion::enabled() && gFloaterView)
     {
         if (mAeloMinimizeTarget.isEmpty()) mAeloMinimizeTarget = gFloaterView->getOriginMinimizeRect(this);
         auto anchor = AeloOriginMotion::launcher(mInstanceName);
         if (anchor.rect.isEmpty()) gFloaterView->localRectToScreen(mAeloMinimizeTarget, &anchor.rect);
-        aeloLeave(AeloWindowMotion::Kind::Launch, anchor);
+        if (pocket.isEmpty()) aeloLeave(AeloWindowMotion::Kind::Launch, anchor);
     }
 
     if (mMinimizeSignal)
@@ -1547,6 +1551,7 @@ void LLFloater::setMinimized(bool minimize)
         {
             const auto launcher = AeloOriginMotion::launcher(mInstanceName);
             mAeloOrigin = launcher.rect.isEmpty() ? AeloOriginMotion::Anchor{minimizedRect, {}} : launcher;
+            if (!pocket.isEmpty()) mAeloOrigin = {pocket, {}};
             aeloArrive(AeloWindowMotion::Kind::Launch);
         }
         setFrontmost();
@@ -1554,7 +1559,7 @@ void LLFloater::setMinimized(bool minimize)
         reshape( mExpandedRect.getWidth(), mExpandedRect.getHeight(), true );
     }
 
-    make_ui_sound("UISndWindowClose");
+    if (pocket.isEmpty()) make_ui_sound("UISndWindowClose");
     updateTitleButtons();
     applyTitle ();
 }
@@ -2067,6 +2072,8 @@ bool LLFloater::handleMouseDown(S32 x, S32 y, MASK mask)
 
 bool LLFloater::mapOriginPointer(S32& x, S32& y) const
 {
+    if (isMinimized() && !AeloPocketDrag::origin(*this).isEmpty()) return false;
+    if (!AeloOriginMotion::enabled()) return true;
     if (isMinimized() && !AeloOriginMotion::launcher(mInstanceName).rect.isEmpty()) return false;
     if (!mAeloArrival.active) return true;
     const auto& pose = mAeloArrival.pose;
@@ -3789,6 +3796,7 @@ void LLFloaterView::drawWindow(LLView* child)
 {
     if(!AeloUIBlend::capturing&&AeloOriginMotion::overviewOwns&&AeloOriginMotion::overviewOwns(child))return;
     auto* window = dynamic_cast<LLFloater*>(child);
+    if (window && window->isMinimized() && !AeloPocketDrag::origin(*window).isEmpty()) return;
     if (window && AeloOriginMotion::enabled() && window->isMinimized() &&
         !AeloOriginMotion::launcher(window->mInstanceName).rect.isEmpty()) return;
     if (window && window->isMinimized() && !window->isBackgroundVisible())

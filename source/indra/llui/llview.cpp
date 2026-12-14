@@ -38,6 +38,7 @@
 #include "llevent.h"
 #include "llfloater.h"
 #include "llaelomotionrender.h"
+#include "llaelopocketdrag.h"
 #include "llfocusmgr.h"
 #include "llrect.h"
 #include "llstl.h"
@@ -757,7 +758,8 @@ namespace
 bool mapFloaterPointer(LLView* view, S32& x, S32& y)
 {
     const auto* parent = view->getParent();
-    const bool canBeFloater = AeloOriginMotion::enabled() &&
+    // A pocketed window has no title bar to click even with animation off.
+    const bool canBeFloater = (AeloOriginMotion::enabled() || AeloPocketDrag::active) &&
         (parent == gFloaterView || parent == AeloOriginMotion::alternateFloaterView);
     const auto* floater = canBeFloater ? dynamic_cast<LLFloater*>(view) : nullptr;
     const bool external = parent && parent == AeloOriginMotion::externalParent.get() && AeloOriginMotion::externalPointer;

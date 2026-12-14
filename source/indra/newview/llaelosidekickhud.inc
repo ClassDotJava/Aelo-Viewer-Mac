@@ -352,7 +352,7 @@ void Orbit::toggleSidekick()
 
 bool Orbit::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
-    if(mTraceActive)return LLPanel::handleScrollWheel(x,y,clicks);
+    if(signatureHUD())return LLPanel::handleScrollWheel(x,y,clicks);
     if (!mSidekick || !mBuddy->getVisible() || !mBuddy->getRect().pointInRect(x,y))
         return LLPanel::handleScrollWheel(x,y,clicks);
     const F32 current = gSavedSettings.getF32("AeloSidekickSize");

@@ -149,7 +149,7 @@ void LLFloaterAeloAccessoryMotion::onOpen(const LLSD& key)
     if (key.isUUID() && key.asUUID().notNull())
         if (const auto* one = item(key.asUUID()))
         {
-            if (one->movable && !mDrafts.count(one->id)) add(one->id, one->hair);
+            if (!one->problem(one->hair) && !mDrafts.count(one->id)) add(one->id, one->hair);
             mTab = mDrafts.count(one->id) && mDrafts[one->id].hair ? Hair : Jewelry;
             mPicked[mTab] = one->id;
         }
@@ -230,7 +230,7 @@ void LLFloaterAeloAccessoryMotion::suggest(Tab tab)
     S32 count = 0;
     for (const auto& one : mItems)
     {
-        if (count >= 4 || !one.movable || Motion::isSample(one.id) || mDrafts.count(one.id)) continue;
+        if (count >= 4 || one.problem(tab == Hair) || Motion::isSample(one.id) || mDrafts.count(one.id)) continue;
         if (tab == Hair ? !one.hair : one.hair || !isJewelry(one.name)) continue;
         add(one.id, tab == Hair);
         ++count;
@@ -705,7 +705,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     // What fits this page comes first, what cannot move comes last.
     std::stable_sort(rest.begin(), rest.end(), [hair](const auto* a, const auto* b)
     {
-        const auto order = [hair](const auto* one) { return !one->movable ? 2 : one->hair == hair ? 0 : 1; };
+        const auto order = [hair](const auto* one) { return one->problem(hair) ? 2 : one->hair == hair ? 0 : 1; };
         return order(a) < order(b);
     });
     if (rest.empty())
@@ -715,9 +715,10 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     }
     for (const auto* one : rest)
     {
-        const S32 tall = one->movable ? 32 : 42;
+        const auto* problem = one->problem(hair);
+        const S32 tall = problem ? 42 : 32;
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - tall);
-        if (one->movable)
+        if (!problem)
         {
             if (over(row)) Draw::rounded(row, 8.f, c.text % .07f, c.text % .07f);
             write(font("Medium"), one->name, mBody.mLeft + 4, row.getCenterY(), c.text, LLFontGL::LEFT, mBody.getWidth() - 36);
@@ -733,7 +734,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
         else
         {
             write(font("Medium"), one->name, mBody.mLeft + 4, y - 13, c.muted, LLFontGL::LEFT, mBody.getWidth() - 8);
-            write(font("Small"), one->status, mBody.mLeft + 4, y - 29, c.muted, LLFontGL::LEFT, mBody.getWidth() - 8);
+            write(font("Small"), problem, mBody.mLeft + 4, y - 29, c.muted, LLFontGL::LEFT, mBody.getWidth() - 8);
         }
         y -= tall + 2;
     }

@@ -14,6 +14,7 @@ struct Palette {
  bool compassAnimated=false;
 };
 void refresh();
+void setWildCardDark(bool dark);
 // Sets the shared look every free theme is drawn from.
 void useStandardLook(const std::string& theme);
 void updateEnvironment();

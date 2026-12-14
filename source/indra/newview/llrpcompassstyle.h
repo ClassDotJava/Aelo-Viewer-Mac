@@ -127,6 +127,10 @@ inline constexpr std::array designs{
         {72, 86, 90, 91, 91, 92, 91, 91, 90, 86, 72}, Track::Straight, Ornament::Diamond, true, 92},
     // Compact outlines for layouts that request the ordinary compass instead
     // of the Signature HUD. Preserve the center band for both place labels.
+    Design{"rift", {33, 13, 13, 7, 7, 2, 7, 7, 13, 13, 33},
+        {67, 87, 87, 93, 93, 98, 93, 93, 87, 87, 67}, Track::Steps, Ornament::Diamond, true, 94},
+    Design{"wildcard", {25, 12, 8, 6, 5, 3, 5, 6, 8, 12, 25},
+        {75, 88, 92, 94, 95, 97, 95, 94, 92, 88, 75}, Track::Arc, Ornament::Rings, true, 96},
     Design{"trace", {32, 16, 16, 6, 6, 4, 4, 4, 9, 9, 22},
         {71, 86, 86, 92, 92, 96, 96, 91, 91, 78, 59}, Track::Steps, Ornament::Brackets, false, 98},
     Design{"sidekick", {36, 18, 8, 4, 4, 4, 4, 4, 8, 18, 36},

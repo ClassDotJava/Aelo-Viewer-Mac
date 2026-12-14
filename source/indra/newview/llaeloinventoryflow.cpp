@@ -94,6 +94,7 @@ AeloRPDraw::Colors inventoryColors(const Isoline::Paper* paper)
     c.text = c.accent = paper->ink;
     if (paper->meridian) c.accent = Sky::palette().accent;
     if (paper->sidekick) c.accent = Sidekick::cobalt();
+    if (paper->rift || paper->wildCard) c.accent = AeloNativePremium::SignatureFinish::accent(*paper);
     if (paper->trace) c.accent = AeloNativePremium::TraceStyle::accent();
     c.on = paper->face;
     c.muted = paper->muted;
@@ -1618,7 +1619,9 @@ void LLFloaterAeloInventoryFlow::button(const LLRect& box, const std::string& la
 {
     const auto c = inventoryColors(mIsoline);
     const bool over = mMenu.empty() && box.pointInRect(mMouseX, mMouseY);
-    if (mIsoline && mIsoline->trace)
+    if (mIsoline && (mIsoline->rift || mIsoline->wildCard))
+        AeloNativePremium::SignatureFinish::button(*mIsoline,box,look==Accent,false,0.f,over?1.f:0.f,alpha,look!=Plain);
+    else if (mIsoline && mIsoline->trace)
         AeloNativePremium::TraceStyle::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
     else if (mIsoline && mIsoline->sidekick)
         Sidekick::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
@@ -1922,7 +1925,7 @@ void LLFloaterAeloInventoryFlow::drawBar(const LLRect& bar)
                 mHome.notNull() ? mNamed : "Inventory";
             const LLRect mark(left, y + 17, left + 34, y - 17);
             if (mIsoline->meridian) Sky::dial(mark,Sky::seconds());
-            else if (mIsoline->sidekick || mIsoline->trace) AeloRPDraw::icon(AeloIcons::Icon::Package, mark, c.accent);
+            else if (mIsoline->sidekick || mIsoline->trace || mIsoline->rift || mIsoline->wildCard) AeloRPDraw::icon(AeloIcons::Icon::Package, mark, c.accent);
             else if (mList.mLeft <= 2) Isoline::mark(mark, c.text, Isoline::phase(true));
             else AeloRPDraw::icon(AeloIcons::Icon::Build, LLRect(left + 5, y + 12, left + 29, y - 12), c.text);
             AeloRPDraw::text(heading, left + 44, y + 9, c.text, true, right - left - 44);
@@ -2029,7 +2032,8 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
         gl_rect_2d(area.mRight - 1, area.mTop, area.mRight, area.mBottom, p.rule);
         const S32 y = area.mTop - 27;
         const LLRect badge(left + 4, y + 13, left + 30, y - 13);
-        if (p.trace) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::TraceStyle::accent());
+        if (p.rift || p.wildCard) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::SignatureFinish::accent(p));
+        else if (p.trace) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::TraceStyle::accent());
         else if (p.sidekick) AeloRPDraw::icon(Icon::Package, badge, Sidekick::cobalt());
         else Isoline::mark(badge, p.ink, Isoline::phase(true));
         AeloRPDraw::text(mHome.isNull() ? "LIBRARY" : "IN THIS FOLDER", left + 39, y, p.muted, true, span - 40);
@@ -2181,10 +2185,11 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
     const bool isoline = AeloNativePremium::isSignature(style);
     if (isoline != (mIsoline != nullptr)) mSearch->setTextPadding(isoline ? 33 : 10, 34);
     static Isoline::Paper meridian(false);
-    if (AeloNativePremium::isMeridian(style)) meridian = Isoline::paper(style);
+    const bool dynamicPage = AeloNativePremium::isMeridian(style) || AeloNativePremium::isRift(style) || AeloNativePremium::isWildCard(style);
+    if (dynamicPage) meridian = Isoline::paper(style);
     static const auto tracePage = AeloNativePremium::TraceStyle::paper();
     mIsoline = !isoline ? nullptr : AeloNativePremium::isTrace(style) ? &tracePage : AeloNativePremium::isSidekick(style) ? &sidekick :
-        AeloNativePremium::isMeridian(style) ? &meridian : style == "isoline_dark" ? &dark : &white;
+        dynamicPage ? &meridian : style == "isoline_dark" ? &dark : &white;
     const auto c = inventoryColors(mIsoline);
     LLRect body = AeloInventoryFrame::content(getLocalRect(), getHeaderHeight());
     if (mIsoline) body.stretch(mIsoline->meridian ? -5 : -1);

@@ -1,10 +1,32 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd>
   <map>
+    <key>AeloWildCardLibrary</key>
+    <map>
+      <key>Comment</key>
+      <string>Named Wild Card combinations, hands and Ace shortcut for this account. Pockets stay in memory.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloRiftStarfall</key>
+    <map>
+      <key>Comment</key>
+      <string>Starfall planets and constellations saved by this resident on this device.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
     <key>AeloTourProgress</key>
     <map>
       <key>Comment</key>
-      <string>Beginner tour: the lesson reached and whether it was finished or skipped.</string>
+      <string>Beginner tour invitation, saved lesson and completion or skip status.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
