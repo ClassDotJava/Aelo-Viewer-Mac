@@ -600,6 +600,7 @@ bool AurexaShop::playMessageCue()
  const bool pack = !activeChat.empty() && gSavedPerAccountSettings.getBOOL("AurexaUseChatPack");
  const auto selection = pack ? activeChat : AurexaGlass::presentation();
  if (selection == "koi_garden" && !gSavedSettings.getBOOL("AeloKoiGardenSounds")) return false;
+ if (selection == "trace" && !gSavedSettings.getBOOL("AeloTraceSounds")) return false;
  const auto* sound = AurexaThemeClicks::messageFor(selection);
  const auto callback = LLUI::getInstance()->mAudioCallback;
  if (!sound || !callback) return false;

@@ -42,6 +42,7 @@
 #include "llaelomotionshare.h"
 #include "llaelotogether.h"
 #include "llaeloinventoryflow.h"
+#include "llaelofriendsonly.h"
 #include "llaelosearcheverything.h"
 #include "llaeloupdater.h"
 #include "llviewerprecompiledheaders.h"
@@ -401,6 +402,7 @@ void LLViewerFloaterReg::registerFloaters()
     {
         return;
     }
+    AeloFriendsOnly::start();
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){RPCreatorMode::roleplay();});
     // People menu items open the People & chat window on their tab.
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloPeople.Show", [](LLUICtrl*, const LLSD& tab)

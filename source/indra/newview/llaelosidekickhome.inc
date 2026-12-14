@@ -14,7 +14,9 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
     using Point = LLVector2;
     using Rig = AeloSidekickArt::Flight::Rig;
     using Paint = AeloSidekickArt::Flight::Paint;
-    enum Button { Exit, Previous, Next, Primary, Heart, Library, Extra, Smaller, Larger, Postcard, Count };
+    static constexpr S32 maxChoices=8;
+    enum Button { Exit, Previous, Next, Primary, Heart, Library, Extra, Smaller, Larger, Postcard,
+                  BrowseSlides, FirstChoice, Count=FirstChoice+maxChoices };
     enum Page { Places, Looks, Friends, Camera, Settings };
     struct Studio { const char* title; const char* key; Icon icon; };
     static constexpr std::array<Studio,5> cameras{{
@@ -28,6 +30,8 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
     std::array<LLButton*,Count> mButtons{};
     Page mPage = Places;
     S32 mIndex = 0;
+    S32 mChoice = -1, mPageStart = 0; // highlighted list entry and first displayed row
+    bool mFocusChoice = false;
     std::vector<Entry> mSlides;
     std::vector<LLUUID> mAssets, mPins;
     LLUUID mAccount, mConfirm;
@@ -192,6 +196,7 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
     void refresh()
     {
         const auto id=mSlides.empty() ? LLUUID::null : mSlides[mIndex].id;
+        const auto choice=mChoice<0 ? LLUUID::null : mSlides[mChoice].id;
         mRestricted=restricted();
         mSlides.clear();
         mIndex=0;
@@ -201,6 +206,20 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
             if (mPage==Places) landmarks();
             else if (mPage==Looks) mSlides=AeloSidekickCollection::outfits();
             else if (mPage==Friends) mSlides=AeloSidekickCollection::friendsOnline();
+        }
+        if (mChoice>=0)
+        {
+            if (mSlides.size()<2) setPicker(-1);
+            else
+            {
+                // A friend can sign on or off while the list is open.
+                const S32 oldRow=mChoice-mPageStart;
+                if (oldRow>=0 && oldRow<maxChoices && mButtons[FirstChoice+oldRow]->hasFocus())
+                    mFocusChoice=true;
+                mChoice=llmin(mChoice,S32(mSlides.size())-1);
+                for (S32 i=0;i<S32(mSlides.size());++i)
+                    if (mSlides[i].id==choice) { mChoice=i; break; }
+            }
         }
         for (S32 i=0; i<S32(mSlides.size()); ++i)
             if (mSlides[i].id==id) { mIndex=i; return; }
@@ -223,7 +242,7 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
     void open(const std::string& name,const LLSD& key=LLSD())
     {
         mOwner.setVisible(false);
-        LLFloaterReg::showInstance(name,key,true);
+        RPTopBar::launchSidekickWindow(name,key);
     }
     void travel(const Entry& entry)
     {
@@ -264,10 +283,38 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
         mMirror.poke();
         clearAction();
     }
+    S32 choiceBottom() const
+    {
+        // Keep all list rows above the preview action strip, even on a double click.
+        const auto& r=getRect();
+        return r.getWidth()<350 || r.getHeight()<340 ? 82 : 98;
+    }
+    S32 choiceRows() const
+    {
+        return llclamp((getRect().getHeight()-40-choiceBottom())/36,2,maxChoices);
+    }
+    void setPicker(S32 index)
+    {
+        clearAction(); // also cancel a pending teleport or place photo
+        mChoice=index;
+        mFocusChoice=index>=0;
+        if (hasFocus() && mButtons[BrowseSlides]->getVisible()) mButtons[BrowseSlides]->setFocus(true);
+        for (S32 i=Previous;i<Count;++i)
+            if (i!=BrowseSlides) mButtons[i]->setVisible(false);
+    }
     void activate(S32 button)
     {
         if (button==Exit || gAgentID!=mAccount || restricted()) { mOwner.setVisible(false); return; }
+        if (button==BrowseSlides && mSlides.size()>1) return setPicker(mChoice<0 ? mIndex : -1);
         if (button==Previous || button==Next) return step(button==Previous?-1:1);
+        if (mChoice>=0)
+        {
+            if (button<FirstChoice || !mButtons[button]->getVisible()) return;
+            const S32 row=mPageStart+button-FirstChoice;
+            if (row<S32(mSlides.size())) mIndex=row;
+            return setPicker(-1);
+        }
+        if (button>=BrowseSlides) return;
         if (mPage==Settings)
         {
             if (button==Library) return open("aelo_settings");
@@ -291,8 +338,8 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
         if (mPage==Camera) return open("aelo_photo_studio",LLSD(cameras[mIndex].key));
         if (button==Extra)
         {
-            if (mPage==Friends) return open("im_container");
-            if (mPage==Looks) { mOwner.setVisible(false); LLFloaterAeloSearchEverything::show(); return; }
+            if (mPage==Friends) return open("im_container",LLSD().with("aelo_tab","all"));
+            if (mPage==Looks) return open("aelo_search_everything");
             if (!AurexaRLV::blocked("showworldmap")) return open("world_map");
             return hint("Map unavailable");
         }
@@ -322,12 +369,13 @@ public:
     {
         setName("sidekick_projection");
         setMouseOpaque(true);
-        const char* names[Count]={"Close projection","Previous","Next","Open","Pin to Sidekick",
-            "Full tool","More","Shrink companion","Enlarge companion","Place photo"};
+        const char* names[FirstChoice]={"Close projection","Previous","Next","Open","Pin to Sidekick",
+            "Full tool","More","Shrink companion","Enlarge companion","Place photo","Browse"};
         for (S32 i=0;i<Count;++i)
         {
             LLButton::Params params;
-            params.name(names[i]); params.label(names[i]); params.tool_tip(names[i]);
+            const std::string name=i<FirstChoice ? names[i] : "Preview "+std::to_string(i-FirstChoice+1);
+            params.name(name); params.label(name); params.tool_tip(name);
             params.tab_stop(true); params.hover_hand_cursor(true);
             auto* button=LLUICtrlFactory::create<LLButton>(params);
             mButtons[i]=button;
@@ -346,6 +394,8 @@ public:
     {
         mPage=key=="bag"?Looks:key=="people"?Friends:key=="camera"?Camera:key=="settings"?Settings:Places;
         mAccount=gAgentID;
+        mChoice=-1;
+        mFocusChoice=false;
         mSlides.clear();
         for (auto* button:mButtons) button->setVisible(false);
         clearAction();
@@ -356,8 +406,32 @@ public:
     {
         const S32 n=count();
         if (n<=1) return;
+        if (mChoice>=0)
+        {
+            const S32 rows=choiceRows(), pages=(n+rows-1)/rows;
+            const S32 page=(mChoice/rows+pages+direction)%pages;
+            mChoice=llmin(page*rows+mChoice%rows,n-1);
+            mFocusChoice=true;
+            return;
+        }
         mIndex=(mIndex+n+direction)%n;
         clearAction();
+    }
+    bool pickerKey(KEY key,MASK mask)
+    {
+        if (mask!=MASK_NONE || mChoice<0) return false;
+        if (key==KEY_ESCAPE) { setPicker(-1); return true; }
+        if (key==KEY_PAGE_UP || key==KEY_PAGE_DOWN) { step(key==KEY_PAGE_UP?-1:1); return true; }
+        if (key==KEY_UP || key==KEY_DOWN) mChoice=llclamp(mChoice+(key==KEY_UP?-1:1),0,count()-1);
+        else if (key==KEY_HOME || key==KEY_END) mChoice=key==KEY_HOME?0:count()-1;
+        else return false;
+        mFocusChoice=true;
+        return true;
+    }
+    bool handleKeyHere(KEY key,MASK mask) override
+    {
+        // LLPanel normally consumes Escape before it reaches the floater.
+        return pickerKey(key,mask) || LLPanel::handleKeyHere(key,mask);
     }
     void follow()
     {
@@ -647,14 +721,87 @@ private:
             const Paint p(rig);
             p.aura({},width*.70f,compact?54.f:78.f,rgb(0x07172d)%.80f);
         }
-        label(caption,x,y,width-76,compact?14:16,LLColor4::white,true);
-        if (width>=380) AeloRPDraw::icon(Icon::Sparkles,box(x-114,y,18,18),AeloSidekickArt::glow(),2.f);
+        outline(Exit,Icon::Close,width-17,y,28,"Close projection");
+        if (mSlides.size()>1)
+        {
+            const char* group=mPage==Places?"Places":mPage==Looks?(width<265?"Looks":"Saved looks"):"Friends";
+            const bool back=mChoice>=0;
+            const auto chip=box(x,y,llmin(212,width-74),28);
+            const bool hot=place(BrowseSlides,chip,back?"Back to preview":std::string("Browse ")+group);
+            const auto light=AeloSidekickArt::glow();
+            capsule(chip,hot?LLColor4::white:light,light%.45f);
+            capsule(box(x,y,chip.getWidth()-2,26),hot?rgb(0x14526b):rgb(0x15384d),rgb(0x081e30));
+            AeloRPDraw::icon(back?Icon::Back:Icon::Menu,box(chip.mLeft+17,y,16,16),light,1.8f);
+            const auto text=back?"Back to preview":clockTime()<mHintUntil?mHint:
+                std::string(group)+"   "+std::to_string(mIndex+1)+" / "+std::to_string(count());
+            label(text,x+10,y,chip.getWidth()-40,compact?14:16,LLColor4::white);
+            if (back) return;
+        }
+        else
+        {
+            mButtons[BrowseSlides]->setVisible(false);
+            label(caption,x,y,width-76,compact?14:16,LLColor4::white,true);
+            if (width>=380) AeloRPDraw::icon(Icon::Sparkles,box(x-114,y,18,18),AeloSidekickArt::glow(),2.f);
+        }
         const auto headline=title();
         const auto* bold=LLFontGL::getFontSansSerifBold();
         const S32 maxWidth=width-32;
         const S32 fit=llmax(18,ll_round(F32(bold->getLineHeight())*maxWidth/llmax(1,bold->getWidth(headline))));
         label(headline,x,titleY,maxWidth,llmin(compact?26:42,fit),LLColor4::white,true);
-        outline(Exit,Icon::Close,width-17,y,28,"Close projection");
+    }
+    void picker(S32 x,S32 h,S32 w,F32 t)
+    {
+        const S32 rows=choiceRows(), page=mChoice/rows, pages=(count()+rows-1)/rows;
+        const S32 bottom=choiceBottom(), room=h-40-bottom;
+        const S32 pitch=llmin(44,room/rows), top=h-40-(room-pitch*rows)/2;
+        const S32 width=llmin(398,w-18);
+        mPageStart=page*rows;
+        const auto light=AeloSidekickArt::glow();
+        const auto amber=rgb(0xffb566);
+        const auto* font=LLFontGL::getFontSansSerif();
+        for (S32 i=0;i<maxChoices;++i)
+        {
+            const Button id=Button(FirstChoice+i);
+            const S32 index=mPageStart+i;
+            auto* button=mButtons[id];
+            if (i>=rows || index>=count()) { button->setVisible(false); continue; }
+            const auto& entry=mSlides[index];
+            const S32 y=top-pitch*i-pitch/2;
+            const LLRect r=box(x,y,width,pitch-4);
+            const bool active=index==mIndex;
+            const bool hover=place(id,r,(active?"Current preview: ":"Preview: ")+entry.name);
+            if (mFocusChoice && index==mChoice && mOwner.hasFocus()) button->setFocus(true);
+            if (!mFocusChoice && button->hasFocus()) mChoice=index;
+            const bool hot=hover || button->hasFocus();
+            const auto rim=hot?LLColor4::white:active?amber:light%.52f;
+            capsule(r,rim,rim%.64f);
+            capsule(box(x,y,width-2,r.getHeight()-2),hot?rgb(0x15516a):rgb(0x173549),rgb(0x081b2d));
+            const S32 badge=r.mLeft+20;
+            capsule(box(badge,y,28,22),active?amber:rgb(0x082030),active?rgb(0xff9145):rgb(0x112a3b));
+            label(std::to_string(index+1),badge,y,26,14,active?rgb(0x141d2b):light);
+            font->renderUTF8(entry.name,0,F32(r.mLeft+44),F32(y),LLColor4::white,LLFontGL::LEFT,
+                LLFontGL::VCENTER,LLFontGL::NORMAL,LLFontGL::NO_SHADOW,S32_MAX,width-80,nullptr,true);
+            const bool pinHere=mPage==Places && pinned(entry.id);
+            const auto icon=active?Icon::View:pinHere?Icon::Star:Icon::Forward;
+            AeloRPDraw::icon(icon,box(r.mRight-19,y,18,18),active||pinHere?amber:light,1.8f);
+        }
+        mFocusChoice=false;
+        const S32 y=bottom/2;
+        if (pages>1)
+        {
+            outline(Previous,Icon::Back,x-78,y,34,"Previous page");
+            outline(Next,Icon::Forward,x+78,y,34,"Next page");
+        }
+        else { mButtons[Previous]->setVisible(false); mButtons[Next]->setVisible(false); }
+        capsule(box(x,y,112,34),rgb(0x14394c),rgb(0x081e30));
+        const auto range=std::to_string(mPageStart+1)+" – "+std::to_string(llmin(count(),mPageStart+rows));
+        label(range+" of "+std::to_string(count()),x,y,104,14,LLColor4::white);
+        // A running light marks the visible segment of the collection.
+        const auto rig=frame(x,y-16);
+        const Paint pen(rig);
+        const F32 start=-40.f+80.f*page/pages, span=80.f/pages;
+        pen.line({start,0.f},{start+span,0.f},2.f,light);
+        pen.aura({start+span*(.5f+.5f*std::sin(t*3.f)),0.f},6.f,3.f,light%.86f);
     }
     void footer(S32 x,S32 y,S32 w,bool compact)
     {
@@ -721,7 +868,8 @@ public:
         const F32 t=motion?F32(now):0.f;
         const F32 reveal=motion?llclamp(F32(now-mOpened)*3.4f,0.f,1.f):1.f;
         // Each new slide is printed from the bottom up by a line of light.
-        const F32 print0=motion?llclamp(F32(now-mChanged)*2.5f-(reveal<1.f?.25f:0.f),0.f,1.f):1.f;
+        const F64 printStart=llmax(mChanged,mOpened+.10);
+        const F32 print0=motion?llclamp(F32(now-printStart)*2.5f,0.f,1.f):1.f;
         const F32 printed=print0*print0*(3.f-2.f*print0);
         const S32 actionY=(mPage==Camera?0:32)+(compact?24:32);
         const S32 margin=compact?35:48;
@@ -729,6 +877,12 @@ public:
         if (mPage!=Places || mSlides.empty()) mButtons[Postcard]->setVisible(false);
         if (motion) AeloAppearance::premiumArtPainted=true;
         beam(hero,t,reveal);
+        if (mChoice>=0)
+        {
+            heading(x,h,w,compact);
+            picker(x,h,w,t);
+            return;
+        }
         const S32 scan=hero.mBottom-18+ll_round((h-hero.mBottom+18)*printed);
         {
         const LLLocalClipRect clip(LLRect(0,printed<1.f?scan:h,w,0),printed<1.f);
@@ -805,6 +959,7 @@ bool LLFloaterAeloSidekick::handleScrollWheel(S32,S32,S32 clicks)
 
 bool LLFloaterAeloSidekick::handleKeyHere(KEY key,MASK mask)
 {
+    if (mProjection && mProjection->pickerKey(key,mask)) return true;
     if (mask==MASK_NONE)
     {
         if (key==KEY_ESCAPE) { setVisible(false); return true; }

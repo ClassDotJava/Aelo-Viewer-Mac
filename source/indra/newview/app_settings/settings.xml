@@ -12732,7 +12732,7 @@
       <key>Comment</key>
       <string>When enabled hides all avatars that aren't friends. Does not affect inworld control avatars (animeshes), nor self.</string>
       <key>Persist</key>
-      <integer>0</integer>
+      <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
@@ -20542,6 +20542,34 @@
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>F32</string>
         <key>Value</key><real>-1</real>
+    </map>
+    <key>AeloTraceSounds</key>
+    <map>
+        <key>Comment</key><string>Play TRACE interface sounds when UI sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloTraceMotion</key>
+    <map>
+        <key>Comment</key><string>Animate TRACE where motion preferences allow it.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloTraceSignal</key>
+    <map>
+        <key>Comment</key><string>TRACE signal color. Jade, ice or solar.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloTraceHold</key>
+    <map>
+        <key>Comment</key><string>Hold on free world space to choose a TRACE tool.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
     </map>
     <key>AeloSidekickSize</key>
     <map>

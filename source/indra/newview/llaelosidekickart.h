@@ -16,6 +16,25 @@
 
 namespace AeloSidekickArt
 {
+// Cross the crown and return. A single pass, slow drift or tiny jitter shouldn't
+// count as petting. Distances are fractions of the bot's current screen size.
+struct Petting
+{
+    S32 side=0, passes=0;
+    F64 first=0., until=0.;
+    bool stroke(F64 now,F32 x,F32 y,bool available)
+    {
+        if (!available || now-first>1.5 || now<until) side=passes=0;
+        if (!available || now<until || y<-.06f || y>.39f || std::abs(x)>.39f || std::abs(x)<.075f)
+            return now<until;
+        const S32 next=x<0.f?-1:1;
+        if (!side) first=now;
+        else if (side!=next && ++passes==2) until=now+2.;
+        side=next;
+        return now<until;
+    }
+};
+
 inline LLColor4 glow()
 {
     static LLCachedControl<std::string> choice(gSavedSettings,"AeloSidekickGlow","mint");
@@ -98,7 +117,7 @@ struct Life
     Spring lean, stretch, whip, left, right, power, beam;
     std::string face="idle", before="idle";
     F32 turned=1.f;                  // from the last face to this one
-    F32 shock=0.f, dizzy=0.f, shaken=0.f, wave=0.f;
+    F32 shock=0.f, dizzy=0.f, shaken=0.f, wave=0.f, joy=0.f;
     Point last, speed;               // in its own widths a second
     bool placed=false;
 
@@ -115,7 +134,7 @@ struct Life
         left.rest(armLeft(mood)); right.rest(armRight(mood)); power.rest(thrust(mood)); beam.rest(projecting?1.f:0.f);
         face=before=mood;
         turned=1.f;
-        shock=dizzy=shaken=wave=0.f;
+        shock=dizzy=shaken=wave=joy=0.f;
         speed=Point();
         placed=false;
     }
@@ -140,6 +159,13 @@ struct Life
         if (mood!=face)
         {
             if (mood=="happy" && face!="shock") wave=1.5f;
+            if (mood=="love")
+            {
+                joy=0.f;
+                stretch.speed+=1.15f;
+                whip.speed-=3.8f;
+                wave=0.f;
+            }
             // Turned round half way, it closes from where it is.
             before=turned<.5f ? before : face;
             turned=turned<.5f ? turned : 1.f-turned;
@@ -147,6 +173,9 @@ struct Life
         }
         turned=llmin(1.f,turned+dt*5.2f);
         const bool asleep=mood=="sleep";
+        const bool loved=mood=="love";
+        if (loved) joy+=dt;
+        const F32 bounce=loved?std::sin(joy*11.f)*std::exp(-joy*1.5f):0.f;
         // Now and then it cocks its head at something.
         const F32 idle=asleep||mood=="travel" ? 0.f : .10f*(chance(std::floor(t/4.7f))-.5f);
         const F32 breath=asleep ? .016f*std::sin(t*1.5f) : 0.f;
@@ -158,11 +187,11 @@ struct Life
         const F32 h=dt/parts;
         for (S32 i=0;i<parts;++i)
         {
-            lean.pull(llclamp(-.085f*speed[VX],-.42f,.42f)+idle+swirl+.05f*dance+(mood=="travel"?-.16f:0.f),70.f,8.5f,h);
-            stretch.pull(llclamp(.022f*std::abs(speed[VY])-.012f*std::abs(speed[VX]),-.06f,.10f)+breath+.022f*std::abs(dance),150.f,13.f,h);
+            lean.pull(llclamp(-.085f*speed[VX],-.42f,.42f)+idle+swirl+.05f*dance+.16f*bounce+(mood=="travel"?-.16f:0.f),70.f,8.5f,h);
+            stretch.pull(llclamp(.022f*std::abs(speed[VY])-.012f*std::abs(speed[VX]),-.06f,.10f)+breath+.022f*std::abs(dance)+.045f*bounce,150.f,13.f,h);
             whip.pull(llclamp(-.16f*speed[VX],-.8f,.8f),95.f,5.5f,h);
-            left.pull(armLeft(mood)+greet+hurry+.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)+llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
-            right.pull(armRight(mood)-.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)-llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
+            left.pull(loved ? .99f+.72f*bounce : armLeft(mood)+greet+hurry+.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)+llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
+            right.pull(loved ? .94f-.72f*bounce : armRight(mood)-.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)-llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
             power.pull(thrust(mood)+llclamp(.10f*speed.length(),0.f,.5f),40.f,12.f,h);
             beam.pull(projecting?1.f:0.f,60.f,12.f,h);
         }
@@ -447,6 +476,43 @@ inline void dreams(const Paint& p,F32 t)
     }
 }
 
+// A luminous centre and a feathered edge keep the hearts legible on both
+// the dark visor and the sky behind a folded companion.
+inline void heart(const Paint& p,Point centre,F32 radius,F32 open,F32 alpha)
+{
+    const auto rim=rgb(0xff3981)%alpha;
+    const auto core=rgb(0xffbfd5)%alpha;
+    p.aura(centre,radius*1.7f,radius*1.6f*open,rim%.46f);
+    Point last, outer;
+    for (S32 i=0;i<=24;++i)
+    {
+        const F32 a=i*(F_PI/12.f), s=std::sin(a);
+        const Point v(s*s*s,open*(13.f*std::cos(a)-5.f*std::cos(2.f*a)-2.f*std::cos(3.f*a)-std::cos(4.f*a)+2.f)/16.f);
+        const Point edge=centre+v*radius, fade=centre+v*(radius+p.pixel);
+        if (i)
+        {
+            p.vertex(centre,core); p.vertex(last,rim); p.vertex(edge,rim);
+            p.band(last,edge,outer,fade,rim,rim%0.f);
+        }
+        last=edge;
+        outer=fade;
+    }
+    p.dome(centre+Point(-radius*.46f,radius*.44f*open),radius*.19f,radius*.15f*open,
+        LLColor4::white%alpha,core);
+}
+
+inline void kisses(const Paint& p,F32 elapsed)
+{
+    for (S32 i=0;i<3;++i)
+    {
+        const F32 u=(elapsed-.14f-.30f*i)/1.18f;
+        if (u<=0.f || u>=1.f) continue;
+        const F32 x=-32.f+(i==1?-31.f:i==2?27.f:0.f)+10.f*std::sin(u*5.f+i);
+        const F32 pulse=std::sin(F_PI*u);
+        heart(p,Point(x,83.f+70.f*u),6.f+8.f*pulse,1.f,llmin(1.f,2.f*pulse));
+    }
+}
+
 // One picture on the visor. It opens from a line of light and closes into it.
 inline void picture(const Paint& p,F32 t,F32 lookX,F32 lookY,const std::string& mood,F32 open)
 {
@@ -461,6 +527,40 @@ inline void picture(const Paint& p,F32 t,F32 lookX,F32 lookY,const std::string& 
         p.line(a,b,width,ink);
         p.line(a,b,width*.46f,bright);
     };
+    if(mood=="love")
+    {
+        for (F32 side : {-1.f,1.f})
+            heart(p,on(side*22.f,1.f),16.f+1.6f*std::sin(8.f*t),open,1.f);
+        return;
+    }
+    if(mood=="chat" || mood=="menu")
+    {
+        // A typing bubble for conversations, a little folding panel for tools.
+        const bool chat=mood=="chat";
+        segment(-30.f,18.f,30.f,18.f);
+        for (F32 s : {-1.f,1.f}) segment(s*30.f,18.f,s*30.f,-13.f);
+        if (chat)
+        {
+            segment(-30.f,-13.f,-18.f,-13.f);
+            segment(-18.f,-13.f,-18.f,-24.f);
+            segment(-18.f,-24.f,-5.f,-13.f);
+            segment(-5.f,-13.f,30.f,-13.f);
+            for (S32 i=-1;i<=1;++i)
+            {
+                const F32 rise=llmax(0.f,std::sin(10.f*t-1.4f*i));
+                p.dome(on(14.f*i,6.f*rise),4.3f,4.3f*open,bright,ink);
+            }
+        }
+        else
+        {
+            segment(-30.f,-13.f,30.f,-13.f);
+            segment(-30.f,8.f,30.f,8.f,2.5f);
+            segment(-21.f,-2.f,14.f,-2.f,3.f);
+            segment(-21.f,-8.f,4.f,-8.f,2.5f);
+            p.dome(on(-23.f,13.f),2.f,2.f*open,LLColor4::white,ink);
+        }
+        return;
+    }
     if(mood=="mail")
     {
         const F32 flap=9.f-12.f*std::cos(t*4.f);
@@ -679,6 +779,7 @@ inline void drawBot(const LLRect& box,F32 time,F32 lookX,F32 lookY,const Flight:
     flipper(p,Rig::socket(964.f,870.f),1.f,life.right.at-float1,.30f+.17f*std::sin(time*2.2f),pearl);
     visor(p,time,gazeX,gazeY,life);
     if(life.face=="sleep" && time>0.f) dreams(p,time);
+    if(life.face=="love" && time>0.f) kisses(p,life.joy);
     const auto light=glow();
     const Flight::Point lensPoint=rig.projector();
     p.aura(lensPoint,19.f+15.f*beam,19.f+15.f*beam,light%(.64f+.20f*std::sin(time*4.7f)));

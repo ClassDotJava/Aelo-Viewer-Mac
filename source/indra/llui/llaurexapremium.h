@@ -11,7 +11,7 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick";}
+inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace";}
 inline bool light(const std::string& s){
  if(s=="meridian")return AeloNativePremium::Meridian::palette().light;
  if(geometric(s))return s=="isoline"||s=="sidekick";
@@ -26,6 +26,7 @@ inline bool light(const std::string& s){
  return s=="sample_room" || s=="pixel_blush" || s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";
 }
 inline LLColor4 accent(const std::string& s){
+ if(s=="trace")return AeloAppearance::traceSignal(AeloAppearance::traceSignalIndex);
  if(s=="sidekick")return AeloAppearance::rgb(0x174EA9);
  if(s=="meridian")return AeloNativePremium::Meridian::palette().accent;
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
@@ -108,6 +109,7 @@ inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensi
 // 0.73 native theme identities. Fixed buffers; no off-screen blur passes.
 inline F32 cycle(F32 t){return t-std::floor(t);}
 inline LLColor4 surface(const std::string& s,bool raised=false){
+ if(s=="trace")return AeloAppearance::traceSurface(raised);
  if(s=="sidekick")return AeloAppearance::rgb(raised ? 0xFFFFFF : 0xF5F8FC);
  if(s=="meridian"){const auto& p=AeloNativePremium::Meridian::palette();return raised?p.raised:p.face;}
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s)){

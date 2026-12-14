@@ -9,14 +9,16 @@ struct Section
     const char* shortcut;
     AeloIcons::Icon icon;
 };
-constexpr std::array<Section,5> sections{{
+constexpr std::array<Section,ToolsKey> sections{{
     {"places",   "Places",    "World map",         AeloIcons::Icon::Pin},
-    {"bag",      "Inventory", "Full inventory",    AeloIcons::Icon::Package},
+    {"bag",      "Looks",     "Full inventory",    AeloIcons::Icon::Package},
     {"people",   "People",    "Friends and groups",AeloIcons::Icon::People},
+    {"chat",     "Chat",      "Nearby chat",       AeloIcons::Icon::Chat},
     {"camera",   "Camera",    "Snapshot Studio",   AeloIcons::Icon::Photo},
     {"settings", "Settings",  "Viewer settings",   AeloIcons::Icon::Settings}
 }};
-constexpr F32 keyAngle(F32 index) { return (49.f - 31.f * index) * (F_PI / 180.f); }
+constexpr F32 keyAngle(F32 index) { return (73.f - 30.f * index) * (F_PI / 180.f); }
+constexpr F64 holdTime = .38;
 
 // A high parked companion can share the usual notification corner. Shift the
 // card inwards only when it would obscure the bot or a usable shortcut.
@@ -49,17 +51,77 @@ void wing(S32 x,S32 y,F32 t)
     pen.band({13.f,11.f},{22.f,11.f},{0.f,-11.f},{5.f,-11.f},gold,amber);
 }
 
+// The hold ring lives outside the painted shell. All of the guide lighting
+// is in HUD coordinates, independent of the bot's rotation and the key art.
+void guide(const LLRect& frame,F32 progress,const LLVector2& lens,const LLRect& target,bool still)
+{
+    const auto rig=fixed(0,0);
+    const AeloSidekickArt::Flight::Paint pen(rig);
+    const auto glow=AeloSidekickArt::glow();
+    const F32 r=frame.getWidth()*.369f;
+    const auto at=[&](F32 turn)
+    {
+        const F32 a=turn*2.f*F_PI;
+        return LLVector2(frame.getCenterX()+r*std::sin(a),frame.getCenterY()+r*std::cos(a));
+    };
+    LLVector2 last=at(0.f);
+    for (S32 i=1;i<=56;++i)
+    {
+        const F32 turn=i/56.f;
+        const auto end=at(turn);
+        pen.line(last,end,4.f,AeloAppearance::rgb(0x071e32)%.65f);
+        if (turn<=progress) pen.line(last,end,2.2f,glow);
+        last=end;
+    }
+    if (!still) pen.dome(at(progress),3.2f,3.2f,LLColor4::white,glow);
+    if (target.isEmpty()) return;
+    const LLVector2 end(F32(target.getCenterX()),F32(target.getCenterY()));
+    pen.line(lens,end,6.f,glow%.2f);
+    pen.line(lens,end,1.7f,glow);
+}
+
+// Light strikes the closest edge of the actual window. Never throw a beam
+// across the content or hold a pointer to a floater that could be closed.
+void project(const LLVector2& lens,const LLRect& dest,F32 age)
+{
+    if (dest.isEmpty() || age<0.f || age>=.86f) return;
+    const F32 x=llclamp(lens[VX],F32(dest.mLeft),F32(dest.mRight));
+    const F32 y=llclamp(lens[VY],F32(dest.mBottom),F32(dest.mTop));
+    const LLVector2 ray=LLVector2(x,y)-lens;
+    const F32 length=ray.length();
+    if (length<36.f) return;
+    const auto rig=fixed(0,0);
+    const AeloSidekickArt::Flight::Paint pen(rig);
+    const auto glow=AeloSidekickArt::glow();
+    const F32 rise=llclamp(age*4.8f,0.f,1.f);
+    const F32 power=rise*llclamp((.86f-age)*2.f,0.f,1.f);
+    const LLVector2 end=lens+ray*(rise*(2.f-rise));
+    const LLVector2 side=LLVector2(-ray[VY],ray[VX])*(llmin(length*.14f,34.f)*power/length);
+    for (F32 sign : {-1.f,1.f})
+    {
+        const auto edge=end+side*sign;
+        pen.vertex(lens,glow%(.50f*power));
+        pen.vertex(end,glow%(.28f*power));
+        pen.vertex(edge,glow%0.f);
+        pen.line(lens,edge,1.2f,glow%(.57f*power));
+    }
+    pen.line(end-side,end+side,2.f,glow%power);
+    pen.aura(end,16.f,16.f,glow%power);
+    pen.dome(end,3.f,3.f,LLColor4::white%power,glow%power);
+}
+
 void path(S32 cx,S32 cy,F32 rx,F32 ry,F32 t,bool simple,bool projected,F32 drawn)
 {
     const auto rig = fixed(cx,cy);
     const AeloSidekickArt::Flight::Paint pen(rig);
     const auto glow = AeloSidekickArt::glow();
-    const S32 steps = (projected?4:5)*(simple?6:11);
+    const S32 last = projected ? SettingsKey : ToolsKey;
+    const S32 steps = last*(simple?6:11);
     for (S32 step=1;step<steps;++step)
     {
-        const F32 s = (projected?4.f:5.f)*step/steps;
+        const F32 s = F32(last)*step/steps;
         // It runs out from the middle to both ends as the tools unfold.
-        const F32 lit = llclamp(1.3f*drawn*2.5f-std::abs(s-2.f)*.8f,0.f,1.f);
+        const F32 lit = llclamp(3.5f*drawn-std::abs(s-3.f)*.8f,0.f,1.f);
         if (lit<=0.f) continue;
         const F32 angle = keyAngle(s);
         const LLVector2 at(rx*std::cos(angle),ry*std::sin(angle));
@@ -158,10 +220,15 @@ void Orbit::createSidekick()
     {
         const auto& section = SidekickHUD::sections[i];
         auto* button = control(std::string("Sidekick ")+section.label,[this,i] {
+            if (i==SidekickHUD::ChatKey) return sidekickChat(false);
             mBotPage = i;
-            if (i==3) mBotCameraUntil = F64(LLFrameTimer::getElapsedSeconds())+2.;
+            if (i==SidekickHUD::CameraKey) mBotCameraUntil = F64(LLFrameTimer::getElapsedSeconds())+2.;
             if (LLFloaterReg::showInstance("aelo_sidekick",LLSD(SidekickHUD::sections[i].id),true))
+            {
+                mBotWindow = {};
+                mBotLaunchAt = LLFrameTimer::getElapsedSeconds();
                 layout();
+            }
         });
         button->setToolTip(std::string(section.label)+" · Right-click for "+section.shortcut);
         button->setVisible(false);
@@ -170,12 +237,43 @@ void Orbit::createSidekick()
     mSatellites.back() = mOverflow;
 }
 
+LLRect Orbit::sidekickLens() const
+{
+    const bool still = !AeloAppearance::tokens.premiumMotion || AeloAppearance::tokens.reduceMotion ||
+        AeloHudPack::reduceDockMotion() || !gFocusMgr.getAppHasFocus();
+    const auto lens = AeloSidekickArt::lens(sidekickFrame(),still ? 0.f : F32(LLFrameTimer::getElapsedSeconds()));
+    LLRect screen;
+    localRectToScreen(centered(ll_round(lens[VX]),ll_round(lens[VY]),16,16),&screen);
+    return screen;
+}
+
+void Orbit::sidekickWindow(LLFloater* window)
+{
+    if (!window || !window->isShown() || dynamic_cast<LLModalDialog*>(window) ||
+        window->getInstanceName()=="aelo_sidekick") return;
+    mBotWindow = window->getHandle();
+    mBotLaunchAt = LLFrameTimer::getElapsedSeconds();
+}
+
+void Orbit::launchSidekickWindow(const std::string& name,const LLSD& key)
+{
+    const AeloAppearance::ScopedWindowOrigin origin(sidekickLens());
+    sidekickWindow(LLFloaterReg::showInstance(name,key,true));
+}
+
+void Orbit::sidekickChat(bool nearby)
+{
+    LLFloaterReg::hideInstance("aelo_sidekick");
+    // Reuse the resident's conversation window, including its current draft.
+    launchSidekickWindow("im_container",LLSD().with("aelo_tab",nearby ? "nearby_chat" : "all"));
+}
+
 bool Orbit::openSidekick()
 {
     if (!mSidekick) return false;
     mHaloCalm = mHaloPeek = false;
     if (!mBotOpen) toggleSidekick();
-    mBotPage = 0;
+    mBotPage = SidekickHUD::PlacesKey;
     mLayoutDirty = true;
     show(Page::None);
     if (!LLFloaterReg::showInstance("aelo_sidekick",LLSD("places"),true)) return false;
@@ -201,16 +299,20 @@ bool Orbit::sidekickContext(S32 x,S32 y)
     {
         auto* key = mSatellites[i];
         if (!key->getVisible() || !key->getRect().pointInRect(x,y)) continue;
+        if (i==SidekickHUD::ChatKey) { sidekickChat(true); return true; }
         if (mBotProjected) LLFloaterReg::hideInstance("aelo_sidekick");
-        const AeloAppearance::ScopedWindowOrigin origin(key->calcScreenRect());
+        const AeloAppearance::ScopedWindowOrigin origin(sidekickLens());
+        auto* previous = gFloaterView ? gFloaterView->getFrontmost() : nullptr;
         switch (i)
         {
-        case 0: if (!AurexaRLV::blocked("showworldmap") && !AurexaRLV::blocked("showloc")) runCommand("map"); break;
-        case 1: handleRail(5); break;
-        case 2: LLFloaterReg::toggleInstanceOrBringToFront("aelo_people"); break;
-        case 3: mBotCameraUntil = F64(LLFrameTimer::getElapsedSeconds())+2.; runCommand("snapshot"); break;
-        case 4: LLFloaterReg::toggleInstance("aelo_settings"); break;
+        case SidekickHUD::PlacesKey: if (!AurexaRLV::blocked("showworldmap") && !AurexaRLV::blocked("showloc")) runCommand("map"); break;
+        case SidekickHUD::LooksKey: handleRail(5); break;
+        case SidekickHUD::PeopleKey: LLFloaterReg::toggleInstanceOrBringToFront("aelo_people"); break;
+        case SidekickHUD::CameraKey: mBotCameraUntil = F64(LLFrameTimer::getElapsedSeconds())+2.; runCommand("snapshot"); break;
+        case SidekickHUD::SettingsKey: LLFloaterReg::toggleInstance("aelo_settings"); break;
         }
+        if (gFloaterView && gFloaterView->getFrontmost()!=previous)
+            sidekickWindow(gFloaterView->getFrontmost());
         return true;
     }
     return false;
@@ -222,7 +324,8 @@ F32 Orbit::sidekickReveal() const
 {
     static LLCachedControl<bool> motion(gSavedSettings,"AurexaPremiumMotion",true);
     const F32 goal = mBotOpen ? 1.f : 0.f;
-    if (mBotRevealFrom==goal || !motion() || AeloHudPack::reduceDockMotion()) return goal;
+    if (mBotRevealFrom==goal || !motion() || AeloAppearance::tokens.reduceMotion ||
+        AeloHudPack::reduceDockMotion() || !gFocusMgr.getAppHasFocus()) return goal;
     const F32 since = F32(F64(LLFrameTimer::getElapsedSeconds())-mBotSince);
     // It springs open a little past its size, and folds without a bounce.
     if (mBotOpen) return lerp(mBotRevealFrom,goal,AeloSidekickArt::Flight::arrive(since*3.f));
@@ -249,6 +352,7 @@ void Orbit::toggleSidekick()
 
 bool Orbit::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
+    if(mTraceActive)return LLPanel::handleScrollWheel(x,y,clicks);
     if (!mSidekick || !mBuddy->getVisible() || !mBuddy->getRect().pointInRect(x,y))
         return LLPanel::handleScrollWheel(x,y,clicks);
     const F32 current = gSavedSettings.getF32("AeloSidekickSize");
@@ -259,6 +363,7 @@ bool Orbit::handleScrollWheel(S32 x,S32 y,S32 clicks)
 
 void Orbit::dragSidekick(S32 x, S32 y)
 {
+    if (mBotSelecting) return;
     const S32 dx = x - mBotDown.mX, dy = y - mBotDown.mY;
     if (!mBotDragged && llmax(std::abs(dx),std::abs(dy)) < 5) return;
     mBotDragged = true;
@@ -267,6 +372,39 @@ void Orbit::dragSidekick(S32 x, S32 y)
     mLayoutDirty = true;
     layout();
     dirtyRect();
+}
+
+// A drag that started before the ring filled stays a drag, even when paused.
+// A hold can borrow the folded orbit without changing its parked position.
+void Orbit::checkSidekickHold(F64 now)
+{
+    if (!mSidekick || !mBuddy->getVisible() || mPage!=Page::None ||
+        !gFocusMgr.getAppHasFocus() || gFocusMgr.getTopCtrl() || LLModalDialog::activeCount())
+    {
+        if (gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
+        return;
+    }
+    if (mBotDragged || mBotSelecting || now-mBotPressAt<SidekickHUD::holdTime) return;
+    mBotSelecting = true;
+    mBotPeek = !mBotOpen;
+    if (mBotPeek)
+    {
+        toggleSidekick();
+        layout();
+    }
+    dirtyRect();
+}
+
+S32 Orbit::sidekickTarget(S32 x,S32 y) const
+{
+    if (!mBotSelecting || mPointerCovered) return -1;
+    for (S32 i=0;i<S32(mSatellites.size());++i)
+    {
+        const auto* button = mSatellites[i];
+        if (button->getVisible() && button->getEnabled() && button->getRect().pointInRect(x,y))
+            return i;
+    }
+    return -1;
 }
 
 void Orbit::layoutSidekick()
@@ -348,11 +486,12 @@ void Orbit::layoutSidekick()
     const bool available = mPage==Page::None && mBotFullSize>=22;
     place(mBuddy,centered(cx,cy,ll_round(size*.78f),ll_round(size*.84f)),available);
     mBuddy->setToolTip(std::string(mBotOpen ? "Fold Sidekick" : "Open Sidekick")+
-        " · Double-click for Places\nDrag to move · Scroll to resize · Right-click to reset position");
+        " · Double-click for Places\nHold, slide to a tool and release\nDrag to move · Scroll to resize · Right-click to reset position"
+        "\nPet the top of the shell with your pointer");
     for (S32 i=0; i<S32(mSatellites.size()); ++i)
     {
         const F32 angle = SidekickHUD::keyAngle(F32(i));
-        const S32 d = i==5 ? ll_round(diameter*.76f) : diameter;
+        const S32 d = i==SidekickHUD::ToolsKey ? ll_round(diameter*.76f) : diameter;
         const auto box = centered(cx+ll_round(mBotRadiusX*std::cos(angle)),
             cy+ll_round(mBotRadiusY*std::sin(angle)),d,d);
         const bool visible = available && mBotOpen && !(mBotProjected && mSatellites[i]==mOverflow);
@@ -441,14 +580,38 @@ void Orbit::drawSidekick(F64 now, bool still)
         const S32 h = ll_round(3.f+(5.f+15.f*level)*phase);
         rounded(centered(mic.mLeft+108+5*i,y,3,h),1.5f,tone,tone);
     }
-    if (!mBuddy->getVisible()) return;
+    // When a menu takes input the robot stays on stage, with its orbit tucked away.
+    const bool menu=mPage!=Page::None;
+    if (!mBuddy->getVisible() && (!menu || mBotFullSize<22)) return;
     const F32 dt = llclamp(F32(now-mBotFrame),0.f,.1f);
     mBotFrame = now;
     const S32 cx = mBotCenter.mX, cy = mBotCenter.mY;
+    const auto frame = sidekickFrame();
+    const S32 choice=sidekickTarget(mMouse.mX,mMouse.mY);
+    auto* window=mBotWindow.get();
+    const F32 age=F32(now-mBotLaunchAt);
+    LLRect destination;
+    if (age>=0.f && age<1.05f && !mBotHeld)
+    {
+        if (menu) destination=mDrawer;
+        else if (window && window->isShown()) screenRectToLocal(window->calcScreenRect(),&destination);
+    }
+    const bool launching=!destination.isEmpty();
+    const bool chatting=launching && !menu && window && window->getInstanceName()=="im_container";
+    // The hologram draws its own beam. Match the visor to each fresh page,
+    // keeping the camera's dedicated shutter expression.
+    const bool openingPage=mBotProjected && !menu && !window && !mBotHeld &&
+        mBotPage!=SidekickHUD::CameraKey && age>=0.f && age<.85f;
+    const F32 span=F32(llmax(1,frame.getWidth()));
+    const bool pet=mBotPet.stroke(now,(mMouse.mX-cx)/span,(mMouse.mY-cy)/span,
+        !menu && !mPointerCovered && !gFocusMgr.getMouseCapture() && gFocusMgr.getAppHasFocus());
+    const S32 aimX=launching?destination.getCenterX():mMouse.mX;
+    const S32 aimY=launching?destination.getCenterY():mMouse.mY;
     const F32 look = still ? 1.f : 1.f-std::exp(-dt*9.f);
-    mBotLookX += (llclamp((mMouse.mX-cx)/240.f,-1.f,1.f)-mBotLookX)*look;
-    mBotLookY += (llclamp((mMouse.mY-cy)/240.f,-1.f,1.f)-mBotLookY)*look;
-    const bool camera = now<mBotCameraUntil || hot(mSatellites[3]) || (mBotProjected && mBotPage==3) ||
+    mBotLookX += (llclamp((aimX-cx)/240.f,-1.f,1.f)-mBotLookX)*look;
+    mBotLookY += (llclamp((aimY-cy)/240.f,-1.f,1.f)-mBotLookY)*look;
+    const bool camera = now<mBotCameraUntil || hot(mSatellites[SidekickHUD::CameraKey]) ||
+        (mBotProjected && mBotPage==SidekickHUD::CameraKey) ||
         LLFloaterReg::instanceVisible("aelo_photo_studio");
     const bool travel = now<mBotTravelUntil || gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE;
     const bool mail = !gAgent.isDoNotDisturb() && !snoozed() &&
@@ -461,14 +624,26 @@ void Orbit::drawSidekick(F64 now, bool still)
         LLFloaterAeloVolumeMixer::musicPlaying();
     const bool asleep = gAgent.getAFK() || (!mBotOpen && now-mLastInput>10.);
     const bool awake = hot(mBuddy) || mBotHeld || now-mBotSince<1.2;
-    const std::string mood = travel ? "travel" : camera ? "camera" : awake ? "happy" :
+    const std::string mood = travel ? "travel" : chatting ? "chat" : (launching || openingPage) ? "menu" :
+        choice==SidekickHUD::ChatKey ? "chat" : pet ? "love" : camera ? "camera" : awake ? "happy" :
         asleep ? "sleep" : mail ? "mail" : gAgent.getFlying() ? "travel" : now<mBotVoiceUntil || music ? "music" :
         (mFPS>0 && mFPS<12) ? "hot" : "idle";
+    auto& life = AeloSidekickArt::Flight::companion();
+    if (still) life.settle(mood,mBotProjected);
+    else life.step(dt,time,LLVector2(F32(cx),F32(cy)),span,mood,mBotProjected || launching || mBotSelecting);
+    const auto lens=AeloSidekickArt::lens(frame,time);
+    if (launching && !still) SidekickHUD::project(lens,destination,age);
+    if (mBotHeld && !mBotDragged)
+    {
+        const F32 progress=mBotSelecting ? 1.f : still ? 0.f :
+            llclamp(F32((now-mBotPressAt)/SidekickHUD::holdTime),0.f,1.f);
+        SidekickHUD::guide(frame,progress,lens,choice>=0 ? mSatellites[choice]->getRect() : LLRect(),still);
+    }
     // The tools fly out from behind the companion and back in again. Only the
     // pictures travel: each button is where it belongs from the first frame.
     const F32 since = F32(now-mBotSince);
     const F32 drawn = still ? (mBotOpen ? 1.f : 0.f) : mBotOpen ? llmin(1.f,since*2.6f) : llmax(0.f,1.f-since*5.f);
-    if (drawn>0.f)
+    if (drawn>0.f && !menu)
     {
         SidekickHUD::path(cx,cy,mBotRadiusX,mBotRadiusY,time,mLightEffects,mBotProjected,drawn);
         S32 named = -1;
@@ -477,21 +652,23 @@ void Orbit::drawSidekick(F64 now, bool still)
         {
             auto* key = mSatellites[i];
             if (mBotOpen ? !key->getVisible() : mBotProjected && key==mOverflow) continue;
-            const F32 target = mBotOpen && hot(key)?1.f:0.f;
+            const F32 target = mBotOpen && (mBotSelecting ? i==choice : hot(key))?1.f:0.f;
             auto& warmth = mSatelliteHover[i];
-            warmth += (target-warmth)*(still?1.f:1.f-std::exp(-dt*19.f));
-            const F32 t = still ? 1.f : mBotOpen ? llclamp((since-.032f*std::abs(F32(i)-2.f))*3.4f,0.f,1.f) : drawn;
+            warmth += (target-warmth)*(still || mBotSelecting?1.f:1.f-std::exp(-dt*19.f));
+            const F32 t = still ? 1.f : i==choice ? 1.f : mBotOpen ? llclamp((since-.032f*std::abs(F32(i)-3.f))*3.4f,0.f,1.f) : drawn;
             if (t<=.02f) continue;
             const F32 out = mBotOpen ? AeloSidekickArt::Flight::arrive(t) : t*t;
-            const F32 angle = SidekickHUD::keyAngle(lerp(2.f,F32(i),out)), reach = lerp(.34f,1.f,out);
-            const F32 size = (i==5 ? .76f : 1.f)*mBotKeySize*llmin(1.f,.30f+.70f*t);
+            const F32 angle = SidekickHUD::keyAngle(lerp(3.f,F32(i),out)), reach = lerp(.34f,1.f,out);
+            const F32 size = (i==SidekickHUD::ToolsKey ? .76f : 1.f)*mBotKeySize*llmin(1.f,.30f+.70f*t);
             const S32 d = llmax(16,ll_round(size*(1.f+.08f*warmth)));
             const auto box = centered(cx+ll_round(mBotRadiusX*reach*std::cos(angle)),
                 cy+ll_round(mBotRadiusY*reach*std::sin(angle)),d,d);
             const auto icon = i<S32(SidekickHUD::sections.size()) ? SidekickHUD::sections[i].icon : Icon::Apps;
-            SidekickHUD::key(box,icon,warmth,key->hasMouseCapture(),mBotProjected ? i==mBotPage : i==3 && camera,time);
+            const bool active=mBotSelecting ? i==choice : chatting ? i==SidekickHUD::ChatKey :
+                mBotProjected ? i==mBotPage : i==SidekickHUD::CameraKey && camera;
+            SidekickHUD::key(box,icon,warmth,key->hasMouseCapture() || i==choice,active,time);
             if (warmth>.05f && (named<0 || warmth>mSatelliteHover[named])) { named = i; namedBox = box; }
-            if (i==2 && t>=1.f && mUnreadIMs>0 && !gAgent.isDoNotDisturb() && !snoozed())
+            if (i==SidekickHUD::ChatKey && t>=1.f && mUnreadIMs>0 && !gAgent.isDoNotDisturb() && !snoozed())
             {
                 const S32 x = box.mRight-6, badgeY = box.mTop-5;
                 const S32 width = mUnreadIMs>99 ? 26 : 20;
@@ -503,9 +680,7 @@ void Orbit::drawSidekick(F64 now, bool still)
             SidekickHUD::nameTag(named<S32(SidekickHUD::sections.size()) ? SidekickHUD::sections[named].label : "All tools",
                 namedBox,getRect().getWidth(),llmin(1.f,mSatelliteHover[named]));
     }
-    auto& life = AeloSidekickArt::Flight::companion();
-    const auto frame = sidekickFrame();
-    if (still) life.settle(mood,mBotProjected);
-    else life.step(dt,time,LLVector2(F32(cx),F32(cy)),F32(llmax(1,frame.getWidth())),mood,mBotProjected);
     AeloSidekickArt::drawBot(frame,time,mBotLookX,mBotLookY,life);
+    if (mBotSelecting && choice<0)
+        SidekickHUD::nameTag("Slide to a tool",frame,getRect().getWidth(),1.f);
 }

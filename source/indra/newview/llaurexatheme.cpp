@@ -605,10 +605,11 @@ void AurexaTheme::apply()
         colors.setColor("InventoryFocusOutlineColor", m.accent);
     }
     if (const auto style = AurexaGlass::premiumStyle();
-        AeloNativePremium::isIsoline(style) || AeloNativePremium::isSidekick(style))
+        AeloNativePremium::isIsoline(style) || AeloNativePremium::isSidekick(style) || AeloNativePremium::isTrace(style))
     {
         const auto page = AeloNativePremium::Isoline::paper(style);
-        const auto accentInk = page.sidekick ? AeloNativePremium::Sidekick::cobalt() : page.ink;
+        const auto accentInk = AeloNativePremium::isTrace(style) ? AurexaPremium::accent(style) :
+            page.sidekick ? AeloNativePremium::Sidekick::cobalt() : page.ink;
         colors.setColor("AurexaControl", page.face);
         colors.setColor("AurexaText", page.ink);
         colors.setColor("AurexaMuted", page.muted);
@@ -829,6 +830,7 @@ void LLFloaterAurexaTheme::refresh()
         !gSavedSettings.getString("AeloMockupTheme").empty() ? gSavedSettings.getString("AeloMockupTheme") :
         AurexaGlass::whiteMatte() ? "white_matte" : gSavedSettings.getBOOL("AurexaDashboardTheme") ? "dashboard" : gSavedSettings.getBOOL("AurexaGlassTheme") ? "glass" : "modern";
     static const std::map<std::string, std::string> notes{
+        {"trace", "TRACE · Aelo Signature. Open Tools for the city or hold and slide to a shortcut."},
         {"sidekick", "SIDEKICK · Aelo Signature. Double-click your companion for saved places. Drag to move it or scroll to resize."},
         {"meridian", "MERIDIAN · Aelo Signature. Drag the dock clock to hold an hour, or follow your local time or region sun."},
         {"isoline", "ISOLINE White · Aelo Signature. One purchase includes White and Dark."},
@@ -1301,6 +1303,8 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIncludes the full day cycle. Drag the clock to choose an hour.";
                     if (AeloNativePremium::isSidekick(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click Sidekick to fold or unfold the tools. Double-click for Places. Right-click a shortcut to open the full tool.";
+                    if (AeloNativePremium::isTrace(item.id))
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, open Tools and choose a rooftop. Hold and slide to a shortcut, then release to open it. Release in the center to cancel.";
                     LLNotificationsUtil::add("GenericAlertOK", args);
                 });
                 add(favorite ? "Remove from favorites" : "Add to favorites",

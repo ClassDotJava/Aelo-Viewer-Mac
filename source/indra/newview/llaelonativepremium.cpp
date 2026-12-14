@@ -774,6 +774,7 @@ void update()
             artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
             if (isMeridian(id)) AeloCursors::publishGenerated(AeloCursors::meridianNeedle());
             else if (isSidekick(id)) AeloCursors::publishGenerated(AeloCursors::sidekickPointer());
+            else if (isTrace(id)) AeloCursors::publishGenerated(AeloCursors::tracePointer());
             else AeloCursors::clearGenerated();
             AeloAppearance::premiumArtPainted=true;
         }

@@ -12,11 +12,13 @@ using Spot = std::array<F32, 2>;
 
 inline LLColor4 signal()
 {
+    if (isTrace(artwork.id)) return TraceStyle::accent();
     if (isSidekick(artwork.id)) return Sidekick::cobalt();
     return isMeridian(artwork.id) ? Meridian::palette().accent : LLColor4(.98f,.28f,.12f,1.f);
 }
 inline Paper paper(std::string_view id)
 {
+    if (isTrace(id)) return TraceStyle::paper();
     if (isSidekick(id)) return Sidekick::paper();
     Paper page(id == "isoline_dark");
     if (isMeridian(id))
@@ -163,6 +165,7 @@ inline void horizon(const void* who, const LLRect& box, S32 header, F32 wordsFro
     const F32 left = F32(box.mLeft) + 1.f, right = F32(box.mRight) - 1.f, top = F32(box.mTop) - 1.f;
     const F32 wide = right - left, ground = F32(box.mTop - header) + 2.5f, rise = top - ground;
     if (wide < 40.f || rise < 8.f || alpha <= 0.f) return;
+    if (p.trace) return TraceStyle::title(box,header,wordsTo,keys,front,alpha);
     if (p.sidekick) return Sidekick::title(box, header, wordsTo, keys, front, alpha);
     if (p.meridian)
     {
@@ -236,6 +239,7 @@ inline void foot(const LLRect& box, const LLColor4& ink, F32 t)
 // behind it. The hill is decoration above the card; the card itself is unchanged.
 inline void crest(const void* who, const LLRect& box, F32 radius, F32 rise, const Paper& p, F32 alpha, F32 heat = 0.f)
 {
+    if (p.trace) return TraceStyle::window(box,alpha);
     if (box.isEmpty() || alpha <= 0.f) return;
     if (p.sidekick)
     {
@@ -309,6 +313,11 @@ struct Ground
 };
 inline void ground(const void* who, const LLRect& box, F32 level, F32 room, const Paper& p, F32 alpha, bool fill, F32 heat = 0.f, F32 radius = 10.f)
 {
+    if (p.trace)
+    {
+        if (fill) TraceStyle::window(box,alpha);
+        return;
+    }
     if (p.sidekick)
     {
         if (fill) Sidekick::shell(box, radius, alpha);
@@ -392,6 +401,7 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
     LLRect key(box);
     key.stretch(-ll_round(1.4f * down));
     radius = llmin(radius, F32(key.getHeight()) * .5f);
+    if (p.trace) return TraceStyle::button(key, solid, focus, down, hover, alpha, rim);
     if (p.sidekick) return Sidekick::button(key, solid, focus, down, hover, alpha, rim);
     if (p.meridian)
     {
@@ -503,6 +513,12 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
 // The row being pointed at or chosen in a menu, a list or a folder.
 inline void row(const LLRect& box, const Paper& p, F32 hover, F32 chosen, F32 alpha)
 {
+    if (p.trace)
+    {
+        const F32 level=unit(hover+chosen);
+        if (level>0.f) TraceStyle::button(box,false,chosen>.01f,0.f,level,alpha,false);
+        return;
+    }
     if (box.getWidth() < 8 || box.getHeight() < 6) return;
     if (p.sidekick)
     {
@@ -542,6 +558,7 @@ inline void field(const LLRect& box, F32 focus, const Paper& p, F32 alpha)
 {
     const F32 radius = llmin(10.f, box.getHeight() * .34f);
     focus = unit(focus);
+    if (p.trace) return TraceStyle::plate(box,AurexaProfileDraw::mix(p.rule,TraceStyle::accent(),focus),p.face,alpha);
     if (p.sidekick) return Sidekick::field(box, focus, alpha);
     if (p.meridian)
     {
@@ -573,6 +590,13 @@ inline void shelf(F32 left, F32 right, F32 base, F32 low, F32 high, F32 tall, F3
 {
     const F32 wide = right - left;
     if (wide < 20.f || high <= low) return;
+    if (p.trace)
+    {
+        const S32 y=ll_round(base+way);
+        gl_rect_2d(ll_round(left),y+1,ll_round(right),y,p.rule%alpha);
+        gl_rect_2d(ll_round(low),y+2,ll_round(high),y-1,TraceStyle::accent()%alpha);
+        return;
+    }
     if (p.sidekick)
     {
         const S32 y = ll_round(base + way);
