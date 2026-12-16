@@ -55,8 +55,9 @@ uniform int aurexa_black_background; // preserve the live isolation backdrop
 uniform vec4 aeloTraceView; // coverage, motion clock, signal color, gamma-only pass
 uniform sampler2D depthMap;
 uniform vec4 aeloWeather; // rain, snow, haze, ground soak
-uniform vec4 aeloWeatherWind; // world X/Y drift, animation clock, reflections on
-uniform vec4 aeloWeatherState; // snow cover, seconds, floor height, reserved
+uniform vec4 aeloWeatherWind; // world X/Y velocity, animation clock, reflections on
+uniform vec4 aeloWeatherDrift; // integrated X/Y travel in metres (wrapped particles, continuous haze)
+uniform vec4 aeloWeatherState; // snow cover, seconds, floor height, ground animation clock
 uniform vec4 aeloWeatherSteps[16]; // footstep xyz (agent frame), age in seconds
 uniform vec4 aeloWeatherBodies[16]; // nearby avatars: xy centre, feet height, body height (0: unused)
 uniform vec4 aeloWeatherSun; // direction to the light (agent frame), glow
@@ -211,6 +212,93 @@ float aeloWeatherSplash(vec3 origin,vec3 direction,float reach)
     }
     return glow;
 }
+
+// Keep the hash local even at high altitudes. Each metre-wide column
+// has a different vertical offset and descent rate.
+vec4 aeloParticleSeed(vec3 cell)
+{
+    vec4 p=fract(cell.xyzx*vec4(0.1031,0.1030,0.0973,0.1099));
+    p+=dot(p,p.wzxy+33.33);
+    return fract((p.xxyz+p.yzzw)*p.zywx);
+}
+
+float aeloPrecipitation(vec3 eye,vec3 ray,float surface,float pixelAngle,float amount,bool snow)
+{
+    if(amount<=0.0||surface<=0.35)return 0.0;
+    // With speeds in sixteenths of a metre/sec the vertical addresses
+    // repeat exactly after 1024 seconds. Flutter uses whole cycles too.
+    float clock=mod(aeloWeatherWind.z,1024.0);
+    vec3 start=mod(eye-vec3(aeloWeatherDrift.xy,0.0),64.0);
+    if(snow)start+=vec3(17.2,11.5,3.7);
+    float light=0.0;
+    // Walk to each cell boundary. Sampling only at fixed distances skips
+    // drops near the edges and forces them into conspicuous narrow rows.
+    vec3 face=step(vec3(0.0),ray);
+    vec3 invRay=(2.0*face-1.0)/max(abs(ray),vec3(0.000001));
+    float along=snow?0.35:0.9;
+    float limit=min(surface,10.5);
+    for(int i=0;i<24;++i)
+    {
+        if(along>=limit)break;
+        vec3 p=start+ray*along;
+        p.x+=fract(mod(floor(p.y),64.0)*0.618034);
+        vec2 column=mod(floor(p.xy),64.0);
+        float lane=fract(dot(column,vec2(0.06711056,0.00583715)));
+        float offset=fract(52.982*lane);
+        float rate=fract(73.71*lane);
+        float speed=snow?(7.0+floor(rate*10.0))/16.0:(72.0+floor(rate*40.0))/16.0;
+        p.z+=offset+mod(clock*speed,64.0);
+        vec3 local=fract(p);
+        vec3 exitDist=(face-local)*invRay;
+        float entry=along;
+        along+=min(min(exitDist.x,exitDist.y),exitDist.z)+0.0001;
+        vec4 seed=aeloParticleSeed(vec3(column,mod(floor(p.z),64.0)));
+        if(seed.w>0.18+0.82*amount)continue;
+
+        vec3 scatter=snow?vec3(0.68,0.68,0.87):vec3(0.77,0.77,0.66);
+        vec3 center=0.5+(seed.xyz-0.5)*scatter;
+        vec3 delta=center-local;
+        float size=fract(seed.z*19.13+seed.x*7.17);
+        if(snow)
+        {
+            // Different phases keep individual flakes wandering in still air.
+            vec2 wave=abs(2.0*fract(vec2(size,seed.z)+clock*vec2(193.0,259.0)/1024.0)-1.0);
+            delta.xy+=0.20*(smoothstep(vec2(0.0),vec2(1.0),wave)-0.5);
+        }
+        float projected=dot(delta,ray);
+        vec3 miss=delta-ray*projected;
+        float depth=entry+projected;
+        if(dot(miss,miss)>(snow?0.0031:0.033))continue;
+        float coverage;
+        if(snow)
+        {
+            float radius=mix(0.009,0.030,size);
+            float blur=min(0.025,max(depth,0.0)*pixelAngle);
+            coverage=1.0-smoothstep(0.22*radius,radius+blur,length(miss));
+            coverage*=radius/(radius+0.35*blur);
+        }
+        else
+        {
+            // Project a short exposure of the actual velocity onto the
+            // viewing plane. Looking along the fall turns a streak into a dot.
+            vec3 travel=vec3(aeloWeatherWind.xy,-speed)*mix(0.011,0.018,size);
+            vec3 axis=travel-ray*dot(travel,ray);
+            float t=clamp(-dot(miss,axis)/max(dot(axis,axis),1e-8),-1.0,1.0);
+            depth+=t*dot(travel,ray);
+            float width=mix(0.004,0.008,size);
+            float blur=min(0.022,max(depth,0.0)*pixelAngle);
+            coverage=1.0-smoothstep(0.0,width+blur,length(miss+t*axis));
+            coverage*=smoothstep(-1.0,0.45,t)*(1.0-smoothstep(0.65,1.0,t));
+            coverage*=width/(width+0.55*blur);
+        }
+        float fade=smoothstep(snow?0.35:0.9,snow?1.35:2.6,depth);
+        fade*=1.0-smoothstep(7.2,10.5,depth);
+        fade*=smoothstep(0.0,0.12,surface-depth);
+        light=max(light,coverage*fade*mix(0.55,1.0,size));
+    }
+    return light;
+}
+
 vec3 aeloWeatherColor(vec3 color)
 {
     float snowCover=aeloWeatherState.x;
@@ -223,7 +311,7 @@ vec3 aeloWeatherColor(vec3 color)
     vec3 origin=(aeloWeatherInvView*vec4(0.0,0.0,0.0,1.0)).xyz;
     vec3 direction=normalize(mat3(aeloWeatherInvView)*normalize(position));
     vec3 world=(aeloWeatherInvView*vec4(position,1.0)).xyz;
-    float time=aeloWeatherWind.z;
+    float time=aeloWeatherState.w;
     float rain=aeloWeather.x;
     float soak=aeloWeather.w;
 
@@ -309,7 +397,7 @@ vec3 aeloWeatherColor(vec3 color)
         float base=exp(-falloff*max(height,-30.0));
         float integral=abs(rise)>0.01?base*(1.0-exp(-falloff*rise))/(falloff*direction.z):base*distanceToSurface;
         float density=haze*haze*0.11+haze*0.02;
-        float wander=aeloWeatherFbm((origin.xy+direction.xy*min(distanceToSurface,80.0)*0.6)*0.025+aeloWeatherWind.xy*time*0.08);
+        float wander=aeloWeatherFbm((origin.xy+direction.xy*min(distanceToSurface,80.0)*0.6-aeloWeatherDrift.zw)*0.025);
         float mist=1.0-exp(-(density*integral+haze*0.0025*distanceToSurface)*(0.7+0.6*wander));
         vec3 toSun=normalize(aeloWeatherSun.xyz+vec3(0.0,0.0,0.0001));
         float mu=max(dot(direction,toSun),0.0);
@@ -319,58 +407,10 @@ vec3 aeloWeatherColor(vec3 color)
     if(soak>0.0&&!isSky)
         color+=vec3(0.75,0.82,0.9)*aeloWeatherFogTint*min(aeloWeatherSplash(origin,direction,distanceToSurface),1.0)*2.0;
 
-    // Falling rain and snow, anchored in the world: drops live on rings around
-    // the camera's vertical axis and fall straight down (leaning only with the
-    // wind), so turning or tilting the view moves through them instead of
-    // dragging them along with the screen.
-    float rainLight=0.0;
-    float snowLight=0.0;
-    float across=length(direction.xy);
-    if(rain+aeloWeather.y>0.0&&across>0.03)
-    {
-        float azimuth=atan(direction.y,direction.x);
-        float turn=azimuth/6.2831853+0.5;
-        vec2 tangent=vec2(-sin(azimuth),cos(azimuth));
-        float sideWind=dot(-aeloWeatherWind.xy,tangent);
-        for(int layer=0;layer<7;++layer)
-        {
-            float radius=0.45*exp2(float(layer));
-            float along=radius/across;
-            if(along>=distanceToSurface)continue;
-            vec3 point=origin+direction*along;
-            float nearFade=mix(0.35,1.0,min(radius/6.0,1.0))*exp(-radius/90.0);
-            if(rain>0.0)
-            {
-                // Columns a whole number of times around, so there is no seam behind you.
-                float columns=floor(6.2831853*radius/(radius*0.055+0.03));
-                float lean=sideWind*0.22;
-                float fx=turn*columns+lean*point.z/(radius*0.055+0.03);
-                float rowHeight=radius*0.45+0.35;
-                float fy=(point.z+time*9.0)/rowHeight;
-                vec2 cell=vec2(mod(floor(fx),columns),floor(fy));
-                vec3 seed=aeloWeatherHash(vec3(cell,float(layer)+13.0));
-                vec2 delta=vec2(fract(fx),fract(fy))-mix(vec2(0.25),vec2(0.75),seed.xy);
-                float halfLength=clamp((0.28+0.03*radius)/rowHeight,0.04,0.42);
-                float halfWidth=clamp(0.0018*radius/(radius*0.055+0.03),0.012,0.05);
-                float streak=(1.0-smoothstep(halfWidth*0.4,halfWidth,abs(delta.x)))*(1.0-smoothstep(halfLength*0.55,halfLength,abs(delta.y)));
-                rainLight+=streak*(0.3+0.7*seed.z)*nearFade*step(seed.x,0.3+0.65*rain);
-            }
-            if(aeloWeather.y>0.0)
-            {
-                float spacing=radius*0.12+0.06;
-                float columns=floor(6.2831853*radius/spacing);
-                float fx=turn*columns+sideWind*0.12*point.z/spacing;
-                float fy=(point.z+time*0.75)/spacing;
-                vec2 cell=vec2(mod(floor(fx),columns),floor(fy));
-                vec3 seed=aeloWeatherHash(vec3(cell,float(layer)+41.0));
-                vec2 delta=vec2(fract(fx),fract(fy))-mix(vec2(0.22),vec2(0.78),seed.xy);
-                delta+=sin(vec2(time*0.8,time*0.6)+seed.xy*6.283)*0.07;
-                float radiusFlake=mix(0.035,0.085,seed.z)*clamp(0.06/spacing+0.6,0.6,1.4);
-                float flake=1.0-smoothstep(radiusFlake*0.3,radiusFlake,length(delta));
-                snowLight+=flake*nearFade*step(seed.x,0.3+0.7*aeloWeather.y);
-            }
-        }
-    }
+    // Keep the soft edge about one pixel wide across resolutions and zoom.
+    float pixelAngle=2.0*abs(aeloWeatherInvProjection[1][1])/float(textureSize(depthMap,0).y);
+    float rainLight=aeloPrecipitation(origin,direction,distanceToSurface,pixelAngle,rain,false);
+    float snowLight=aeloPrecipitation(origin,direction,distanceToSurface,pixelAngle,aeloWeather.y,true);
     vec3 ambient=aeloWeatherFogTint*1.6+vec3(0.08);
     color+=ambient*min(rainLight*rain,0.6)*0.8;
     color=mix(color,ambient*1.25+vec3(0.35),min(snowLight*aeloWeather.y*0.9,0.92));

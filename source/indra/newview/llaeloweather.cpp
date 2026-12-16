@@ -40,7 +40,28 @@ constexpr const char* keys[]={"AeloWeatherEnabled","AeloWeatherRain","AeloWeathe
 // Newer ones: a look saved before they existed still works.
 constexpr const char* newer[]={"AeloWeatherWindStrength","AeloWeatherGusts"};
 constexpr S32 maxSteps=16;
-LLUUID account,session;F64 previous=0.,nextShelter=0.;F32 phase=0.f;bool sheltered=false;
+LLUUID account,session;F64 previous=0.,nextShelter=0.;bool sheltered=false;
+// Accumulate travel once per frame. A gust or a change on the compass
+// should bend the path ahead without moving all the drops already in view.
+struct Precipitation
+{
+    F64 seconds=0.,east=0.,north=0.;
+    F32 vx=0.f,vy=0.f;
+
+    void advance(F32 dt,const AeloWind::Setting& weather)
+    {
+        if(dt<=0.f)return;
+        const auto gust=AeloWind::at(weather,F32(seconds));
+        const F32 response=.42f/(1.f+.06f*gust.speed());
+        const F32 blend=1.f-std::exp(-dt*4.f);
+        vx+=(gust.x*response-vx)*blend;
+        vy+=(gust.y*response-vy)*blend;
+        east+=vx*dt;
+        north+=vy*dt;
+        seconds+=dt;
+    }
+};
+Precipitation precipitation;
 // Ground state: how soaked it is, and how much snow lies on it.
 F32 soak=0.f,cover=0.f;
 Air breath;F32 gustClock=0.f,open=1.f;
@@ -174,10 +195,11 @@ void tick()
 {
     const F64 now=secondsNow();
     if(account!=gAgent.getID()||session!=gAgent.getSessionID())
-    {account=gAgent.getID();session=gAgent.getSessionID();gSavedSettings.setBOOL("AeloWeatherEnabled",false);phase=0.f;nextShelter=0.;soak=cover=0.f;steps.clear();walkers.clear();}
+    {account=gAgent.getID();session=gAgent.getSessionID();gSavedSettings.setBOOL("AeloWeatherEnabled",false);precipitation={};nextShelter=0.;soak=cover=0.f;steps.clear();walkers.clear();}
     const F32 dt=F32(llclamp(now-previous,0.,.25));
     if(on()&&gFocusMgr.getAppHasFocus()&&!gSavedSettings.getBOOL("AurexaReducedMotion"))
-        phase+=dt*amount("AeloWeatherSpeed",2.f);
+        precipitation.advance(dt*amount("AeloWeatherSpeed",2.f),
+            {amount("AeloWeatherWind",360.f),amount("AeloWeatherWindStrength"),amount("AeloWeatherGusts")});
     previous=now;
     // The ground soaks while it rains and dries slowly afterwards; snow
     // settles while it snows and melts away more slowly still.
@@ -225,7 +247,7 @@ void bindSky(LLGLSLShader& shader,F32 settled)
     // Ground height for the haze: the floor under you.
     F32 floor=camera.getOrigin().mV[VZ]-1.7f;
     if(isAgentAvatarValid())floor=gAgentAvatarp->getPositionAgent().mV[VZ]-1.f;
-    shader.uniform4f(LLStaticHashedString("aeloWeatherState"),settled,F32(std::fmod(secondsNow(),600.)),floor,0.f);
+    shader.uniform4f(LLStaticHashedString("aeloWeatherState"),settled,F32(std::fmod(secondsNow(),600.)),floor,F32(precipitation.seconds));
     // Haze and atmosphere take their colour from the sky and glow toward the sun.
     LLColor3 tint(.32f,.37f,.44f);F32 sunGlow=0.f;LLVector3 light(0.f,0.f,1.f);
     if(auto sky=LLEnvironment::instance().getCurrentSky())
@@ -250,11 +272,14 @@ bool bind(LLGLSLShader& shader,bool permitted)
     const F32 ground=enabled?soak:0.f,settled=enabled?cover:0.f;
     shader.uniform4f(LLStaticHashedString("aeloWeather"),rain,snow,fog,ground);
     if(rain+snow+fog+ground+settled<=0.f)return false;
-    // Where the wind comes from, as the dial shows it. Gusts are left out: the
-    // rain pattern is fixed to the world and would jump with them.
-    const F32 heading=amount("AeloWeatherWind",360.f)*DEG_TO_RAD,tilt=.08f+amount("AeloWeatherWindStrength")*.96f;
-    shader.uniform4f(LLStaticHashedString("aeloWeatherWind"),std::sin(heading)*tilt,std::cos(heading)*tilt,phase,
-        gSavedSettings.getBOOL("AeloWeatherReflections")?1.f:0.f);
+    // Wrap the particle field before converting to float, so even after
+    // hours of weather we keep sub-frame precision. Haze and ground effects
+    // have different periods and use continuous travel and time.
+    shader.uniform4f(LLStaticHashedString("aeloWeatherWind"),precipitation.vx,precipitation.vy,
+        F32(std::fmod(precipitation.seconds,1024.)),gSavedSettings.getBOOL("AeloWeatherReflections")?1.f:0.f);
+    shader.uniform4f(LLStaticHashedString("aeloWeatherDrift"),
+        F32(std::fmod(precipitation.east,64.)),F32(std::fmod(precipitation.north,64.)),
+        F32(precipitation.east),F32(precipitation.north));
     bindSky(shader,settled);
     const auto& camera=LLViewerCamera::instance();
     // Footsteps: position and age, newest first; unused slots are far in the past.

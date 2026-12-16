@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Build and package Aelo with the native macOS/Xcode toolchain."""
 from __future__ import annotations
-import argparse, hashlib, json, os, re, shutil, sys, venv
+import argparse, hashlib, json, os, plistlib, re, shutil, sys, tempfile, venv
 from pathlib import Path
 import build_aurexa as common
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR='build-darwin-universal'
+APP_PATH=Path('newview/Release/Aelo Viewer.app')
+STAMP='aurexa-macos-build.json'
+ARCHITECTURES=('arm64','x86_64')
 
 MIN_XCODE=(26,3)
 
@@ -132,22 +135,100 @@ def build_fingerprint(source,toolchain):
         digest.update(path.name.encode()+b'\0'+path.read_bytes().replace(b'\r\n',b'\n'))
     return digest.hexdigest()
 
-def build_native(source,environment,envdir,fingerprint,force=False,incremental=False):
-    build=source/BUILD_DIR;stamp=build/'aurexa-macos-build.json'
+def slice_identity(environment):
+    return dict(kit_version=common.MANIFEST['aurexa_version'],source_snapshot=source_snapshot(common.MANIFEST),
+                commit=environment.get('GITHUB_SHA',''),build_id=environment.get('AUTOBUILD_BUILD_ID',''))
+
+def check_slice(app,arch,environment):
+    executable=app/'Contents/MacOS/Aelo Viewer'
+    actual=common.run(['lipo','-archs',executable],env=environment,capture=True).split()
+    if actual!=[arch]:
+        raise RuntimeError(f'Expected a single {arch} viewer executable, got {actual}')
+
+def finish_app(source,environment,python,app):
+    common.run([python,source/'indra/newview/replay_encoder.py','--platform','macos-universal',
+                '--cache',source/BUILD_DIR/'packages/aelo-replay-cache','--destination',app/'Contents/MacOS/aelo-replay'],source,environment)
+    from package_macos import validate_bundle
+    return validate_bundle(app,source,common.run,environment)
+
+def mark_complete(stamp,fingerprint,report):
+    stamp.write_text(json.dumps({'complete':True,'fingerprint':fingerprint,'bundle':report,
+        'kit_version':common.MANIFEST['aurexa_version'],'source_snapshot':source_snapshot(common.MANIFEST)},indent=2)+'\n',encoding='utf-8')
+
+def merge_slices(source,environment,root):
+    """Assemble the two CI outputs before signing. Never mark a thin app complete."""
+    from package_macos import macho_files
+    build=source/BUILD_DIR
+    destination=build/APP_PATH
+    if destination.exists() or destination.is_symlink():
+        raise RuntimeError('Merging needs a fresh package workspace. Existing app left unchanged.')
+    verify_source(source,common.MANIFEST)
+    expected=slice_identity(environment)
+    apps={}
+    native={}
+    identities=[]
+    for arch in ARCHITECTURES:
+        folder=root/arch
+        app=folder/APP_PATH
+        metadata=json.loads((folder/STAMP).read_text(encoding='utf-8'))
+        if (metadata.get('stage')!='slice' or metadata.get('complete') is not False or metadata.get('arch')!=arch
+                or not metadata.get('fingerprint') or any(metadata.get(k)!=v for k,v in expected.items())):
+            raise RuntimeError(f'Wrong architecture, build or source for the {arch} slice.')
+        if app.is_symlink() or not app.resolve().is_relative_to(folder.resolve()):
+            raise RuntimeError(f'Invalid app path in {arch} slice.')
+        native[arch]={p.relative_to(app) for p in macho_files(app)}
+        check_slice(app,arch,environment)
+        with (app/'Contents/Info.plist').open('rb') as stream:
+            info=plistlib.load(stream)
+        identities.append((metadata['fingerprint'],info.get('CFBundleIdentifier'),info.get('CFBundleVersion')))
+        apps[arch]=app
+    if identities[0]!=identities[1]:
+        raise RuntimeError('Mac slices differ in toolchain, headers or app version.')
+    if native['arm64']!=native['x86_64']:
+        mismatch=sorted(native['arm64']^native['x86_64'])
+        raise RuntimeError(f'Mac slices have different native components: {mismatch[0]}')
+
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build,prefix='aelo-universal-') as temporary:
+        merged=Path(temporary)/destination.name
+        common.run(['ditto',apps['x86_64'],merged],env=environment)
+        for relative in sorted(native['x86_64']):
+            intel=apps['x86_64']/relative
+            arm=apps['arm64']/relative
+            # Prebuilt dependencies normally already contain both architectures.
+            # Leave them (and Intel-specific VLC helpers) for full validation.
+            archs=common.run(['lipo','-archs',intel],env=environment,capture=True).split()
+            if 'arm64' in archs:continue
+            if 'arm64' not in common.run(['lipo','-archs',arm],env=environment,capture=True).split():continue
+            output=merged/relative
+            common.run(['lipo','-create',intel,arm,'-output',output],env=environment)
+            output.chmod(intel.stat().st_mode & 0o777)
+        report=finish_app(source,environment,sys.executable,merged)
+        merged.rename(destination)
+    mark_complete(build/STAMP,identities[0][0],report)
+    return destination
+
+def build_native(source,environment,envdir,fingerprint,force=False,incremental=False,arch=None):
+    build=source/BUILD_DIR;stamp=build/STAMP
     stamp.parent.mkdir(parents=True,exist_ok=True)
     clean=common.needs_ui_rebuild(stamp,fingerprint,force,incremental)
     stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint,'stage':'cleaning' if clean else 'compiling'})+'\n',encoding='utf-8')
     if clean:common.run([envdir/'bin/cmake','--build',build,'--config','Release','--target','clean'],source,environment)
     else:print('Using incremental compilation; Xcode will rebuild changed files and their dependents.',flush=True)
     stamp.write_text(json.dumps({'complete':False,'fingerprint':fingerprint,'stage':'compiling'})+'\n',encoding='utf-8')
-    common.run([envdir/'bin/autobuild','build','--no-configure','-A','64','-c','ReleaseOS'],source,environment)
-    app=build/'newview/Release/Aelo Viewer.app'
-    common.run([envdir/'bin/python',source/'indra/newview/replay_encoder.py','--platform','macos-universal',
-                '--cache',build/'packages/aelo-replay-cache','--destination',app/'Contents/MacOS/aelo-replay'],source,environment)
-    from package_macos import validate_bundle
-    report=validate_bundle(app,source,common.run,environment)
-    stamp.write_text(json.dumps({'complete':True,'fingerprint':fingerprint,'bundle':report,
-        'kit_version':common.MANIFEST['aurexa_version'],'source_snapshot':source_snapshot(common.MANIFEST)},indent=2)+'\n',encoding='utf-8')
+    command=[envdir/'bin/autobuild','build','--no-configure','-A','64','-c','ReleaseOS']
+    if arch:
+        # Upstream CMake forces a universal project. Forward these settings
+        # through autobuild and cmake --build to Xcode for this invocation only.
+        command+=['--','--','ARCHS='+arch,'ONLY_ACTIVE_ARCH=NO']
+    common.run(command,source,environment)
+    app=build/APP_PATH
+    if arch:
+        check_slice(app,arch,environment)
+        metadata=dict(complete=False,stage='slice',arch=arch,fingerprint=fingerprint,**slice_identity(environment))
+        stamp.write_text(json.dumps(metadata,indent=2)+'\n',encoding='utf-8')
+    else:
+        mark_complete(stamp,fingerprint,finish_app(source,environment,envdir/'bin/python',app))
     return app
 
 def main(argv=None):
@@ -156,9 +237,11 @@ def main(argv=None):
     p.add_argument('--jobs',type=int,default=2)
     p.add_argument('--rust-renderer',action='store_true',help='Include the experimental Rust geometry preview; requires Rust and both Mac targets')
     p.add_argument('--xcode',type=Path,help='Full Xcode app or Developer directory')
-    p.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
+    p.add_argument('--arch',choices=ARCHITECTURES,help='Build one architecture for CI assembly with --compile-only')
     modes=p.add_mutually_exclusive_group()
-    modes.add_argument('--compile-only',action='store_true',help='Stop after validation of the universal app, before signing and packaging')
+    modes.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
+    modes.add_argument('--compile-only',action='store_true',help='Stop before signing and packaging')
+    modes.add_argument('--merge-slices',type=Path,help='Combine matching arm64 and x86_64 outputs in a fresh packaging workspace')
     for mode in ('prepare-only','configure-only','check-only','validate-kit'):modes.add_argument('--'+mode,action='store_true')
     rebuild=p.add_mutually_exclusive_group()
     rebuild.add_argument('--clean-rebuild',action='store_true')
@@ -170,7 +253,7 @@ def main(argv=None):
     if args.jobs<1:p.error('--jobs must be positive')
     if args.notary_profile and not (args.sign_identity or '').startswith('Developer ID Application:'):
         p.error('--notary-profile requires a Developer ID Application signing identity')
-    if args.package_only and (args.compile_only or args.prepare_only or args.configure_only or args.check_only or args.validate_kit):p.error('--package-only cannot be combined with compilation or preparation/check modes')
+    if args.arch and not args.compile_only:p.error('--arch requires --compile-only')
     validate_kit()
     if args.validate_kit:return
     environment=dict(os.environ);work=(args.work_dir or common.default_work_dir('build-work-macos')).expanduser().resolve()
@@ -179,9 +262,12 @@ def main(argv=None):
     toolchain='' if args.prepare_only else preflight(environment,work)
     if args.check_only:print('Mac prerequisites passed.\n'+toolchain);return
     source=work/'viewer';variables=work/'build-variables'
+    if args.merge_slices:
+        print('Validated universal app:',merge_slices(source,environment,args.merge_slices.resolve()),flush=True)
+        return
     if args.package_only:
-        app=source/BUILD_DIR/'newview/Release/Aelo Viewer.app'
-        stamp=source/BUILD_DIR/'aurexa-macos-build.json'
+        app=source/BUILD_DIR/APP_PATH
+        stamp=source/BUILD_DIR/STAMP
         try:
             metadata=json.loads(stamp.read_text(encoding='utf-8'));complete=(metadata.get('complete') is True
                 and metadata.get('kit_version')==common.MANIFEST['aurexa_version']
@@ -207,9 +293,9 @@ def main(argv=None):
     if cache:cache.mkdir(parents=True,exist_ok=True)
     common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python,cache,args.rust_renderer)],source,environment)
     if args.configure_only:print('Configured Xcode project in',source/BUILD_DIR);return
-    app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild,args.incremental)
+    app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild,args.incremental,args.arch)
     if args.compile_only:
-        print('Validated universal app:', app, flush=True)
+        print('Built '+(args.arch or 'universal')+' app:',app,flush=True)
         return
     from package_macos import package_release
     release=package_release(ROOT,source,work,app,common.run,environment,args.sign_identity,args.notary_profile)

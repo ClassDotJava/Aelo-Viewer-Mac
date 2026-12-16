@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: Compiler jobs (auto uses 3 on Intel, 2 on Apple Silicon)
+        description: Compiler jobs per architecture (auto uses 2)
         type: choice
         options: ['auto', '3', '2', '1']
         default: 'auto'
@@ -23,9 +23,9 @@ on:
         options: ['incremental', 'repair']
         default: 'incremental'
       compiler_cache:
-        description: Reuse Xcode compilation cache between runs
+        description: Reuse the Xcode cache for each architecture (optional, can use considerable disk space)
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -33,14 +33,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   macos:
+    name: macOS · ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.mode == 'build' && '["arm64","x86_64"]' || '["configure"]') }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
     outputs:
-      archive: ${{ steps.bundle.outputs.archive }}
-      checksum: ${{ steps.bundle.outputs.checksum }}
+      arm64_sha256: ${{ steps.bundle.outputs.arm64_sha256 }}
+      x86_64_sha256: ${{ steps.bundle.outputs.x86_64_sha256 }}
     env:
       AUTOBUILD_BUILD_ID: ${{ github.run_id }}
       AUTOBUILD_GITHUB_TOKEN: ${{ github.token }}
+      AUREXA_ARCH: ${{ matrix.arch }}
       PYTHONUTF8: '1'
       PYTHONPATH: ${{ github.workspace }}/developer
     steps:
@@ -79,11 +85,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: build-work-macos/compiler-cache
-          key: aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: aelo-native-v2-${{ inputs.runner }}-${{ runner.arch }}-${{ matrix.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-
-      - name: Compile and validate universal app
-        # Keep time for the compiler cache and logs even after a slow compile.
+            aelo-native-v2-${{ inputs.runner }}-${{ runner.arch }}-${{ matrix.arch }}-${{ steps.compiler_cache_key.outputs.key }}-
+      - name: Compile Mac architecture
+        # Each architecture has its own runner and deadline.
         timeout-minutes: 340
         shell: bash
         env:
@@ -94,16 +100,15 @@ jobs:
         run: |
           if [[ "$AUREXA_BUILD_JOBS" == auto ]]; then
             AUREXA_BUILD_JOBS=2
-            if [[ "$RUNNER_ARCH" == X64 ]]; then AUREXA_BUILD_JOBS=3; fi
           fi
           args=(--jobs "$AUREXA_BUILD_JOBS")
-          if [[ "$AUREXA_BUILD_MODE" == configure-only ]]; then args+=(--configure-only); else args+=(--compile-only); fi
+          if [[ "$AUREXA_BUILD_MODE" == configure-only ]]; then args+=(--configure-only); else args+=(--compile-only --arch "$AUREXA_ARCH"); fi
           if [[ "$AUREXA_REBUILD_MODE" == repair ]]; then args+=(--clean-rebuild); else args+=(--incremental); fi
           if [[ "$AUREXA_COMPILER_CACHE" == true && "$AUREXA_BUILD_MODE" == build ]]; then
             args+=(--compiler-cache-dir "$GITHUB_WORKSPACE/build-work-macos/compiler-cache")
           fi
           python -u developer/build_macos.py "${args[@]}" 2>&1 | tee aurexa-macos-build.log
-      - name: Archive validated app and source stamp
+      - name: Archive app slice and source stamp
         id: bundle
         if: inputs.mode == 'build'
         shell: bash
@@ -111,13 +116,13 @@ jobs:
           # Preserve framework symlinks and executable modes across runners.
           tar -cf "$RUNNER_TEMP/aelo-app.tar" -C build-work-macos/viewer/build-darwin-universal \
             aurexa-macos-build.json 'newview/Release/Aelo Viewer.app'
-          echo "archive=mac-app-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          echo "checksum=$(shasum -a 256 "$RUNNER_TEMP/aelo-app.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-      - name: Transfer compiled app to packaging
+          echo "${AUREXA_ARCH}_sha256=$(shasum -a 256 "$RUNNER_TEMP/aelo-app.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer slice to packaging
         if: inputs.mode == 'build'
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.bundle.outputs.archive }}
+          name: mac-app-${{ github.run_id }}-${{ matrix.arch }}
+          overwrite: true
           path: ${{ runner.temp }}/aelo-app.tar
           if-no-files-found: error
           retention-days: 3
@@ -133,7 +138,7 @@ jobs:
           from pathlib import Path
           cache = Path('build-work-macos/compiler-cache')
           size = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file() and not p.is_symlink())
-          # A universal build can exceed 7 GiB before Actions compresses it.
+          # Oversized Xcode caches can take longer to transfer than to rebuild.
           save = cache.is_dir() and 0 < size <= 9 * 1024**3
           print('Xcode compiler cache:', round(size / 1024**2), 'MiB; save:', save)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
@@ -146,13 +151,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: build-work-macos/compiler-cache
-          key: aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: aelo-native-v2-${{ inputs.runner }}-${{ runner.arch }}-${{ matrix.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload build log
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: Aelo-macOS-build-log
+          name: Aelo-macOS-build-log-${{ matrix.arch }}
           overwrite: true
           path: |
             aurexa-macos-build.log
@@ -182,22 +187,32 @@ jobs:
       - name: Restore pinned source for the matching source archive
         shell: bash
         run: python -u developer/build_macos.py --prepare-only 2>&1 | tee aurexa-macos-package.log
-      - name: Download app from this run
+      - name: Download Apple Silicon app from this run
         uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.macos.outputs.archive }}
-          path: ${{ runner.temp }}/aelo-package
-      - name: Verify and restore the compiled app
+          name: mac-app-${{ github.run_id }}-arm64
+          path: ${{ runner.temp }}/aelo-package/arm64
+      - name: Download Intel app from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: mac-app-${{ github.run_id }}-x86_64
+          path: ${{ runner.temp }}/aelo-package/x86_64
+      - name: Verify both slices and assemble the universal app
         shell: bash
         env:
-          EXPECTED_SHA256: ${{ needs.macos.outputs.checksum }}
+          ARM_SHA256: ${{ needs.macos.outputs.arm64_sha256 }}
+          INTEL_SHA256: ${{ needs.macos.outputs.x86_64_sha256 }}
         run: |
-          archive="$RUNNER_TEMP/aelo-package/aelo-app.tar"
-          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          [[ "$(shasum -a 256 "$archive" | cut -d ' ' -f 1)" == "$EXPECTED_SHA256" ]]
-          build=build-work-macos/viewer/build-darwin-universal
-          mkdir -p "$build"
-          tar -xf "$archive" -C "$build"
+          slices="$RUNNER_TEMP/aelo-package"
+          [[ "$ARM_SHA256" =~ ^[0-9a-f]{64}$ && "$INTEL_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          (
+            cd "$slices"
+            printf '%s  arm64/aelo-app.tar\n%s  x86_64/aelo-app.tar\n' "$ARM_SHA256" "$INTEL_SHA256" | shasum -a 256 -c -
+            for arch in arm64 x86_64; do
+              tar -xf "$arch/aelo-app.tar" -C "$arch"
+            done
+          )
+          python -u developer/build_macos.py --merge-slices "$slices" 2>&1 | tee -a aurexa-macos-package.log
       - name: Sign, package and verify DMG
         shell: bash
         run: python -u developer/build_macos.py --package-only 2>&1 | tee -a aurexa-macos-package.log
