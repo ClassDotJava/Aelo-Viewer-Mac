@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: Compiler jobs (use 1 if memory runs out)
+        description: Compiler jobs (auto uses 3 on Intel, 2 on Apple Silicon)
         type: choice
-        options: ['2', '1']
-        default: '2'
+        options: ['auto', '3', '2', '1']
+        default: 'auto'
       runner:
         description: Mac runner (Intel has more memory; both build a universal app)
         type: choice
@@ -35,6 +35,9 @@ jobs:
   macos:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
+    outputs:
+      archive: ${{ steps.bundle.outputs.archive }}
+      checksum: ${{ steps.bundle.outputs.checksum }}
     env:
       AUTOBUILD_BUILD_ID: ${{ github.run_id }}
       AUTOBUILD_GITHUB_TOKEN: ${{ github.token }}
@@ -79,7 +82,9 @@ jobs:
           key: aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-
-      - name: Build universal app and test DMG
+      - name: Compile and validate universal app
+        # Keep time for the compiler cache and logs even after a slow compile.
+        timeout-minutes: 340
         shell: bash
         env:
           AUREXA_BUILD_JOBS: ${{ inputs.jobs }}
@@ -87,15 +92,39 @@ jobs:
           AUREXA_REBUILD_MODE: ${{ inputs.rebuild }}
           AUREXA_COMPILER_CACHE: ${{ inputs.compiler_cache }}
         run: |
+          if [[ "$AUREXA_BUILD_JOBS" == auto ]]; then
+            AUREXA_BUILD_JOBS=2
+            if [[ "$RUNNER_ARCH" == X64 ]]; then AUREXA_BUILD_JOBS=3; fi
+          fi
           args=(--jobs "$AUREXA_BUILD_JOBS")
-          if [[ "$AUREXA_BUILD_MODE" == configure-only ]]; then args+=(--configure-only); fi
+          if [[ "$AUREXA_BUILD_MODE" == configure-only ]]; then args+=(--configure-only); else args+=(--compile-only); fi
           if [[ "$AUREXA_REBUILD_MODE" == repair ]]; then args+=(--clean-rebuild); else args+=(--incremental); fi
           if [[ "$AUREXA_COMPILER_CACHE" == true && "$AUREXA_BUILD_MODE" == build ]]; then
             args+=(--compiler-cache-dir "$GITHUB_WORKSPACE/build-work-macos/compiler-cache")
           fi
           python -u developer/build_macos.py "${args[@]}" 2>&1 | tee aurexa-macos-build.log
+      - name: Archive validated app and source stamp
+        id: bundle
+        if: inputs.mode == 'build'
+        shell: bash
+        run: |
+          # Preserve framework symlinks and executable modes across runners.
+          tar -cf "$RUNNER_TEMP/aelo-app.tar" -C build-work-macos/viewer/build-darwin-universal \
+            aurexa-macos-build.json 'newview/Release/Aelo Viewer.app'
+          echo "archive=mac-app-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(shasum -a 256 "$RUNNER_TEMP/aelo-app.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer compiled app to packaging
+        if: inputs.mode == 'build'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.bundle.outputs.archive }}
+          path: ${{ runner.temp }}/aelo-app.tar
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
       - name: Check compiler cache size
         if: always() && !cancelled() && inputs.compiler_cache && inputs.mode == 'build'
+        continue-on-error: true
         id: compiler_cache_size
         shell: bash
         run: |
@@ -104,7 +133,8 @@ jobs:
           from pathlib import Path
           cache = Path('build-work-macos/compiler-cache')
           size = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file() and not p.is_symlink())
-          save = cache.is_dir() and 0 < size <= 4 * 1024**3
+          # A universal build can exceed 7 GiB before Actions compresses it.
+          save = cache.is_dir() and 0 < size <= 9 * 1024**3
           print('Xcode compiler cache:', round(size / 1024**2), 'MiB; save:', save)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('save=' + str(save).lower() + '\n')
@@ -112,24 +142,18 @@ jobs:
       - name: Save Xcode compilation cache
         if: always() && !cancelled() && steps.compiler_cache_size.outputs.save == 'true'
         continue-on-error: true
+        timeout-minutes: 8
         uses: actions/cache/save@v6
         with:
           path: build-work-macos/compiler-cache
           key: aelo-native-v1-${{ inputs.runner }}-${{ runner.arch }}-${{ steps.compiler_cache_key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Upload Mac test build and matching source
-        if: inputs.mode == 'build'
-        uses: actions/upload-artifact@v7
-        with:
-          name: Aelo-macOS
-          path: dist/**
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
       - name: Upload build log
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: Aelo-macOS-build-log
+          overwrite: true
           path: |
             aurexa-macos-build.log
             aurexa-macos-preflight.log
@@ -137,3 +161,62 @@ jobs:
             build-work-macos/viewer/build-darwin-universal/aurexa-macos-build.json
           if-no-files-found: warn
           retention-days: 7
+
+  package:
+    name: Package universal DMG
+    needs: macos
+    if: inputs.mode == 'build'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    env:
+      AUTOBUILD_BUILD_ID: ${{ github.run_id }}
+      PYTHONUTF8: '1'
+      PYTHONPATH: ${{ github.workspace }}/developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Restore pinned source for the matching source archive
+        shell: bash
+        run: python -u developer/build_macos.py --prepare-only 2>&1 | tee aurexa-macos-package.log
+      - name: Download app from this run
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.macos.outputs.archive }}
+          path: ${{ runner.temp }}/aelo-package
+      - name: Verify and restore the compiled app
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ needs.macos.outputs.checksum }}
+        run: |
+          archive="$RUNNER_TEMP/aelo-package/aelo-app.tar"
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$(shasum -a 256 "$archive" | cut -d ' ' -f 1)" == "$EXPECTED_SHA256" ]]
+          build=build-work-macos/viewer/build-darwin-universal
+          mkdir -p "$build"
+          tar -xf "$archive" -C "$build"
+      - name: Sign, package and verify DMG
+        shell: bash
+        run: python -u developer/build_macos.py --package-only 2>&1 | tee -a aurexa-macos-package.log
+      - name: Upload Mac test build and matching source
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aelo-macOS
+          path: dist/**
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: true
+      - name: Upload packaging log
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aelo-macOS-package-log
+          path: aurexa-macos-package.log
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true

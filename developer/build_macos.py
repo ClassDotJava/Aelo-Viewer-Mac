@@ -158,6 +158,7 @@ def main(argv=None):
     p.add_argument('--xcode',type=Path,help='Full Xcode app or Developer directory')
     p.add_argument('--package-only',action='store_true',help='Package an existing completed Mac build')
     modes=p.add_mutually_exclusive_group()
+    modes.add_argument('--compile-only',action='store_true',help='Stop after validation of the universal app, before signing and packaging')
     for mode in ('prepare-only','configure-only','check-only','validate-kit'):modes.add_argument('--'+mode,action='store_true')
     rebuild=p.add_mutually_exclusive_group()
     rebuild.add_argument('--clean-rebuild',action='store_true')
@@ -169,7 +170,7 @@ def main(argv=None):
     if args.jobs<1:p.error('--jobs must be positive')
     if args.notary_profile and not (args.sign_identity or '').startswith('Developer ID Application:'):
         p.error('--notary-profile requires a Developer ID Application signing identity')
-    if args.package_only and (args.prepare_only or args.configure_only or args.check_only or args.validate_kit):p.error('--package-only cannot be combined with preparation/check modes')
+    if args.package_only and (args.compile_only or args.prepare_only or args.configure_only or args.check_only or args.validate_kit):p.error('--package-only cannot be combined with compilation or preparation/check modes')
     validate_kit()
     if args.validate_kit:return
     environment=dict(os.environ);work=(args.work_dir or common.default_work_dir('build-work-macos')).expanduser().resolve()
@@ -207,6 +208,9 @@ def main(argv=None):
     common.run([envdir/'bin/autobuild','configure','-A','64','-c','ReleaseOS','--',*configure_flags(python,cache,args.rust_renderer)],source,environment)
     if args.configure_only:print('Configured Xcode project in',source/BUILD_DIR);return
     app=build_native(source,environment,envdir,build_fingerprint(source,toolchain),args.clean_rebuild,args.incremental)
+    if args.compile_only:
+        print('Validated universal app:', app, flush=True)
+        return
     from package_macos import package_release
     release=package_release(ROOT,source,work,app,common.run,environment,args.sign_identity,args.notary_profile)
     print('MAC BUILD COMPLETE:',release)
