@@ -36,6 +36,12 @@ inline const Sound* find(std::string_view theme) {
 inline const char* soundSwitch(std::string_view theme) {
     if (theme == "rift") return "AeloRiftSounds";
     if (theme == "wildcard") return "AeloWildCardSounds";
+    if (theme == "graffiti") return "AeloGraffitiSounds";
+    if (theme == "switchboard") return "AeloSwitchboardSounds";
+    if (theme == "papercraft") return "AeloPapercraftSounds";
+    if (theme == "ghostlight") return "AeloGhostlightSounds";
+    if (theme == "typeset") return "AeloTypesetSounds";
+    if (theme == "drift") return "AeloDriftSounds";
     if (theme == "trace") return "AeloTraceSounds";
     if (theme == "koi_garden") return "AeloKoiGardenSounds";
     return nullptr;

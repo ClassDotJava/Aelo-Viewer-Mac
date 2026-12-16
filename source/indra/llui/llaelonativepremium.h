@@ -35,6 +35,12 @@ struct Theme { const char* id; const char* name; const char* purchase; };
 inline constexpr std::array themes{
     Theme{"rift","RIFT","rift_theme"},
     Theme{"wildcard","Wild Card","wildcard_theme"},
+    Theme{"graffiti","Graffiti","graffiti_theme"},
+    Theme{"switchboard","Switchboard","switchboard_theme"},
+    Theme{"papercraft","Papercraft","papercraft_theme"},
+    Theme{"ghostlight","Ghostlight","ghostlight_theme"},
+    Theme{"typeset","TYPESET","typeset_theme"},
+    Theme{"drift","Drift","drift_theme"},
     Theme{"trace","TRACE","trace_theme"},
     Theme{"sidekick","SIDEKICK","sidekick_theme"},
     Theme{"meridian","MERIDIAN","meridian_theme"},
@@ -87,7 +93,12 @@ inline constexpr bool isSidekick(std::string_view id) { return id == "sidekick";
 inline constexpr bool isTrace(std::string_view id) { return id == "trace"; }
 inline constexpr bool isRift(std::string_view id) { return id=="rift"; }
 inline constexpr bool isWildCard(std::string_view id) { return id=="wildcard"; }
-inline constexpr bool isSignature(std::string_view id) { return isRift(id) || isWildCard(id) || isIsoline(id) || isMeridian(id) || isSidekick(id) || isTrace(id); }
+inline constexpr bool isWorld(std::string_view id)
+{
+    return id=="graffiti" || id=="switchboard" || id=="papercraft" || id=="ghostlight" || id=="typeset" || id=="drift";
+}
+inline constexpr bool customFinish(std::string_view id) { return isRift(id) || isWildCard(id) || isWorld(id); }
+inline constexpr bool isSignature(std::string_view id) { return customFinish(id) || isIsoline(id) || isMeridian(id) || isSidekick(id) || isTrace(id); }
 inline const Theme* signaturePurchase(std::string_view purchase)
 {
     const auto* theme = purchasedAs(purchase);
@@ -167,6 +178,7 @@ inline Artwork artwork;
 #include "llaelotracestyle.inc"
 #include "llaelosignaturefinish.inc"
 #include "llaeloisolineland.inc"
+#include "llaelosignaturetitles.inc"
 inline bool artworkLoadFailed=false;
 
 struct CompassSpec { const char* id;F32 wings,wingHeight,trim,crest,roundness; };
@@ -174,6 +186,12 @@ inline constexpr std::array compassSpecs{
     CompassSpec{"mecha_pulse",.19f,.72f,.10f,.18f,.12f},
     CompassSpec{"rift",.17f,.73f,.06f,.16f,.07f},
     CompassSpec{"wildcard",.17f,.73f,.06f,.15f,.19f},
+    CompassSpec{"graffiti",.17f,.73f,.06f,.15f,.19f},
+    CompassSpec{"switchboard",.17f,.73f,.06f,.15f,.19f},
+    CompassSpec{"papercraft",.17f,.73f,.06f,.15f,.19f},
+    CompassSpec{"ghostlight",.17f,.73f,.06f,.15f,.19f},
+    CompassSpec{"typeset",.16f,.69f,.06f,.14f,.19f},
+    CompassSpec{"drift",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"trace",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"sidekick",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"meridian",.16f,.70f,.05f,.14f,.10f},
@@ -1578,7 +1596,7 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
                  const LLColor4& surface,const LLColor4& accent,F32 hover=0.f,bool animate=true)
 {
     if(!find(id)||box.isEmpty())return false;
-    if (isRift(id) || isWildCard(id))
+    if (customFinish(id))
     {
         SignatureFinish::draw(SignatureFinish::paper(id),role,box,alpha,hover,animate);
         return true;
@@ -1874,7 +1892,7 @@ inline void courierLetters(const LLRect& box,F32 alpha,F32 time)
 inline bool scene(std::string_view id,const LLRect& box,F32 alpha,F32 time)
 {
     if(!find(id)||box.isEmpty())return false;
-    if(isRift(id) || isWildCard(id))
+    if(customFinish(id))
     {
         SignatureFinish::edge(SignatureFinish::paper(id),box,time,alpha);
         return true;

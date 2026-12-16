@@ -67,6 +67,11 @@ int noticeColumn();
 LLRect workspaceBounds(LLRect nativeArea);
 LLRect bottomLeftBounds();
 LLRect toastBounds();
+// Native top-aligned notifications use this lane when a Signature world is active.
+LLRect worldToastBounds();
+// The Ghostlight HUD owns the doubles. Neither render path retains avatar data.
+void drawSpiritDoubles();
+F32 spiritSight();
 bool notificationCenter();
 bool suppressNotificationPopups();
 void noticeTyping(const LLUUID& session, const LLUUID& sender, bool typing);

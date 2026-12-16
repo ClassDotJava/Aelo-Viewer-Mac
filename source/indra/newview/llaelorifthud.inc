@@ -340,7 +340,7 @@ public:
         addChild(mGalaxy);
         mKeysHit[Core]->setToolTip(std::string("Hold for Starfall · click to fold · drag to a tool · right-click for pins"));
         mKeysHit[CatchStar]->setToolTip(std::string("Save the place you just left to Planets"));
-        mKeysHit[Quick]->setToolTip(std::string("All tools · right-click for pins"));
+        mKeysHit[Quick]->setToolTip(std::string("Quick tools · right-click for pins"));
         mKeysHit[Voice]->setMouseDownCallback([this](LLUICtrl*,const LLSD&){mVoice=mRun("speak",false);});
         mKeysHit[Voice]->setMouseUpCallback([this](LLUICtrl*,const LLSD&){stopVoice();});
         mKeysHit[Voice]->setToolTip(std::string("Talk · right-click for voice settings"));
@@ -363,6 +363,13 @@ public:
     }
     const LLRect& voiceBox() const {return mBox[Voice];}
     bool front() const {return overlay() || panel();}
+    LLRect allToolsBox() const
+    {
+        if(front() || mBox[Voice].isEmpty())return {};
+        auto box=mBox[Voice];
+        box.translate(3*(mBox[Sounds].getCenterX()-box.getCenterX()),0);
+        return box;
+    }
     void shift(){choose(Shift);}
     void tick(const LLCoordGL& mouse,bool covered);
     void draw() override;
@@ -1039,12 +1046,12 @@ void Hud::layoutNavigator()
         mBox[Clock]=centered(166,mH-48,112,26);
         mBox[Pulse]=centered(264,mH-48,80,26);
     }
-    // The three stars sit on the lower arc. Include the caption in each target.
-    const S32 step=compact?llmin(62,(mW-158)/3):66;
+    // Keep a fourth star on the navigator even when the tool orbit folds.
+    const S32 step=compact?llmin(49,(mW-158)/4):50;
     const S32 lift=mLabels?7:0;
     const auto star=[&](S32 i){
         return centered((compact?78:108)+step/2+i*step,
-                        mH-(compact?52:86)+(i-1)*(i-1)*(compact?5:6)-lift,step-2,compact?34:36);
+                        mH-(compact?52:86)+(i==0?(compact?5:6):0)-lift,step-2,compact?34:36);
     };
     mBox[Voice]=star(0);
     mBox[Sounds]=star(1);
@@ -1059,7 +1066,7 @@ void Hud::paintNavigator()
     const S32 cx=dial.getCenterX(),cy=dial.getCenterY();
     const F32 radius=compact?26.f:41.f,hot=mHeat[Location];
     const auto night=rgb(0x0A081E),ice=rgb(0x94E9FF),iris=rgb(0xC9BDFF),dawn=rgb(0xFFBEA4);
-    const S32 mid=mBox[Sounds].getCenterX(),span=mid-mBox[Voice].getCenterX();
+    const S32 span=mBox[Sounds].getCenterX()-mBox[Voice].getCenterX(),mid=mBox[Sounds].getCenterX()+span/2;
     const F32 band=compact?36.f:52.f;
     const S32 base=mBox[Sounds].getCenterY()+(mLabels?7:0);
     const F32 dialX=F32(cx),dialY=F32(cy),controlsX=F32(mid);
@@ -1109,7 +1116,7 @@ void Hud::paintNavigator()
     const S32 bearing=(ll_round(mHeading)%360+360)%360;
     caption(std::to_string(bearing)+"\xC2\xB0",cx,cy-(compact?22:34),compact?32:38,.84f);
     const auto region=canLocate() && gAgent.getRegion()?gAgent.getRegion()->getName():std::string("Location hidden");
-    caption(region,mid,mH-(compact?21:24),3*span-12,compact?1.1f:1.3f);
+    caption(region,mid,mH-(compact?21:24),4*span-12,compact?1.1f:1.3f);
     if(!mBox[Clock].isEmpty())
     {
         if(mNow>=mNextStatus)
@@ -1707,6 +1714,7 @@ void Hud::draw()
 void Orbit::sleepRift()
 {
     if(!mRiftActive)return;
+    if(mPage==Page::Tools)show(Page::None);
     mRift->sleep();
     mRift->setVisible(false);
     mRiftActive=false;
@@ -1749,7 +1757,7 @@ bool Orbit::updateRift(const LLCoordGL& mouse)
         mRift->setVisible(true);
     }
     for(auto* child:*getChildList())
-        if(child!=mRift && child!=mVoiceAnchor && !dynamic_cast<LLChicletBar*>(child) && child->getVisible())child->setVisible(false);
+        if(child!=mRift && child!=mVoiceAnchor && child->getVisible() && !launcherChild(child) && !dynamic_cast<LLChicletBar*>(child))child->setVisible(false);
     mRift->tick(mouse,pointerCoveredAt(mouse.mX,mouse.mY));
     if(mRift->front())
     {

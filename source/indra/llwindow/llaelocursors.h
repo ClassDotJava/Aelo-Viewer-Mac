@@ -13,7 +13,8 @@
 
 namespace AeloCursors
 {
-enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace, Rift, WildCard };
+enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace, Rift, WildCard,
+                   Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift };
 struct Design
 {
     ECursorType type;
@@ -64,8 +65,9 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
 // Generated-only native themes reserve a cache slot without claiming bundled files.
-inline constexpr std::array<std::string_view,8> generatedThemes{
-    "pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace", "rift", "wildcard"};
+inline constexpr std::array<std::string_view,14> generatedThemes{
+    "pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace", "rift", "wildcard",
+    "graffiti", "switchboard", "papercraft", "ghostlight", "typeset", "drift"};
 inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
 // The OS cursor caches have a separate slot for each wing position, including
 // resized pointers on Windows. Animation never replaces handles in use.
@@ -73,7 +75,7 @@ inline constexpr std::size_t dragonflyPoses = 3;
 inline constexpr std::size_t firstPose = themePacks.size()+generatedThemes.size();
 inline constexpr std::size_t generatedStyleCount = firstPose+dragonflyPoses;
 inline std::size_t wingFrame=0;
-static_assert(std::size_t(Style::WildCard) == firstGeneratedStyle + generatedThemes.size() - 1);
+static_assert(std::size_t(Style::Drift) == firstGeneratedStyle + generatedThemes.size() - 1);
 inline std::size_t generatedIndex(Style selected)
 {
     if(selected==Style::KoiGarden && wingFrame) return firstPose+wingFrame-1;
@@ -404,6 +406,137 @@ inline GeneratedArtwork wildCardPointer()
         const float pip=dy<0.f?std::hypot(dx-2.f,dy+1.1f)-2.44f:dx+.92f*dy-4.2f;
         if (!link && pip<1.72f) color=pip>.76f?ink:ivory;
         if (pip<0.f) color=dy>1.2f?0x8b1727u:red;
+        return color;
+    });
+}
+
+inline GeneratedArtwork graffitiPointer()
+{
+    return signaturePointer("graffiti",0x4752414646495400ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x160e1du, paper=0xfff9e6u, pink=0xff2c81u, lime=0xe3ff18u;
+        const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
+        // Die-cut lightning sticker with an offset second ink pass and paint drops.
+        const float bolt=std::max(std::min(.55f*t-std::abs(s),14.f-.34f*s-t),
+                                   std::min(t-10.f-.35f*s,3.4f-std::abs(s+.24f*(t-12.f))-.19f*(t-12.f)));
+        unsigned color=0;
+        if(t>-.6f && bolt>-2.f)
+            color=bolt<-1.f?paper:bolt<.55f?ink:s>2.f || t>15.f?(link?lime:pink):(link?pink:lime);
+        const float fleck=std::min(std::hypot(x-19.f,y-7.f)-2.3f,std::hypot(x-22.f,y-13.f)-1.25f);
+        if(fleck<1.05f)color=fleck>0.f?ink:link?lime:pink;
+        if(link)
+        {
+            const float star=std::sqrt(std::abs(x-6.f)) + std::sqrt(std::abs(y-21.f));
+            if(star<2.4f)color=star>1.82f?ink:paper;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork switchboardPointer()
+{
+    return signaturePointer("switchboard",0x5357495443484200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned walnut=0x301e17u, bone=0xffefd3u, copper=0xe27d41u, mint=0x75f6c1u;
+        const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
+        const float trim=std::min(.44f*t-std::abs(s),14.f+.6f*std::abs(s)-t);
+        unsigned color=0;
+        if(t>-.6f && trim>-.98f)color=trim<.14f?walnut:trim<1.4f?copper:bone;
+        const float u=x-14.f,v=y-18.f,r=std::hypot(u,v);
+        if(r<8.6f)
+        {
+            // Machined reel, with the three cutouts advancing over a link.
+            const float a=link?v:u,b=link?-u:v;
+            const float hole=std::min(std::hypot(a,b+4.6f),std::hypot(std::abs(a)-4.f,b-2.3f));
+            color=r>7.3f?walnut:r>6.6f?bone:hole<1.95f?walnut:r<1.65f?(link?mint:copper):
+                  link?mint:v<0.f?bone:0xceae7cu;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork papercraftPointer()
+{
+    return signaturePointer("papercraft",0x5041504552494e00ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x302722u, paper=0xfff1d2u, fold=0xbb3e2bu, vermilion=0xf77945u;
+        const float t=.72f*x+.694f*y,s=.694f*x-.72f*y;
+        const float wing=std::min(t*(link?.52f:.43f)-std::abs(s),16.f+.82f*std::abs(s)-t);
+        unsigned color=0;
+        if(t>-.6f && t<25.f && wing>-.85f)
+            color=wing<.18f || t>24.1f?edge:wing<1.08f?paper:
+                  s<-.08f*t?(link?paper:vermilion):s<.05f*t?fold:(link?vermilion:paper);
+        if(link)
+        {
+            const float trail=std::min(std::hypot(x-17.f,y-17.f),std::hypot(x-21.f,y-20.f));
+            if(trail<1.65f)color=trail>.98f?edge:paper;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork ghostlightPointer()
+{
+    return signaturePointer("ghostlight",0x47484f53544c5400ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x0b2427u, brass=0xebc384u, pearl=0xfff5dcu, glow=0x7affedu;
+        const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
+        const float nib=std::min(.37f*t-std::abs(s),18.f-t);
+        unsigned color=0;
+        if(t>-.6f && nib>-.9f)color=nib<.12f?ink:nib<1.35f?brass:s<0.f?pearl:glow;
+        const float u=x-14.f,v=y-18.f,r=std::hypot(u,v);
+        if(r<9.f)
+        {
+            const float iris=std::sqrt(std::abs(u))+std::sqrt(std::abs(v));
+            color=r>8.f?ink:r>6.8f?brass:iris<(link?2.6f:2.15f)?pearl:
+                  iris<2.9f || (link && r<5.f)?glow:ink;
+        }
+        if(link && std::abs(x-21.f)+std::abs(y-9.f)<2.5f)color=brass;
+        return color;
+    });
+}
+
+inline GeneratedArtwork driftPointer()
+{
+    return signaturePointer("drift",0x44524946544B5900ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x101012u, blue=0x235FF4u, white=0xFFFFFFu;
+        const float t=.53f*x+.848f*y, s=std::abs(.848f*x-.53f*y);
+        const float head=std::min(.46f*t-s,13.f+.44f*s-t);
+        const float stem=std::min(std::min(t-10.f,21.f-t),1.6f-s);
+        const float edge=std::max(head,stem);
+        unsigned color=edge<-1.f?0u:edge<0.f?white:link?blue:ink;
+        if(link)
+        {
+            // The studio badge opens beside the arrow. Keep the tip anchored.
+            const float u=x-20.f,v=y-8.f;
+            const float radius=5.8f+.36f*std::cos(8.f*std::atan2(v,u));
+            const float d=std::hypot(u,v);
+            const bool chevron=std::abs(v)<2.5f && std::abs(u+std::abs(v)+.5f)<.95f;
+            const bool cursor=std::abs(v-2.f)<.65f && u>.25f && u<3.5f;
+            if(d<radius+.9f)color=d>radius || chevron || cursor?white:blue;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork typesetPointer()
+{
+    return signaturePointer("typeset",0x5459504553455400ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x151514u, paper=0xf2f0e7u, vermilion=0xfc5528u;
+        // A printer's arrow. Its nib is stationary when a link turns the
+        // registration dot into a crosshair.
+        const float t=.6f*x+.8f*y, s=std::abs(.8f*x-.6f*y);
+        const float tip=std::min(.44f*t-s,14.f+.48f*s-t);
+        const float stem=std::min(std::min(t-11.f,23.f-t),1.94f-s);
+        const float edge=std::max(tip,stem);
+        unsigned color=edge<-.95f?0u:edge<0.f?ink:edge<1.04f?paper:ink;
+        const float u=std::abs(x-21.f), v=std::abs(y-8.f), d=std::hypot(u,v);
+        if(link && std::max(u,v)<6.f && std::min(u,v)<1.45f)
+            color=std::min(u,v)<.8f?ink:paper;
+        if(d<(link?4.5f:3.4f))
+            color=d>(link?3.6f:2.5f)?paper:link && d<1.25f?ink:vermilion;
         return color;
     });
 }

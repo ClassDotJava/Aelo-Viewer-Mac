@@ -171,7 +171,14 @@ inline bool enabled(const LLView* view = nullptr)
         if (parent->getName().find("aurexa_art_preview_") == 0) return false;
     // These styles also skin the native login controls.
     for (auto* parent = view; parent; parent = parent->getParent())
+    {
+        if (parent->getName() == "login_card")
+        {
+            static LLUICachedControl<bool> flux("AeloLoginFlux", false), home("AeloLoginAccountHome", true);
+            if (flux() && home()) return false;
+        }
         if (parent->getName() == "panel_login") return loginStyle();
+    }
     return true; // Every Aelo presentation now covers native widgets too.
 }
 // Both signature finishes share widget geometry and interaction states.

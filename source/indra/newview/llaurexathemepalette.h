@@ -15,6 +15,7 @@ struct Palette {
 };
 void refresh();
 void setWildCardDark(bool dark);
+void setTypesetPaper(bool paper);
 // Sets the shared look every free theme is drawn from.
 void useStandardLook(const std::string& theme);
 void updateEnvironment();

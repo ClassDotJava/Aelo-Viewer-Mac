@@ -40,6 +40,24 @@ constexpr auto riftCues = std::to_array<HudCue>({
 constexpr auto cardCues = std::to_array<HudCue>({
 #include "llaelowildcardsounds.inc"
 });
+constexpr auto graffitiCues = std::to_array<HudCue>({
+#include "llaelograffitisounds.inc"
+});
+constexpr auto switchboardCues = std::to_array<HudCue>({
+#include "llaeloswitchboardsounds.inc"
+});
+constexpr auto papercraftCues = std::to_array<HudCue>({
+#include "llaelopapercraftsounds.inc"
+});
+constexpr auto ghostlightCues = std::to_array<HudCue>({
+#include "llaeloghostlightsounds.inc"
+});
+constexpr auto typesetCues = std::to_array<HudCue>({
+#include "llaelotypesetsounds.inc"
+});
+constexpr auto driftCues = std::to_array<HudCue>({
+#include "llaelodriftsounds.inc"
+});
 
 // Decode-ready files are staged by the worker once per bank, never during
 // pointer motion. Only the main loop touches audio engine records.
@@ -55,6 +73,12 @@ CueBank<AeloAppearance::sounds> modernAudio;
 CueBank<traceCues> traceAudio;
 CueBank<riftCues> riftAudio;
 CueBank<cardCues> cardAudio;
+CueBank<graffitiCues> graffitiAudio;
+CueBank<switchboardCues> switchboardAudio;
+CueBank<papercraftCues> papercraftAudio;
+CueBank<ghostlightCues> ghostlightAudio;
+CueBank<typesetCues> typesetAudio;
+CueBank<driftCues> driftAudio;
 
 template<const auto& Sounds>
 void CueBank<Sounds>::prepare()
@@ -191,7 +215,8 @@ void AurexaAudio::playTrace(std::string_view cue, int index)
 void AurexaAudio::reserveSignatureClick()
 {
     const auto theme = AurexaGlass::premiumStyle();
-    if ((theme == "rift" || theme == "wildcard") && useHudCues()) AurexaSound::claimClick();
+    if ((theme == "rift" || theme == "wildcard" ||
+         theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" || theme == "typeset" || theme == "drift") && useHudCues()) AurexaSound::claimClick();
 }
 
 void AurexaAudio::playSignature(std::string_view cue, int index)
@@ -199,6 +224,12 @@ void AurexaAudio::playSignature(std::string_view cue, int index)
     const auto theme = AurexaGlass::premiumStyle();
     if (theme == "rift") playHudCue(riftAudio, theme, cue, index);
     else if (theme == "wildcard") playHudCue(cardAudio, theme, cue, index);
+    else if (theme == "graffiti") playHudCue(graffitiAudio, theme, cue, index);
+    else if (theme == "switchboard") playHudCue(switchboardAudio, theme, cue, index);
+    else if (theme == "papercraft") playHudCue(papercraftAudio, theme, cue, index);
+    else if (theme == "ghostlight") playHudCue(ghostlightAudio, theme, cue, index);
+    else if (theme == "typeset") playHudCue(typesetAudio, theme, cue, index);
+    else if (theme == "drift") playHudCue(driftAudio, theme, cue, index);
 }
 
 void AurexaAudio::updateLogin()
@@ -209,6 +240,12 @@ void AurexaAudio::updateLogin()
     if (theme == "trace" && gSavedSettings.getBOOL("AeloTraceSounds")) traceAudio.prepare();
     else if (theme == "rift" && gSavedSettings.getBOOL("AeloRiftSounds")) riftAudio.prepare();
     else if (theme == "wildcard" && gSavedSettings.getBOOL("AeloWildCardSounds")) cardAudio.prepare();
+    else if (theme == "graffiti" && gSavedSettings.getBOOL("AeloGraffitiSounds")) graffitiAudio.prepare();
+    else if (theme == "switchboard" && gSavedSettings.getBOOL("AeloSwitchboardSounds")) switchboardAudio.prepare();
+    else if (theme == "papercraft" && gSavedSettings.getBOOL("AeloPapercraftSounds")) papercraftAudio.prepare();
+    else if (theme == "ghostlight" && gSavedSettings.getBOOL("AeloGhostlightSounds")) ghostlightAudio.prepare();
+    else if (theme == "typeset" && gSavedSettings.getBOOL("AeloTypesetSounds")) typesetAudio.prepare();
+    else if (theme == "drift" && gSavedSettings.getBOOL("AeloDriftSounds")) driftAudio.prepare();
     const bool login = LLStartUp::getStartupState() == STATE_LOGIN_WAIT;
     auto* source = gAudiop->findAudioSource(sourceID);
     const bool muted = gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteMusic") ||

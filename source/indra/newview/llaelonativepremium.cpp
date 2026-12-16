@@ -777,6 +777,12 @@ void update()
             else if (isTrace(id)) AeloCursors::publishGenerated(AeloCursors::tracePointer());
             else if (isRift(id)) AeloCursors::publishGenerated(AeloCursors::riftPointer());
             else if (isWildCard(id)) AeloCursors::publishGenerated(AeloCursors::wildCardPointer());
+            else if (id=="graffiti") AeloCursors::publishGenerated(AeloCursors::graffitiPointer());
+            else if (id=="switchboard") AeloCursors::publishGenerated(AeloCursors::switchboardPointer());
+            else if (id=="papercraft") AeloCursors::publishGenerated(AeloCursors::papercraftPointer());
+            else if (id=="ghostlight") AeloCursors::publishGenerated(AeloCursors::ghostlightPointer());
+            else if (id=="typeset") AeloCursors::publishGenerated(AeloCursors::typesetPointer());
+            else if (id=="drift") AeloCursors::publishGenerated(AeloCursors::driftPointer());
             else AeloCursors::clearGenerated();
             AeloAppearance::premiumArtPainted=true;
         }

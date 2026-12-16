@@ -461,6 +461,13 @@ public:
     bool overlayOpen() const {return mDealer->active() || mWindow[0].id!=none || mWindow[1].id!=none;}
     S32 height() const {return mBottom;}
     LLRect voiceBox() const {return mBox[Talk];}
+    LLRect allToolsBox() const
+    {
+        if(overlayOpen() || mBox[Options].isEmpty())return {};
+        auto box=mBox[Options];
+        box.translate(box.getCenterX()-mBox[Sound].getCenterX(),0);
+        return box;
+    }
     bool key(KEY key,MASK mask,bool repeated);
     bool handleKeyHere(KEY code,MASK mask) override
     {
@@ -900,10 +907,10 @@ void Hud::layout(F32 dt)
     if(mNarrow && mWindow[1-mFront].id!=none)close(1-mFront);
     const S32 pad=mNarrow?10:llclamp(mWidth/32,16,38);
     const S32 half=mWidth/2;
-    const S32 step=mNarrow?38:49;
+    const S32 step=mNarrow?38:llmin(49,(half-144-pad)/4);
     const S32 y=mHeight-(mNarrow?27:37);
     for(S32 i=0;i<3;++i)
-        mBox[Talk+i]=centered(mWidth-pad-(2-i)*step-step/2,y,step-6,step-6);
+        mBox[Talk+i]=centered(mWidth-pad-(3-i)*step-step/2,y,step-6,step-6);
     const S32 brand=llmin(mCompact?166:220,mBox[Talk].mLeft-pad-5);
     if(brand>48)mBox[Profile]=centered(pad+brand/2,y,brand,ll_round(brand*.362f));
     mBox[Location]=centered(half,mNarrow?mHeight-71:y,llmin(275,mWidth-20),mNarrow?31:58);
@@ -1555,6 +1562,7 @@ void Hud::draw()
 void Orbit::sleepWildCard()
 {
     if(!mWildCardActive)return;
+    if(mPage==Page::Tools)show(Page::None);
     mWildCard->sleep();
     mWildCard->setVisible(false);
     mWildCardActive=false;
@@ -1598,7 +1606,7 @@ bool Orbit::updateWildCard(const LLCoordGL& mouse)
         mWildCard->setVisible(true);
     }
     for(auto* child:*getChildList())
-        if(child!=mWildCard && child!=mVoiceAnchor && !dynamic_cast<LLChicletBar*>(child) && child->getVisible())child->setVisible(false);
+        if(child!=mWildCard && child!=mVoiceAnchor && child->getVisible() && !launcherChild(child) && !dynamic_cast<LLChicletBar*>(child))child->setVisible(false);
     mWildCard->tick(mouse,pointerCoveredAt(mouse.mX,mouse.mY),first);
     if(mWildCard->overlayOpen())
     {

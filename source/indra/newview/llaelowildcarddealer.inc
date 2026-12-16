@@ -924,7 +924,7 @@ void Dealer::flourish(const Card& c,F32 t)
 }
 void Dealer::paintMix()
 {
-    const S32 w=h.mWidth,n=S32(chosen.size());
+    const S32 n=S32(chosen.size());
     const F32 t=h.mMotion?unit((h.mClock-start)/.83f):1.f;
     const F32 turn=smooth((t-.36f)/.64f),stack=std::sin(F_PI*smooth(t/.70f));
     const F32 room=form-formW*.5f;

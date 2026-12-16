@@ -184,6 +184,20 @@ void AurexaThemePalette::updateEnvironment()
     static LLCachedControl<bool> cardMotion(gSavedSettings,"AeloWildCardMotion",true);
     AeloNativePremium::SignatureFinish::riftMotion=riftMotion;
     AeloNativePremium::SignatureFinish::cardMotion=cardMotion;
+    static LLCachedControl<bool> graffitiMotion(gSavedSettings,"AeloGraffitiMotion",true);
+    static LLCachedControl<bool> switchboardMotion(gSavedSettings,"AeloSwitchboardMotion",true);
+    static LLCachedControl<bool> papercraftMotion(gSavedSettings,"AeloPapercraftMotion",true);
+    static LLCachedControl<bool> ghostlightMotion(gSavedSettings,"AeloGhostlightMotion",true);
+    static LLCachedControl<bool> typesetMotion(gSavedSettings,"AeloTypesetMotion",true);
+    static LLCachedControl<bool> driftMotion(gSavedSettings,"AeloDriftMotion",true);
+    AeloNativePremium::SignatureFinish::worldMotion =
+        liveTheme=="graffiti" ? bool(graffitiMotion) :
+        liveTheme=="switchboard" ? bool(switchboardMotion) :
+        liveTheme=="papercraft" ? bool(papercraftMotion) :
+        liveTheme=="ghostlight" ? bool(ghostlightMotion) :
+        liveTheme=="typeset" ? bool(typesetMotion) :
+        liveTheme=="drift" ? bool(driftMotion) :
+        true;
     static std::string previousTheme;
     if(previousTheme!=liveTheme){previousTheme=liveTheme;refresh();}
     const auto livePack=AeloHudPack::activeId();
@@ -219,6 +233,12 @@ void AurexaThemePalette::setWildCardDark(bool dark)
     refresh();
 }
 
+void AurexaThemePalette::setTypesetPaper(bool paper)
+{
+    gSavedSettings.setBOOL("AeloTypesetPaper",paper);
+    refresh();
+}
+
 void AurexaThemePalette::refresh(){
  using namespace AeloAppearance;
  ensure();
@@ -228,6 +248,7 @@ void AurexaThemePalette::refresh(){
      nextEnvironmentCheck = LLFrameTimer::getTotalSeconds() + 2.;
  }
  wildCardDark=gSavedSettings.getBOOL("AeloWildCardDark");
+ typesetPaper=gSavedSettings.getBOOL("AeloTypesetPaper");
  Palette next;const auto theme=key();const auto entry=manifests[theme];const auto tokens=entry["palette"];
  next.compass=&RPCompassStyle::forTheme(theme);
  next.compassAnimated=entry["premium"].asBoolean();
@@ -250,7 +271,7 @@ void AurexaThemePalette::refresh(){
  const auto font=tokens["font"].asString();if(font=="SansSerif"||font=="Monospace"||font=="AurexaGothic"||font=="AurexaCafe")next.font=font;
  const auto style=entry["hud"]["frame_style"].asString();if(style=="organic"||style=="glossy"||style=="block")next.frameStyle=style;
  const auto fill=entry["hud"]["fill_style"].asString();if(fill=="smooth"||fill=="segmented"||fill=="angled")next.fillStyle=fill;
- const bool signatureFace=premium && (AeloNativePremium::isWildCard(theme) || AeloNativePremium::isRift(theme));
+ const bool signatureFace=premium && AeloNativePremium::customFinish(theme);
  if(signatureFace)
  {
      const auto page=AeloNativePremium::SignatureFinish::paper(theme);
