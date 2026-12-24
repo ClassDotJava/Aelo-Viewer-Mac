@@ -93,7 +93,7 @@ class Hud final : public SignaturePanel
     std::string mPlace,mClock,mCrowd,mBalance,mNote,mMore;
     S32 mW=0,mH=0,mHot=None,mUnread=0,mNews=0,mSlide=None,mFocus=None;
     U32 mTold=0;
-    F32 mK=1.f,mAge=0.f,mSheet=0.f,mUnit=1.f,mWaited=0.f,mUndrawn=0.f,mAsked=0.f,mBadge=9.f,mPurse=108.f,mWide=372.f,mFrom=0.f,mTo=1.f,mNamed=-1.f;
+    F32 mK=1.f,mAge=0.f,mSheet=0.f,mUnit=1.f,mWaited=0.f,mUndrawn=0.f,mAsked=0.f,mBadge=9.f,mPurse=108.f,mWide=372.f,mFrom=0.f,mTo=1.f;
     AeloMotion::Spring mMouth;
     F64 mNow=0.,mLast=0.,mReadAt=0.,mUntil=0.,mSince=0.,mSnipAt=0.;
     bool mMotion=false,mFocused=false,mTalking=false,mSettings=false,mPrivate=true;
