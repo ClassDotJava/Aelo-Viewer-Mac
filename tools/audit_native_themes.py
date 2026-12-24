@@ -28,6 +28,7 @@ def audit():
     for theme in themes:
         id=theme['id'];errors=[];warnings=[]
         file=NV/f'skins/default/textures/aurexa/native-premium-v1/{id}.png'
+        if not file.is_file() and f'aurexa/native-premium-v1/{id}.png' in json.loads((NV/'app_settings/aurexa_shop_art_downloads.json').read_bytes())['files']:continue
         data=file.read_bytes()
         width,height,depth,kind=struct.unpack('>IIBB',data[16:26])
         if data[:8]!=b'\x89PNG\r\n\x1a\n' or depth!=8 or kind!=6:
