@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED={'.git','__pycache__','node_modules','.DS_Store'}
 LOCAL_OUTPUTS={'AELO_SOURCE_REPORT.txt','aurexa-build-log.txt','aurexa-launch-output.txt','START_AUREXA.cmd'}
-TREES=('developer','tests','.github','blender_addon','docs','tools')
+TREES=('developer','tests','.github','blender_addon','docs')
 SUFFIXES={'.py','.txt','.md'}
 def prepare(root,destination):
     root=root.resolve();destination=destination.resolve()
