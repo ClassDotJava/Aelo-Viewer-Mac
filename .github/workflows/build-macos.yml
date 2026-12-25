@@ -26,14 +26,20 @@ on:
         description: Reuse the Xcode cache for each architecture (optional, can use considerable disk space)
         type: boolean
         default: false
+      finished_compile:
+        description: Skip compiling and package an earlier run that finished compiling (its run number from the page address, within 3 days)
+        type: string
+        default: ''
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: aurexa-macos-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   macos:
     name: macOS · ${{ matrix.arch }}
+    if: inputs.finished_compile == ''
     strategy:
       fail-fast: false
       matrix:
@@ -170,11 +176,13 @@ jobs:
   package:
     name: Package universal DMG
     needs: macos
-    if: inputs.mode == 'build'
+    if: >-
+      !cancelled() && inputs.mode == 'build' &&
+      (needs.macos.result == 'success' || (inputs.finished_compile != '' && needs.macos.result == 'skipped'))
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     env:
-      AUTOBUILD_BUILD_ID: ${{ github.run_id }}
+      AUTOBUILD_BUILD_ID: ${{ inputs.finished_compile || github.run_id }}
       PYTHONUTF8: '1'
       PYTHONPATH: ${{ github.workspace }}/developer
     steps:
@@ -184,18 +192,32 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Find the finished compile
+        if: inputs.finished_compile != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$AUTOBUILD_BUILD_ID" =~ ^[0-9]+$ ]] || { echo 'The finished compile must be a run number.'; exit 1; }
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$AUTOBUILD_BUILD_ID" --jq .head_sha)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "That run was not found."; exit 1; }
+          echo "COMPILED_COMMIT=$commit" >> "$GITHUB_ENV"
       - name: Restore pinned source for the matching source archive
         shell: bash
         run: python -u developer/build_macos.py --prepare-only 2>&1 | tee aurexa-macos-package.log
-      - name: Download Apple Silicon app from this run
+      - name: Download Apple Silicon app
         uses: actions/download-artifact@v8
         with:
-          name: mac-app-${{ github.run_id }}-arm64
+          name: mac-app-${{ env.AUTOBUILD_BUILD_ID }}-arm64
+          run-id: ${{ env.AUTOBUILD_BUILD_ID }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/aelo-package/arm64
-      - name: Download Intel app from this run
+      - name: Download Intel app
         uses: actions/download-artifact@v8
         with:
-          name: mac-app-${{ github.run_id }}-x86_64
+          name: mac-app-${{ env.AUTOBUILD_BUILD_ID }}-x86_64
+          run-id: ${{ env.AUTOBUILD_BUILD_ID }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/aelo-package/x86_64
       - name: Verify both slices and assemble the universal app
         shell: bash
@@ -204,15 +226,17 @@ jobs:
           INTEL_SHA256: ${{ needs.macos.outputs.x86_64_sha256 }}
         run: |
           slices="$RUNNER_TEMP/aelo-package"
-          [[ "$ARM_SHA256" =~ ^[0-9a-f]{64}$ && "$INTEL_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          # The checksums come from this run's compile. For an earlier one, the
+          # download checks its own, and merging still requires the same source.
+          if [[ -z "$COMPILED_COMMIT" ]]; then [[ "$ARM_SHA256" =~ ^[0-9a-f]{64}$ && "$INTEL_SHA256" =~ ^[0-9a-f]{64}$ ]]; fi
           (
             cd "$slices"
-            printf '%s  arm64/aelo-app.tar\n%s  x86_64/aelo-app.tar\n' "$ARM_SHA256" "$INTEL_SHA256" | shasum -a 256 -c -
+            [[ -n "$COMPILED_COMMIT" ]] || printf '%s  arm64/aelo-app.tar\n%s  x86_64/aelo-app.tar\n' "$ARM_SHA256" "$INTEL_SHA256" | shasum -a 256 -c -
             for arch in arm64 x86_64; do
               tar -xf "$arch/aelo-app.tar" -C "$arch"
             done
           )
-          python -u developer/build_macos.py --merge-slices "$slices" 2>&1 | tee -a aurexa-macos-package.log
+          GITHUB_SHA="${COMPILED_COMMIT:-$GITHUB_SHA}" python -u developer/build_macos.py --merge-slices "$slices" 2>&1 | tee -a aurexa-macos-package.log
       - name: Sign, package and verify DMG
         shell: bash
         run: python -u developer/build_macos.py --package-only 2>&1 | tee -a aurexa-macos-package.log

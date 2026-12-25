@@ -110,6 +110,10 @@ def validate_skin_payload(stage, source=None):
     names={'aurexa/login/AurexaLogo.png','aurexa/login/Glow.png','aurexa/dock/aurexa_ao.png'}
     names.update(node.get('file_name') for node in tree.getroot()
                  if node.get('file_name','').startswith('aurexa/'))
+    # Full-size art that downloads on first use isn't in the public source, so a
+    # viewer built from it has none. Every other picture still has to be here.
+    listing=stage/'app_settings/aurexa_shop_art_downloads.json'
+    if listing.is_file():names-=set(json.loads(listing.read_text(encoding='utf-8'))['files'])
     missing=sorted(name for name in names if not (textures/name).is_file())
     if missing:
         raise RuntimeError('Installer is missing Aelo UI textures: '+', '.join(missing[:8]))
