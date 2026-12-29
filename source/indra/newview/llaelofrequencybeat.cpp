@@ -207,6 +207,7 @@ void localSignal(S32 position, F32 volume)
     active = true;
 }
 
+#if LL_WINDOWS
 // Music that comes in one piece has no parts. The blades take turns with it:
 // the beat for the drums, its body for the bass, and what was just heard for the others.
 void shareOut()
@@ -221,7 +222,6 @@ void shareOut()
     }
 }
 
-#if LL_WINDOWS
 using Microsoft::WRL::ComPtr;
 
 // The parcel player runs in a separate plugin. Query only its active output
